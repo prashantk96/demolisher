@@ -89,6 +89,71 @@
       position: fixed; bottom: 60px; left: 10px; z-index: 13;
       display: flex; gap: 4px;
     }
+    /* FPV Cockpit Frame & Diegetic Instrument Overlay */
+    #fpvOverlay {
+      pointer-events: none; position: fixed; inset: 0; z-index: 7; display: none;
+    }
+    #fpvOverlay.show { display: block; }
+    #fpvOverlay .strut {
+      position: absolute; background: linear-gradient(90deg, #10141c, #242b38 45%, #0e1218);
+      box-shadow: 0 0 18px rgba(0,0,0,0.85);
+    }
+    #fpvOverlay .strut-l { top: 0; bottom: 0; left: 0; width: 18px; transform-origin: top left; }
+    #fpvOverlay .strut-r { top: 0; bottom: 0; right: 0; width: 18px; }
+    #fpvOverlay .strut-t { top: 0; left: 0; right: 0; height: 14px; border-bottom: 2px solid rgba(245,158,11,0.35); }
+    #fpvOverlay .dash {
+      position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+      width: min(560px, 78vw); height: 26px;
+      background: linear-gradient(180deg, rgba(16,20,28,0.9), rgba(8,10,15,0.98));
+      border-top: 2px solid rgba(245,158,11,0.5);
+      border-left: 1px solid rgba(255,255,255,0.1); border-right: 1px solid rgba(255,255,255,0.1);
+      border-radius: 14px 14px 0 0;
+    }
+    #fpvTag {
+      position: fixed; top: 52px; left: 12px; z-index: 12;
+      padding: 4px 10px; border-radius: 9px; font-size: 10px; font-weight: 900;
+      letter-spacing: 0.9px; color: #fbbf24;
+      background: rgba(11,15,24,0.78); border: 1px solid rgba(245,158,11,0.55);
+      display: none; pointer-events: none;
+    }
+    #fpvTag.show { display: flex; align-items: center; gap: 6px; }
+    #fpvCross {
+      position: fixed; left: 50%; top: 48%; transform: translate(-50%,-50%);
+      width: 46px; height: 46px; border: 1.5px solid rgba(251,191,36,0.7); border-radius: 50%;
+      pointer-events: none; z-index: 8; display: none;
+    }
+    #fpvCross::before, #fpvCross::after {
+      content: ''; position: absolute; background: rgba(251,191,36,0.85);
+    }
+    #fpvCross::before { left: 50%; top: -8px; bottom: -8px; width: 1.5px; transform: translateX(-50%); }
+    #fpvCross::after  { top: 50%; left: -8px; right: -8px; height: 1.5px; transform: translateY(-50%); }
+    #fpvCross.show { display: block; }
+    /* Dual-side Multitouch Cab Controls (Drive on Left, Boom/Action on Right) */
+    .cab-pad {
+      position: fixed; bottom: 64px; z-index: 16;
+      display: none; flex-direction: column; gap: 6px;
+    }
+    .cab-pad.show { display: flex; }
+    #cabLeft { left: 12px; bottom: 102px; }
+    #cabRight { right: 12px; bottom: 64px; align-items: flex-end; }
+    .cab-row { display: flex; gap: 6px; }
+    .cbtn {
+      width: 50px; height: 44px; border-radius: 12px;
+      border: 1.2px solid rgba(255,255,255,0.22);
+      background: rgba(11,15,24,0.76); color: #f8fafc;
+      font-size: 11px; font-weight: 900; line-height: 1.05;
+      display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      touch-action: none; cursor: pointer;
+    }
+    .cbtn span { font-size: 8px; opacity: 0.78; letter-spacing: 0.4px; }
+    .cbtn.held, .cbtn:active { background: #f59e0b; color: #0f172a; border-color: #fde68a; }
+    .cbtn.smash {
+      width: 106px; height: 42px;
+      background: linear-gradient(90deg, rgba(220,38,38,0.88), rgba(245,158,11,0.92));
+      border-color: rgba(254,215,170,0.85); color: #0f172a;
+    }
+    .cbtn.smash.held { background: #ef4444; color: #fff; }
     #errOverlay {
       display: none; position: fixed; inset: 0; background: #0b0f18;
       align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 99;
@@ -102,6 +167,14 @@
   <div id="flash"></div>
   <div id="lbTop" class="letterbox"></div>
   <div id="lbBot" class="letterbox"></div>
+  <div id="fpvOverlay">
+    <div class="strut strut-l"></div>
+    <div class="strut strut-r"></div>
+    <div class="strut strut-t"></div>
+    <div class="dash"></div>
+  </div>
+  <div id="fpvTag">● <span id="fpvLabel">JCB CAB FPV</span></div>
+  <div id="fpvCross"></div>
   <div id="popupLayer"></div>
 
   <div id="topBadge" class="glass hidden">
@@ -113,7 +186,13 @@
   <div id="comboBadge">CHAIN ×2</div>
   <button id="detonateFloat">💥 DETONATE (<span id="c4FloatN">0</span>)</button>
 
+  <!-- Left Cab Controls (Drive / Walk / Swing) -->
+  <div id="cabLeft" class="cab-pad"></div>
+  <!-- Right Cab Controls (Boom / Stick / Bucket / Blade / Cable) -->
+  <div id="cabRight" class="cab-pad"></div>
+
   <div id="camStrip">
+    <button class="btn glass" id="fpvBtn" title="Toggle First-Person Operator View">👁 FPV</button>
     <button class="btn glass" id="camBtn" title="Cycle 3D Camera Angle">🎥 Hero</button>
     <button class="btn glass" id="orbitBtn" title="Toggle 1-Finger Orbit">🧭 Orbit</button>
     <button class="btn glass" id="slowBtn" title="Bullet Time Slow-Mo">⏱ 1×</button>
@@ -123,10 +202,11 @@
     <!-- Demo Tools -->
     <div id="demoTools" style="display:flex;align-items:center;gap:5px;">
       <button class="btn active" data-tool="cannon">💥 Cannon</button>
-      <button class="btn" data-tool="ball">⚫ Ball</button>
-      <button class="btn" data-tool="c4">💣 C4</button>
+      <button class="btn" data-tool="jcb">🦾 JCB</button>
       <button class="btn" data-tool="breaker">🔨 Breaker</button>
+      <button class="btn" data-tool="ball">⚫ Crane</button>
       <button class="btn" data-tool="dozer">🚜 Dozer</button>
+      <button class="btn" data-tool="c4">💣 C4</button>
       <div class="sep"></div>
       <button class="btn danger" id="detonateBtn" disabled>Blast (<span id="c4N">0</span>)</button>
       <button class="btn" id="quakeBtn">Quake</button>
@@ -976,20 +1056,26 @@
     tYaw:0.54, tPitch:0.24, tDist:27, tTarget:[0,5.6,0],
     pos:[14,12,22], vp:m4Id(), invVP:m4Id(), right:[1,0,0], up:[0,1,0],
   };
-  const crane = { jibYaw:0.35, targetYaw:0.35, ballPos:[-11,10,5], ballVel:[0,0,0], ballR:1.8, dragging:false, swingTarget:null };
-  const dozer = { pos:[-15,0,0], yaw:0, vel:0, targetX:-10, active:false };
-  // Hero articulated Hydraulic Excavator parked on the pad edge — slews & strikes with player actions!
+  const crane = { jibYaw:0.35, targetYaw:0.35, cableLen:14.5, ballPos:[-11,10,5], ballVel:[0,0,0], ballR:1.8, dragging:false, swingTarget:null };
+  const dozer = { pos:[-14.5,0,3.2], yaw:0, vel:0, bladeY:0, targetX:-10, active:false };
+  const c4Op  = { pos:[0, 0, 12.6], yaw:Math.PI };
+  // Hero articulated Hydraulic Excavator (JCB) — parked on the pad edge, fully driveable & operable in FPV!
   const excavator = {
     pos:[-10.8, 0, 6.2],
     bodyYaw: 0.42,
     cabYaw: 0.32,
     targetCabYaw: 0.32,
-    boomA: 0.72,
-    stickA: -1.18,
+    boomA: 0.62,
+    stickA: -1.12,
     bucketA: -0.45,
     strikeT: 0,
     exhaustT: 0,
+    smashing: false,
+    tipPos: [-9, 4, 10],
+    prevTipPos: [-9, 4, 10],
   };
+  let fpvMode = false;
+  const ctrl = { fwd:0, turn:0, slew:0, boom:0, stick:0, curl:0, smash:0, cable:0, blade:0 };
   let crewFlinch = 0, crewCheer = 0;
 
   function rngFromSeed(seed) {
@@ -1277,18 +1363,113 @@
       b.w[0]*=0.965; b.w[1]*=0.965; b.w[2]*=0.965;
     }
 
-    // Wrecking ball
+    // Compute JCB / Excavator bucket or breaker tip in world space
+    {
+      const cQ = qYaw(excavator.cabYaw);
+      const isJcb = (mode === 'demo' && (tool === 'jcb' || tool === 'breaker'));
+      if (isJcb) {
+        if (Math.abs(ctrl.turn) > 0.01) {
+          const dYaw = ctrl.turn * 1.45 * cfg.speedMult * dt;
+          excavator.bodyYaw += dYaw;
+          excavator.cabYaw += dYaw;
+          excavator.targetCabYaw = excavator.cabYaw;
+        }
+        if (Math.abs(ctrl.fwd) > 0.01 && (fuel > 0 || cfg.isSandbox)) {
+          const spd = ctrl.fwd * 6.8 * cfg.speedMult;
+          excavator.pos[0] = clamp(excavator.pos[0] + Math.sin(excavator.bodyYaw) * spd * dt, -19, 19);
+          excavator.pos[2] = clamp(excavator.pos[2] + Math.cos(excavator.bodyYaw) * spd * dt, -13, 15);
+          if (Math.random() < 0.35) spawnParts([excavator.pos[0], 0.25, excavator.pos[2]], 'dust', 1, 0.55, [0.58,0.54,0.48]);
+          consumeFuel(0.9 * dt);
+        }
+        if (Math.abs(ctrl.slew) > 0.01) {
+          excavator.cabYaw += ctrl.slew * 1.65 * cfg.speedMult * dt;
+          excavator.targetCabYaw = excavator.cabYaw;
+        }
+        excavator.boomA   = clamp(excavator.boomA   + ctrl.boom  * 1.05 * cfg.speedMult * dt, 0.04, 1.32);
+        excavator.stickA  = clamp(excavator.stickA  + ctrl.stick * 1.25 * cfg.speedMult * dt, -2.05, -0.18);
+        excavator.bucketA = clamp(excavator.bucketA + ctrl.curl  * 1.45 * cfg.speedMult * dt, -1.6, 0.6);
+        if (ctrl.smash > 0.5) {
+          excavator.strikeT = Math.max(excavator.strikeT, 0.42);
+          excavator.smashing = true;
+          consumeFuel(1.8 * dt);
+        } else {
+          excavator.smashing = false;
+        }
+      }
+      const recoil = Math.sin(excavator.strikeT * 18.0) * Math.min(1, excavator.strikeT) * 0.32;
+      const bAng = excavator.boomA + recoil * 0.45;
+      const sAng = excavator.stickA - recoil * 0.85;
+      const kAng = excavator.bucketA + recoil * 1.25;
+      const hOrigin = xfPt(excavator.pos, cQ, [0, 1.56, 0]);
+      const shoulder = xfPt(hOrigin, cQ, [0.46, 0.28, 1.32]);
+      const elbow = xfPt(shoulder, cQ, [0, Math.sin(bAng)*4.9, Math.cos(bAng)*4.9]);
+      const wrist = xfPt(elbow, cQ, [0, Math.sin(bAng+sAng)*3.6, Math.cos(bAng+sAng)*3.6]);
+      const reach = tool === 'breaker' ? 2.25 : 1.65;
+      excavator.prevTipPos = excavator.tipPos.slice();
+      excavator.tipPos = xfPt(wrist, cQ, [0, Math.sin(bAng+sAng+kAng)*reach, Math.cos(bAng+sAng+kAng)*reach]);
+
+      // Real 3D demolition collision at bucket/breaker tip (+ forward reach bonus on smash!)
+      if (isJcb && (fuel > 0 || cfg.isSandbox)) {
+        const tipV = V3.scale(V3.sub(excavator.tipPos, excavator.prevTipPos), 1 / Math.max(dt, 0.001));
+        const tipSpd = V3.len(tipV);
+        const hitR = excavator.smashing ? 2.65 : 1.55;
+        for (const b of blocks) {
+          if (b.dead) continue;
+          const dVec = V3.sub(b.pos, excavator.tipPos);
+          const dist = V3.len(dVec);
+          if (dist < broadR(b) + hitR) {
+            if (excavator.smashing || tipSpd > 2.2) {
+              b.sleeping = false; b.sleepT = 0; wakeAbove(b.pos, 9);
+              const dir = dist > 0.05 ? V3.scale(dVec, 1/dist) : [Math.sin(excavator.cabYaw), 0.2, Math.cos(excavator.cabYaw)];
+              const push = (excavator.smashing ? 11.5 : 4.2) * cfg.powerMult;
+              b.vel = V3.add(b.vel, V3.scale(dir, push * dt * 8));
+              b.w = V3.add(b.w, [(Math.random()-0.5)*3*dt*8, (Math.random()-0.5)*2*dt*8, (Math.random()-0.5)*3*dt*8]);
+              const dmg = (tool === 'breaker' ? 290 : 210) * (excavator.smashing ? 1.65 : 0.8) * cfg.powerMult * dt;
+              damageBlock(b, dmg);
+              if (Math.random() < 0.4) {
+                spawnParts(excavator.tipPos, 'spark', 2, 0.65);
+                spawnParts(excavator.tipPos, 'dust', 2, 0.6);
+              }
+              shake = Math.max(shake, excavator.smashing ? 0.28 : 0.12);
+              if (excavator.smashing) { sfx.hammer(); triggerHaptic('medium'); }
+            }
+          }
+        }
+        // Chassis push if you literally drive the JCB into ground-floor walls!
+        if (Math.abs(ctrl.fwd) > 0.05) {
+          for (const b of blocks) {
+            if (b.dead || b.pos[1] > 3.6) continue;
+            if (Math.hypot(b.pos[0]-excavator.pos[0], b.pos[2]-excavator.pos[2]) < broadR(b) + 2.2) {
+              b.sleeping = false; b.sleepT = 0;
+              b.vel[0] += Math.sin(excavator.bodyYaw) * ctrl.fwd * 12 * dt;
+              b.vel[2] += Math.cos(excavator.bodyYaw) * ctrl.fwd * 12 * dt;
+              damageBlock(b, 85 * cfg.powerMult * dt);
+            }
+          }
+        }
+      }
+    }
+
+    // Wrecking ball crane (cab controls + drag swing!)
     if (mode==='demo' && tool==='ball') {
+      if (Math.abs(ctrl.slew) > 0.01) crane.targetYaw -= ctrl.slew * 1.1 * cfg.speedMult * dt;
+      if (Math.abs(ctrl.cable) > 0.01) crane.cableLen = clamp(crane.cableLen - ctrl.cable * 9.0 * dt, 7.0, 22.0);
       crane.jibYaw += (crane.targetYaw - crane.jibYaw)*Math.min(1,dt*3.5);
       const anc=[-15+Math.cos(crane.jibYaw)*19, 24.5, -6+Math.sin(crane.jibYaw)*19];
       if (crane.dragging && crane.swingTarget) {
         const df=V3.sub(crane.swingTarget, crane.ballPos);
         crane.ballVel=[clamp(df[0]*8.5,-28,28), clamp(df[1]*8.5,-24,24), clamp(df[2]*8.5,-28,28)];
-      } else { crane.ballVel[1]-=19*dt; crane.ballVel=V3.scale(crane.ballVel,0.995); }
+      } else {
+        crane.ballVel[1]-=19*dt; crane.ballVel=V3.scale(crane.ballVel,0.995);
+        if (ctrl.smash > 0.5) {
+          crane.ballVel[0] += Math.cos(crane.jibYaw) * 28 * dt;
+          crane.ballVel[2] += Math.sin(crane.jibYaw) * 28 * dt;
+        }
+      }
       crane.ballPos=V3.add(crane.ballPos,V3.scale(crane.ballVel,dt));
       if (!crane.dragging) {
         const r=V3.sub(crane.ballPos,anc), l=V3.len(r);
-        if (l>19.5){ const rn=V3.scale(r,1/l); crane.ballPos=V3.add(anc,V3.scale(rn,19.5)); const vr=V3.dot(crane.ballVel,rn); if(vr>0) crane.ballVel=V3.sub(crane.ballVel,V3.scale(rn,vr)); }
+        if (l>crane.cableLen){ const rn=V3.scale(r,1/l); crane.ballPos=V3.add(anc,V3.scale(rn,crane.cableLen)); const vr=V3.dot(crane.ballVel,rn); if(vr>0) crane.ballVel=V3.sub(crane.ballVel,V3.scale(rn,vr)); }
       }
       if (crane.ballPos[1]<crane.ballR){ crane.ballPos[1]=crane.ballR; crane.ballVel[1]*=-0.3; crane.ballVel[0]*=0.86; crane.ballVel[2]*=0.86; }
       for (const b of blocks) {
@@ -1311,23 +1492,41 @@
         }
       }
     }
-    // Bulldozer
+    // Bulldozer (2D steerable cab controls + blade lift + tap target fallback!)
     if (mode==='demo' && tool==='dozer') {
-      if (dozer.active) {
+      if (Math.abs(ctrl.turn) > 0.01) dozer.yaw -= ctrl.turn * 1.65 * cfg.speedMult * dt;
+      if (Math.abs(ctrl.blade) > 0.01) dozer.bladeY = clamp(dozer.bladeY + ctrl.blade * 1.6 * dt, -0.35, 1.35);
+      if (Math.abs(ctrl.fwd) > 0.01 && (fuel > 0 || cfg.isSandbox)) {
+        dozer.vel = ctrl.fwd * 9.8 * cfg.speedMult;
+        consumeFuel(1.1 * dt);
+      } else if (dozer.active) {
         const dx=dozer.targetX-dozer.pos[0];
         dozer.vel=clamp(dx*2.5*cfg.speedMult,-12,12);
         if (Math.abs(dozer.vel)>0.3) dozer.yaw=dozer.vel>0?0:Math.PI;
-      } else dozer.vel*=0.82;
-      dozer.pos[0]=clamp(dozer.pos[0]+dozer.vel*dt,-18,18);
-      const bx=dozer.pos[0]+(Math.cos(dozer.yaw)>0?2.6:-2.6);
+      } else dozer.vel*=0.84;
+      const dFx = Math.cos(dozer.yaw), dFz = Math.sin(dozer.yaw);
+      dozer.pos[0]=clamp(dozer.pos[0]+dFx*dozer.vel*dt,-19,19);
+      dozer.pos[2]=clamp(dozer.pos[2]+dFz*dozer.vel*dt,-13,15);
+      if (Math.abs(dozer.vel)>1.2 && Math.random()<0.3) spawnParts([dozer.pos[0],0.25,dozer.pos[2]],'dust',1,0.55,[0.58,0.54,0.48]);
+      const bx=dozer.pos[0]+dFx*2.7, bz=dozer.pos[2]+dFz*2.7;
       for (const b of blocks) {
         if (b.dead) continue;
-        if (Math.abs(b.pos[0]-bx)<b.half[0]+1.6 && b.pos[1]<3.5 && Math.abs(b.pos[2]-dozer.pos[2])<b.half[2]+2.6) {
-          b.sleeping=false; b.sleepT=0;
-          const dirX=Math.cos(dozer.yaw)>0?1:-1;
-          b.vel[0]=dirX*Math.max(6,Math.abs(dozer.vel)*1.4); b.vel[1]+=2.2*dt*8; b.w[2]-=dirX*2.2*dt;
-          if (Math.abs(dozer.vel)>2) damageBlock(b,165*cfg.powerMult*dt);
+        if (Math.abs(b.pos[0]-bx)<b.half[0]+1.8 && b.pos[1]<3.8+dozer.bladeY && Math.abs(b.pos[2]-bz)<b.half[2]+2.6) {
+          b.sleeping=false; b.sleepT=0; wakeAbove(b.pos,6);
+          const sgn = dozer.vel >= -0.1 ? 1 : -1;
+          b.vel[0]=dFx*sgn*Math.max(6,Math.abs(dozer.vel)*1.45);
+          b.vel[2]=dFz*sgn*Math.max(6,Math.abs(dozer.vel)*1.45);
+          b.vel[1]+=2.2*dt*8; b.w[2]-=dFx*2.2*dt;
+          if (Math.abs(dozer.vel)>1.5 || ctrl.smash>0.5) { damageBlock(b,185*cfg.powerMult*dt); shake=Math.max(shake,0.14); }
         }
+      }
+    }
+    // C4 ground-level operator walking
+    if (mode==='demo' && tool==='c4') {
+      if (Math.abs(ctrl.turn) > 0.01) c4Op.yaw += ctrl.turn * 1.9 * dt;
+      if (Math.abs(ctrl.fwd) > 0.01) {
+        c4Op.pos[0] = clamp(c4Op.pos[0] + Math.sin(c4Op.yaw) * ctrl.fwd * 7.5 * dt, -18, 18);
+        c4Op.pos[2] = clamp(c4Op.pos[2] + Math.cos(c4Op.yaw) * ctrl.fwd * 7.5 * dt, -12, 16);
       }
     }
     // Cannon shells
@@ -1498,11 +1697,15 @@
     quakeT=0; autoSlow=0; shake=0; flash=0; crewFlinch=0; crewCheer=0;
     maxFuel = cfg.fuelLimit || 100; fuel = maxFuel;
     sfx.enabled = cfg.soundEnabled !== false;
-    if (cfg.recommendedTool && ['cannon','ball','c4','breaker','dozer'].includes(cfg.recommendedTool)) {
-      setTool(cfg.recommendedTool);
-    } else if (cfg.initialTool === 'wreckingCrane') setTool('ball');
-    else if (cfg.initialTool === 'bulldozer') setTool('dozer');
-    else setTool('cannon');
+    fpvMode = false;
+    if (cfg.recommendedTool === 'excavator' || cfg.recommendedTool === 'jcb') {
+      setTool('jcb', { keepCam: true });
+    } else if (cfg.recommendedTool && ['cannon','ball','c4','breaker','dozer'].includes(cfg.recommendedTool)) {
+      setTool(cfg.recommendedTool, { keepCam: true });
+    } else if (cfg.initialTool === 'wreckingCrane') setTool('ball', { keepCam: true });
+    else if (cfg.initialTool === 'bulldozer') setTool('dozer', { keepCam: true });
+    else if (cfg.initialTool === 'excavator') setTool('jcb', { keepCam: true });
+    else setTool('cannon', { keepCam: true });
     setMode('demo');
     updateC4UI();
 
@@ -1522,8 +1725,12 @@
 
     document.getElementById('worldTag').textContent = (WORLDS[cfg.worldId] || WORLDS.suburb).label;
     document.getElementById('camBtn').textContent = `🎥 ${p.name}`;
-    crane.ballPos=[-11,10,5]; crane.ballVel=[0,0,0]; crane.dragging=false;
-    dozer.pos=[-15,0,0]; dozer.vel=0; dozer.active=false;
+    crane.ballPos=[-11,10,5]; crane.ballVel=[0,0,0]; crane.dragging=false; crane.cableLen=14.5;
+    dozer.pos=[-14.5,0,3.2]; dozer.yaw=0; dozer.vel=0; dozer.bladeY=0; dozer.active=false;
+    excavator.pos=[-10.8,0,6.2]; excavator.bodyYaw=0.42; excavator.cabYaw=0.32; excavator.targetCabYaw=0.32;
+    excavator.boomA=0.62; excavator.stickA=-1.12; excavator.bucketA=-0.45; excavator.strikeT=0; excavator.smashing=false;
+    c4Op.pos=[0,0,12.6]; c4Op.yaw=Math.PI;
+    Object.keys(ctrl).forEach(k => ctrl[k] = 0);
     sendHud();
   }
 
@@ -1649,8 +1856,10 @@
     const cTop = [cBase[0], 25.0, cBase[2]];
     drawG(torusGeo, [cTop[0], cTop[1]-0.4, cTop[2]], Quat.id(), [2.1, 1.0, 2.1], [0.22,0.24,0.28], 0.3, 0.88, null, 1, 0,0,0,1,0,0,1);
     const cabPos = xfPt(cTop, jq, [1.2, -0.5, 1.3]);
-    drawB(cabPos, jq, [1.85, 2.2, 1.65], [0.96,0.68,0.09], 0.36, 0.48, TEX.paint, 0.8);
-    drawB(xfPt(cabPos, jq, [0.55, 0.12, 0.0]), jq, [0.82, 1.25, 1.35], [0.58,0.82,0.96], 0.08, 0.35, null, 1, 0,0,0.9,0.75);
+    if (!(!isSh && fpvMode && mode === 'demo' && tool === 'ball')) {
+      drawB(cabPos, jq, [1.85, 2.2, 1.65], [0.96,0.68,0.09], 0.36, 0.48, TEX.paint, 0.8);
+      drawB(xfPt(cabPos, jq, [0.55, 0.12, 0.0]), jq, [0.82, 1.25, 1.35], [0.58,0.82,0.96], 0.08, 0.35, null, 1, 0,0,0.9,0.75);
+    }
     // A-frame apex spire
     const apex = [cTop[0], cTop[1] + 4.4, cTop[2]];
     drawG(coneGeo, [cTop[0], cTop[1]+2.2, cTop[2]], jq, [1.5, 4.4, 1.5], [0.95,0.66,0.08], 0.38, 0.65, TEX.paint, 0.8, 0,0,0,1,0,0.6,1);
@@ -1712,14 +1921,15 @@
       // Engine hood & exhaust stack
       drawB(xfPt(hOrigin, cQ, [0.42, 0.68, -0.82]), cQ, [1.45, 0.56, 1.85], [0.20,0.22,0.26], 0.40, 0.65, TEX.steel, 0.9);
       drawG(cylGeo, xfPt(hOrigin, cQ, [0.85, 1.28, -1.25]), cQ, [0.18, 0.95, 0.18], [0.14,0.15,0.17], 0.42, 0.88, null, 1, 0,0,0,1,0,0,1);
-      // Glazed operator cabin (left side) + interior operator silhouette + beacon + headlights
+      // Glazed operator cabin (hidden only in JCB FPV so lens looks cleanly out windshield!)
       const ecPos = xfPt(hOrigin, cQ, [-0.72, 0.96, 0.38]);
-      drawB(ecPos, cQ, [1.22, 1.56, 1.92], [0.96,0.66,0.07], 0.30, 0.40, TEX.paint, 0.9);
-      drawB(xfPt(ecPos, cQ, [0, 0.1, 0.08]), cQ, [1.28, 1.04, 1.66], [0.18,0.28,0.38], 0.08, 0.38, null, 1, 0,isNight?0.12:0,0.9,0.92);
-      // Operator helmet & shoulders faintly visible inside cab
-      drawG(sphereGeo, xfPt(ecPos, cQ, [0, 0.25, 0.08]), cQ, [0.36,0.36,0.36], [0.98,0.82,0.08], 0.26, 0.1, null, 1, 0,0,0,1,0,0,1);
-      // Amber rotating cab roof beacon
-      drawG(cylGeo, xfPt(ecPos, cQ, [-0.36, 0.92, -0.58]), cQ, [0.22, 0.28, 0.22], beaconOn?[1.0,0.64,0.08]:[0.5,0.28,0.04], 0.18, 0.2, null, 1, 0,beaconOn?1.6:0,0,1,0,0,1);
+      const hideEcCab = !isSh && fpvMode && mode === 'demo' && (tool === 'jcb' || tool === 'breaker');
+      if (!hideEcCab) {
+        drawB(ecPos, cQ, [1.22, 1.56, 1.92], [0.96,0.66,0.07], 0.30, 0.40, TEX.paint, 0.9);
+        drawB(xfPt(ecPos, cQ, [0, 0.1, 0.08]), cQ, [1.28, 1.04, 1.66], [0.18,0.28,0.38], 0.08, 0.38, null, 1, 0,isNight?0.12:0,0.9,0.92);
+        drawG(sphereGeo, xfPt(ecPos, cQ, [0, 0.25, 0.08]), cQ, [0.36,0.36,0.36], [0.98,0.82,0.08], 0.26, 0.1, null, 1, 0,0,0,1,0,0,1);
+        drawG(cylGeo, xfPt(ecPos, cQ, [-0.36, 0.92, -0.58]), cQ, [0.22, 0.28, 0.22], beaconOn?[1.0,0.64,0.08]:[0.5,0.28,0.04], 0.18, 0.2, null, 1, 0,beaconOn?1.6:0,0,1,0,0,1);
+      }
       // Twin front LED work headlights
       for (const lx of [-0.42, 0.42]) {
         drawB(xfPt(ecPos, cQ, [lx, 0.72, 0.98]), cQ, [0.22, 0.16, 0.14], isNight?[1.0,0.96,0.82]:[0.86,0.90,0.96], 0.12, 0.3, null, 1, 0,isNight?1.8:0.25);
@@ -1822,28 +2032,30 @@
     // 6. AAA HEAVY BULLDOZER (Active when Dozer tool selected!)
     // =====================================================================
     if (mode === 'demo' && tool === 'dozer') {
-      const dq = qYaw(-dozer.yaw), dir = Math.cos(dozer.yaw) > 0 ? 1 : -1;
+      const dq = qYaw(-dozer.yaw), dir = 1, bY = dozer.bladeY || 0;
+      const hideDzCab = !isSh && fpvMode;
       const wheelQ = Quat.mul(dq, qRotX(Math.PI*0.5));
       for (const sz of [-1.22, 1.22]) {
         drawB(xfPt(dozer.pos, dq, [0, 0.62, sz]), dq, [3.95, 0.88, 0.86], [0.13,0.14,0.16], 0.75, 0.58, TEX.steel, 1.2);
         for (const sx of [-1.92, 1.92]) {
           drawG(cylGeo, xfPt(dozer.pos, dq, [sx, 0.62, sz]), wheelQ, [1.02, 0.90, 1.02], [0.16,0.17,0.20], 0.55, 0.72, null, 1, 0,0,0,1,0,0,1);
         }
-        // Push arms connecting track frame to moldboard blade
-        drawB(xfPt(dozer.pos, dq, [dir*1.45, 0.62, sz*1.08]), dq, [2.45, 0.24, 0.22], [0.95,0.68,0.08], 0.34, 0.65, TEX.paint, 0.8);
+        drawB(xfPt(dozer.pos, dq, [dir*1.45, 0.62 + bY*0.45, sz*1.08]), dq, [2.45, 0.24, 0.22], [0.95,0.68,0.08], 0.34, 0.65, TEX.paint, 0.8);
       }
-      // Engine hood, grille, exhaust, ROPS cab + rotating amber beacon
+      // Engine hood, grille, exhaust
       drawB(xfPt(dozer.pos, dq, [-dir*0.18, 1.56, 0]), dq, [3.5, 1.28, 1.96], [0.96,0.66,0.07], 0.30, 0.44, TEX.paint, 0.9);
       drawB(xfPt(dozer.pos, dq, [dir*1.58, 1.52, 0]),  dq, [0.16, 1.06, 1.48], [0.14,0.16,0.19], 0.45, 0.82, TEX.steel, 1.4);
       drawG(cylGeo, xfPt(dozer.pos, dq, [dir*0.85, 2.52, 0.45]), dq, [0.16, 0.85, 0.16], [0.14,0.15,0.17], 0.4, 0.88, null, 1, 0,0,0,1,0,0,1);
-      drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.75, 0]), dq, [1.85, 1.42, 1.82], [0.96,0.66,0.07], 0.30, 0.40, TEX.paint, 0.9);
-      drawB(xfPt(dozer.pos, dq, [-dir*0.66, 2.82, 0]), dq, [1.92, 0.92, 1.56], [0.18,0.28,0.38], 0.08, 0.35, null, 1, 0,0,0.9,0.9);
-      drawG(cylGeo, xfPt(dozer.pos, dq, [-dir*0.72, 3.56, 0]), dq, [0.22, 0.24, 0.22], beaconOn?[1,0.62,0.08]:[0.45,0.26,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.5:0,0,1,0,0,1);
+      if (!hideDzCab) {
+        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.75, 0]), dq, [1.85, 1.42, 1.82], [0.96,0.66,0.07], 0.30, 0.40, TEX.paint, 0.9);
+        drawB(xfPt(dozer.pos, dq, [-dir*0.66, 2.82, 0]), dq, [1.92, 0.92, 1.56], [0.18,0.28,0.38], 0.08, 0.35, null, 1, 0,0,0.9,0.9);
+        drawG(cylGeo, xfPt(dozer.pos, dq, [-dir*0.72, 3.56, 0]), dq, [0.22, 0.24, 0.22], beaconOn?[1,0.62,0.08]:[0.45,0.26,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.5:0,0,1,0,0,1);
+      }
       // Curved heavy moldboard steel blade + wear cutting edge + hydraulic lift pistons
-      drawB(xfPt(dozer.pos, dq, [dir*2.65, 1.05, 0]), dq, [0.46, 2.15, 4.1], [0.95,0.70,0.10], 0.32, 0.78, TEX.steel, 0.8);
-      drawB(xfPt(dozer.pos, dq, [dir*2.82, 0.18, 0]), dq, [0.24, 0.36, 4.16], [0.76,0.80,0.86], 0.22, 0.92, TEX.steel, 1.0);
+      drawB(xfPt(dozer.pos, dq, [dir*2.65, 1.05 + bY, 0]), dq, [0.46, 2.15, 4.1], [0.95,0.70,0.10], 0.32, 0.78, TEX.steel, 0.8);
+      drawB(xfPt(dozer.pos, dq, [dir*2.82, 0.18 + bY, 0]), dq, [0.24, 0.36, 4.16], [0.76,0.80,0.86], 0.22, 0.92, TEX.steel, 1.0);
       for (const hz of [-0.72, 0.72]) {
-        drawHydraulic(xfPt(dozer.pos, dq, [dir*1.15, 1.95, hz]), xfPt(dozer.pos, dq, [dir*2.48, 1.08, hz]), 0.10);
+        drawHydraulic(xfPt(dozer.pos, dq, [dir*1.15, 1.95, hz]), xfPt(dozer.pos, dq, [dir*2.48, 1.08 + bY, hz]), 0.10);
       }
       // Rear multi-shank steel ripper
       drawB(xfPt(dozer.pos, dq, [-dir*2.15, 0.72, 0]), dq, [0.42, 0.26, 2.2], [0.22,0.24,0.28], 0.42, 0.82, TEX.steel, 0.8);
@@ -2101,9 +2313,52 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0,0,w,h);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     const sx = shake>0.005?(Math.random()-0.5)*shake:0, sy = shake>0.005?(Math.random()-0.5)*shake:0;
-    cam.pos = [cam.target[0]+Math.cos(cam.pitch)*Math.sin(cam.yaw)*cam.dist+sx, Math.max(1.2,cam.target[1]+Math.sin(cam.pitch)*cam.dist+sy), cam.target[2]+Math.cos(cam.pitch)*Math.cos(cam.yaw)*cam.dist];
-    const view = m4Look(cam.pos, [cam.target[0]+sx*0.5, cam.target[1]+sy*0.5, cam.target[2]]);
-    cam.vp = m4Mul(m4Persp(48*Math.PI/180, w/h, 0.5, 220), view);
+    let camTargetPt = [cam.target[0]+sx*0.5, cam.target[1]+sy*0.5, cam.target[2]];
+    let fovDeg = 48;
+    if (fpvMode && mode === 'demo') {
+      fovDeg = 60;
+      if (tool === 'jcb' || tool === 'breaker') {
+        const cQ = qYaw(excavator.cabYaw);
+        const hOrigin = xfPt(excavator.pos, cQ, [0, 1.56, 0]);
+        const eye = xfPt(hOrigin, cQ, [-0.62, 1.26, 0.52]);
+        const look = xfPt(hOrigin, cQ, [0.22, 0.85 + Math.sin(excavator.boomA) * 3.8, 12.0]);
+        cam.pos = [eye[0] + sx*0.35, Math.max(1.4, eye[1] + sy*0.35), eye[2]];
+        camTargetPt = [look[0], Math.max(0.8, look[1]), look[2]];
+      } else if (tool === 'dozer') {
+        const dq = qYaw(-dozer.yaw);
+        const eye = xfPt(dozer.pos, dq, [-0.55, 3.05, 0]);
+        const look = xfPt(dozer.pos, dq, [12.5, 1.7 + dozer.bladeY * 0.5, 0]);
+        cam.pos = [eye[0] + sx*0.35, Math.max(1.6, eye[1] + sy*0.35), eye[2]];
+        camTargetPt = [look[0], look[1], look[2]];
+      } else if (tool === 'ball') {
+        const jq = qYaw(-crane.jibYaw);
+        const cTop = [-15, 25.0, -6];
+        const eye = xfPt(cTop, jq, [2.1, -0.15, 1.3]);
+        const jibEnd = xfPt(cTop, jq, [18.5, -6.5, 0]);
+        cam.pos = [eye[0] + sx*0.3, eye[1] + sy*0.3, eye[2]];
+        camTargetPt = [
+          jibEnd[0]*0.45 + crane.ballPos[0]*0.55,
+          jibEnd[1]*0.45 + crane.ballPos[1]*0.55,
+          jibEnd[2]*0.45 + crane.ballPos[2]*0.55,
+        ];
+        fovDeg = 58;
+      } else if (tool === 'c4') {
+        const eye = [c4Op.pos[0], 1.82, c4Op.pos[2]];
+        cam.pos = [eye[0] + sx*0.25, eye[1] + sy*0.25, eye[2]];
+        camTargetPt = [c4Op.pos[0] + Math.sin(c4Op.yaw)*10, 2.2, c4Op.pos[2] + Math.cos(c4Op.yaw)*10];
+        fovDeg = 62;
+      } else {
+        // Cannon gun-barrel sight FPV
+        const yaw = cam.yaw;
+        cam.pos = [Math.sin(yaw)*18.5 + sx*0.3, 4.9 + sy*0.3, Math.cos(yaw)*18.5];
+        camTargetPt = [0, 5.4, 0];
+        fovDeg = 52;
+      }
+    } else {
+      cam.pos = [cam.target[0]+Math.cos(cam.pitch)*Math.sin(cam.yaw)*cam.dist+sx, Math.max(1.2,cam.target[1]+Math.sin(cam.pitch)*cam.dist+sy), cam.target[2]+Math.cos(cam.pitch)*Math.cos(cam.yaw)*cam.dist];
+    }
+    const view = m4Look(cam.pos, camTargetPt);
+    cam.vp = m4Mul(m4Persp(fovDeg*Math.PI/180, w/h, 0.45, 220), view);
     cam.invVP = m4Inv(cam.vp); cam.right=[view[0],view[4],view[8]]; cam.up=[view[1],view[5],view[9]];
 
     gl.disable(gl.DEPTH_TEST); gl.useProgram(skyProg);
@@ -2306,15 +2561,94 @@
       explode(p, 11.5, 1.32 * cfg.powerMult);
     }, i * 170));
   }
-  function setTool(t) {
+  const FPV_LABELS = {
+    jcb:     'JCB CAB FPV • DRIVE + HYDRAULIC ARM',
+    breaker: 'BREAKER CAB FPV • CHIP & SMASH',
+    dozer:   'DOZER CAB FPV • DRIVE & BLADE',
+    ball:    'CRANE CAB FPV • 25M JIB & BALL',
+    cannon:  'CANNON SIGHT FPV • TAP TO FIRE',
+    c4:      'BLASTER OPERATOR FPV • WALK & PLANT C4',
+  };
+  function updateFpvUI() {
+    const show = fpvMode && mode === 'demo';
+    document.getElementById('fpvOverlay').classList.toggle('show', show && tool !== 'cannon');
+    document.getElementById('fpvCross').classList.toggle('show', show && (tool === 'cannon' || tool === 'c4' || tool === 'breaker'));
+    document.getElementById('fpvTag').classList.toggle('show', show);
+    document.getElementById('fpvLabel').textContent = FPV_LABELS[tool] || 'OPERATOR FPV';
+    const fb = document.getElementById('fpvBtn');
+    fb.classList.toggle('alt', fpvMode);
+    fb.textContent = fpvMode ? '🎥 3rd' : '👁 FPV';
+  }
+  function mkHoldBtn(label, sub, key, val, extraCls='') {
+    const b = document.createElement('button');
+    b.className = 'cbtn' + (extraCls ? ' ' + extraCls : '');
+    b.innerHTML = `${label}${sub ? `<span>${sub}</span>` : ''}`;
+    const down = (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); ctrl[key] = val; b.classList.add('held'); };
+    const up   = (e) => { e.preventDefault(); e.stopPropagation(); if (ctrl[key] === val) ctrl[key] = 0; b.classList.remove('held'); };
+    b.addEventListener('pointerdown', down);
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    b.addEventListener('pointerleave', up);
+    return b;
+  }
+  function buildCabControls(t) {
+    const L = document.getElementById('cabLeft'), R = document.getElementById('cabRight');
+    L.innerHTML = ''; R.innerHTML = '';
+    Object.keys(ctrl).forEach(k => ctrl[k] = 0);
+    const addRow = (host, items) => { const row = document.createElement('div'); row.className='cab-row'; items.forEach(x=>row.appendChild(x)); host.appendChild(row); };
+
+    if (mode === 'demo' && (t === 'jcb' || t === 'breaker')) {
+      addRow(L, [mkHoldBtn('▲','FWD','fwd',1)]);
+      addRow(L, [mkHoldBtn('◀','LEFT','turn',1), mkHoldBtn('▼','REV','fwd',-1), mkHoldBtn('▶','RIGHT','turn',-1)]);
+      addRow(R, [mkHoldBtn('↺','SLEW L','slew',1), mkHoldBtn('↻','SLEW R','slew',-1)]);
+      addRow(R, [mkHoldBtn('⬆','BOOM','boom',1), mkHoldBtn('⬇','BOOM','boom',-1), mkHoldBtn('↗','REACH','stick',1), mkHoldBtn('↙','PULL','stick',-1)]);
+      addRow(R, [mkHoldBtn('💥 ' + (t==='breaker'?'CHIP':'SMASH'), 'HOLD TO HIT', 'smash', 1, 'smash')]);
+      L.classList.add('show'); R.classList.add('show');
+    } else if (mode === 'demo' && t === 'dozer') {
+      addRow(L, [mkHoldBtn('▲','FWD','fwd',1)]);
+      addRow(L, [mkHoldBtn('◀','LEFT','turn',1), mkHoldBtn('▼','REV','fwd',-1), mkHoldBtn('▶','RIGHT','turn',-1)]);
+      addRow(R, [mkHoldBtn('⬆','BLADE','blade',1), mkHoldBtn('⬇','BLADE','blade',-1)]);
+      addRow(R, [mkHoldBtn('🚜 RAM','PUSH WALL','smash',1,'smash')]);
+      L.classList.add('show'); R.classList.add('show');
+    } else if (mode === 'demo' && t === 'ball') {
+      addRow(L, [mkHoldBtn('↺','SWING L','slew',1), mkHoldBtn('↻','SWING R','slew',-1)]);
+      addRow(R, [mkHoldBtn('⬆','REEL IN','cable',1), mkHoldBtn('⬇','DROP','cable',-1)]);
+      addRow(R, [mkHoldBtn('⚫ SWING','RELEASE','smash',1,'smash')]);
+      L.classList.add('show'); R.classList.add('show');
+    } else if (mode === 'demo' && t === 'c4') {
+      addRow(L, [mkHoldBtn('▲','WALK','fwd',1)]);
+      addRow(L, [mkHoldBtn('◀','TURN L','turn',1), mkHoldBtn('▼','BACK','fwd',-1), mkHoldBtn('▶','TURN R','turn',-1)]);
+      L.classList.add('show'); R.classList.remove('show');
+    } else {
+      L.classList.remove('show'); R.classList.remove('show');
+    }
+  }
+  function setTool(t, opts={}) {
     tool = t; orbitMode = false;
     document.getElementById('orbitBtn').classList.remove('alt');
     document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool===t));
+    if (!opts.keepCam) {
+      if (t === 'jcb' || t === 'breaker' || t === 'dozer' || t === 'ball') {
+        fpvMode = true; userInteracted = true;
+        spawnPopup(
+          t === 'ball' ? [-15, 25, -6] : (t === 'dozer' ? [dozer.pos[0], 3.5, dozer.pos[2]] : [excavator.pos[0], 3.6, excavator.pos[2]]),
+          t === 'dozer' ? 'DOZER CAB' : (t === 'ball' ? 'CRANE CAB' : 'JCB GRABBED!'),
+          '#fbbf24', 15
+        );
+      } else {
+        fpvMode = false;
+      }
+    }
+    buildCabControls(t);
+    updateFpvUI();
   }
   function setMode(m) {
     mode = m;
     document.getElementById('demoTools').classList.toggle('hidden', m!=='demo');
     document.getElementById('buildTools').classList.toggle('hidden', m!=='build');
+    if (m === 'build') { fpvMode = false; }
+    buildCabControls(tool);
+    updateFpvUI();
   }
   document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { sfx.unlock(); setTool(b.dataset.tool); });
   document.querySelectorAll('[data-mat]').forEach(b => b.onclick = () => {
@@ -2323,13 +2657,18 @@
   });
   document.getElementById('detonateBtn').onclick = detonateAll;
   document.getElementById('detonateFloat').onclick = detonateAll;
-  document.getElementById('quakeBtn').onclick = () => { sfx.unlock(); quakeT = 2.8; sfx.boom(0.6); triggerHaptic('heavy'); spawnPopup([0,8,0],'QUAKE 7.5!','#f59e0b',18); };
+  document.getElementById('quakeBtn').onclick = () => { sfx.unlock(); quakeT = 2.8; crewFlinch = 1.6; sfx.boom(0.6); triggerHaptic('heavy'); spawnPopup([0,8,0],'QUAKE 7.5!','#f59e0b',18); };
   document.getElementById('switchBuildBtn').onclick = () => setMode('build');
   document.getElementById('switchDemoBtn').onclick = () => setMode('demo');
   document.getElementById('shapeBtn').onclick = () => { shapeIdx=(shapeIdx+1)%SHAPES.length; document.getElementById('shapeBtn').textContent=SHAPES[shapeIdx].label; };
   document.getElementById('weldToggleBtn').onclick = () => { weldOn=!weldOn; document.getElementById('weldToggleBtn').textContent=`Weld: ${weldOn?'ON':'OFF'}`; };
+  document.getElementById('fpvBtn').onclick = () => {
+    sfx.unlock(); userInteracted = true;
+    fpvMode = !fpvMode;
+    updateFpvUI();
+  };
   document.getElementById('camBtn').onclick = () => {
-    userInteracted = true;
+    userInteracted = true; fpvMode = false; updateFpvUI();
     camPresetIdx = (camPresetIdx+1)%CAM_PRESETS.length;
     const p = CAM_PRESETS[camPresetIdx];
     cam.tYaw=p.yaw; cam.tPitch=p.pitch; cam.tDist=p.dist; cam.tTarget=p.target.slice();
