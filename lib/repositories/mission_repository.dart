@@ -163,21 +163,21 @@ class MissionRepository {
             : missionCycle[(world.index * 3 + i) % missionCycle.length];
         final difficulty = (1 + world.index * 1.5 + (i / 4)).floor().clamp(1, 10);
         final floors = (world.index == 0 && i == 0)
-            ? 2
-            : (2 + (i % 3) + (world.index ~/ 2)).clamp(2, 5);
-        final rooms = (2 + (i % 2) + (world.index >= 2 ? 1 : 0)).clamp(2, 4);
+            ? 3
+            : (3 + (i % 3) + (world.index ~/ 2)).clamp(3, 6);
+        final rooms = (2 + (i % 2) + (world.index >= 1 ? 1 : 0)).clamp(2, 4);
         final mat = mats[i % mats.length];
         final value = 650 + world.index * 950 + i * 180 + floors * 140;
         final bonus = (value * 0.35).round();
         final target = switch (type) {
-          MissionType.partialDemolition => 50,
-          MissionType.selectiveWall => 40,
-          MissionType.precisionDemolition => 60,
-          MissionType.protectNeighbor => 65,
-          _ => 72,
+          MissionType.partialDemolition => 68,
+          MissionType.selectiveWall => 58,
+          MissionType.precisionDemolition => 74,
+          MissionType.protectNeighbor => 76,
+          _ => 84,
         };
-        final timeLimit = type == MissionType.timedDemolition ? (90 + floors * 18) : null;
-        final fuelLimit = type == MissionType.limitedFuel ? (55.0 + floors * 10.0) : null;
+        final timeLimit = type == MissionType.timedDemolition ? (65 + floors * 14) : null;
+        final fuelLimit = type == MissionType.limitedFuel ? (42.0 + floors * 8.0) : null;
         final reqMachine = type == MissionType.equipmentChallenge
             ? (i.isEven ? MachineType.bulldozer : MachineType.wreckingCrane)
             : null;

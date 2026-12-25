@@ -32,6 +32,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
   bool _webReady = false;
   bool _paused = false;
   bool _showBriefing = false;
+  bool _adTurboActive = false;
 
   // Throttled HUD state
   int _pct = 0;
@@ -51,6 +52,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     _ctrl = Get.find<EmpireController>();
     _showBriefing = widget.mission.type != MissionType.sandbox;
+    _adTurboActive = widget.mission.type != MissionType.sandbox && _ctrl.consumeAdTurboCharge();
     _use2D = widget.startIn2D;
     if (_use2D) {
       _init2D();
@@ -128,24 +130,31 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
     final fuelMult = UpgradeStatHelper.multiplier(
       p.upgradeLevel(mach, UpgradeCategory.fuelEfficiency),
     );
+    final turboActive = _adTurboActive;
+    final nitroOwned = p.adUnlockedItems.contains('nitro_breaker_tip');
+    final finalPower = powerMult * (turboActive ? 1.25 : 1.0) * (nitroOwned ? 1.12 : 1.0);
     return {
       'missionId': m.id,
       'worldId': m.worldId,
       'seed': m.seed,
       'floors': m.floors,
       'rooms': m.rooms,
+      'difficulty': m.difficulty,
       'primaryMaterial': m.primaryMaterial.name,
       'targetPct': m.destructionTargetPct,
       'timeLimitSeconds': m.timeLimitSeconds,
       'fuelLimit': m.fuelLimit ?? 100.0,
       'hasProtectedStructure': m.hasProtectedStructure,
       'isSandbox': m.type == MissionType.sandbox,
-      'powerMult': powerMult,
+      'powerMult': finalPower,
       'speedMult': speedMult,
       'fuelMult': fuelMult,
       'sensitivity': _ctrl.controlSensitivity.value,
       'quality': _ctrl.graphicsQuality.value.name,
       'soundEnabled': _ctrl.soundEnabled.value,
+      'ownsDozer': p.isMachineUnlocked(MachineType.bulldozer),
+      'ownsCrane': p.isMachineUnlocked(MachineType.wreckingCrane),
+      'adTurboActive': turboActive,
       'initialTool': mach.name,
       'recommendedTool': m.recommendedTool,
     };
@@ -158,13 +167,32 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
     wc.runJavaScript('window.EmpireEngine && window.EmpireEngine.loadMission($encoded);');
   }
 
-  void _handleBridgeMessage(String raw) {
+  Future<void> _handleBridgeMessage(String raw) async {
     try {
       final data = jsonDecode(raw) as Map<String, dynamic>;
       final type = data['type'] as String?;
       if (type == 'ready') {
         _pushMissionTo3D();
         if (mounted && !_webReady) setState(() => _webReady = true);
+      } else if (type == 'requestAdUnlock') {
+        final item = (data['item'] as String? ?? '').replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '');
+        final label = data['label'] as String? ?? item;
+        final ok = await _ctrl.ads.showRewarded(
+          onRewardEarned: () {
+            _webCtrl?.runJavaScript(
+              "window.EmpireEngine && window.EmpireEngine.grantAdUnlock('$item');",
+            );
+          },
+        );
+        if (!ok && mounted) {
+          Get.snackbar(
+            'Ad Unavailable',
+            'Rewarded ad for $label is not ready right now (check connection).',
+            snackPosition: SnackPosition.TOP,
+            backgroundColor: const Color(0xEE1A202B),
+            colorText: Colors.white,
+          );
+        }
       } else if (type == 'haptic') {
         final k = data['kind'] as String? ?? 'light';
         if (k == 'heavy') {

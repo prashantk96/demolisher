@@ -40,23 +40,27 @@ void main() {
         expect(m.foremanCallout, isNotEmpty);
         expect(m.debriefNote, isNotEmpty);
       }
-      expect(repo.allMissions.first.floors, 2);
+      expect(repo.allMissions.first.floors, 3);
+      expect(repo.allMissions.first.destructionTargetPct, greaterThanOrEqualTo(80));
       expect(repo.allMissions.first.seed, repo.allMissions.first.seed);
     });
   });
 
   group('PlayerProgress serialization', () {
     test('round-trips JSON cleanly', () {
-      final p = PlayerProgress(cash: 4200, tokens: 55, recyclingFacilityLevel: 3);
+      final p = PlayerProgress(cash: 4200, tokens: 55, recyclingFacilityLevel: 3, adTurboCharges: 2);
       p.unlockedMachines.add(MachineType.bulldozer.name);
       p.setUpgradeLevel(MachineType.excavator, UpgradeCategory.hydraulicPower, 4);
       p.addMaterialUnits(MaterialType.steel, 12);
       p.missionStars['suburb_1'] = 3;
+      p.adUnlockedItems.add('nitro_breaker_tip');
 
       final restored = PlayerProgress.fromJson(p.toJson());
       expect(restored.cash, 4200);
       expect(restored.tokens, 55);
       expect(restored.recyclingFacilityLevel, 3);
+      expect(restored.adTurboCharges, 2);
+      expect(restored.adUnlockedItems.contains('nitro_breaker_tip'), isTrue);
       expect(restored.isMachineUnlocked(MachineType.bulldozer), isTrue);
       expect(restored.upgradeLevel(MachineType.excavator, UpgradeCategory.hydraulicPower), 4);
       expect(restored.materialUnits(MaterialType.steel), 12);
@@ -98,6 +102,15 @@ void main() {
       expect(ctrl.buyUpgrade(MachineType.excavator, UpgradeCategory.enginePower), isTrue);
       expect(ctrl.progress.cash, startCash - upCost);
       expect(ctrl.progress.upgradeLevel(MachineType.excavator, UpgradeCategory.enginePower), 1);
+
+      // Ad-exclusive rewards & turbo boost charge
+      ctrl.grantAdTurboCharge();
+      expect(ctrl.progress.adTurboCharges, 1);
+      expect(ctrl.consumeAdTurboCharge(), isTrue);
+      expect(ctrl.consumeAdTurboCharge(), isFalse);
+      ctrl.grantAdExclusiveItem('gold_chrome_skin');
+      expect(ctrl.progress.adUnlockedItems.contains('gold_chrome_skin'), isTrue);
+      expect(ctrl.progress.unlockedSkins.contains('gold_chrome'), isTrue);
 
       // Complete mission
       final res = MissionResultData(

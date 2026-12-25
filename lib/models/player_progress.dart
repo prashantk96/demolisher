@@ -17,6 +17,7 @@ class PlayerProgress {
     this.bestCollapseScore = 0,
     this.totalBlocksDestroyed = 0,
     this.totalContractsCompleted = 0,
+    this.adTurboCharges = 0,
     Set<String>? unlockedMachines,
     Map<String, int>? upgradeLevels,
     Map<String, int>? missionStars,
@@ -24,13 +25,15 @@ class PlayerProgress {
     Set<String>? unlockedAchievements,
     Set<String>? unlockedSkins,
     Set<String>? claimedDailyIds,
+    Set<String>? adUnlockedItems,
   }) : unlockedMachines = unlockedMachines ?? {MachineType.excavator.name},
        upgradeLevels = upgradeLevels ?? {},
        missionStars = missionStars ?? {},
        recycledInventory = recycledInventory ?? {},
        unlockedAchievements = unlockedAchievements ?? {},
        unlockedSkins = unlockedSkins ?? {'factory_amber'},
-       claimedDailyIds = claimedDailyIds ?? {};
+       claimedDailyIds = claimedDailyIds ?? {},
+       adUnlockedItems = adUnlockedItems ?? {};
 
   int cash;
   int tokens;
@@ -44,6 +47,7 @@ class PlayerProgress {
   int bestCollapseScore;
   int totalBlocksDestroyed;
   int totalContractsCompleted;
+  int adTurboCharges;
   Set<String> unlockedMachines;
   Map<String, int> upgradeLevels; // key: "<machineName>.<categoryName>"
   Map<String, int> missionStars;  // key: missionId -> 1..3
@@ -51,6 +55,7 @@ class PlayerProgress {
   Set<String> unlockedAchievements;
   Set<String> unlockedSkins;
   Set<String> claimedDailyIds;
+  Set<String> adUnlockedItems; // permanent ad-only skins/perks
 
   int get totalStars => missionStars.values.fold(0, (a, b) => a + b);
 
@@ -82,6 +87,7 @@ class PlayerProgress {
     'bestCollapseScore': bestCollapseScore,
     'totalBlocksDestroyed': totalBlocksDestroyed,
     'totalContractsCompleted': totalContractsCompleted,
+    'adTurboCharges': adTurboCharges,
     'unlockedMachines': unlockedMachines.toList(),
     'upgradeLevels': upgradeLevels,
     'missionStars': missionStars,
@@ -89,6 +95,7 @@ class PlayerProgress {
     'unlockedAchievements': unlockedAchievements.toList(),
     'unlockedSkins': unlockedSkins.toList(),
     'claimedDailyIds': claimedDailyIds.toList(),
+    'adUnlockedItems': adUnlockedItems.toList(),
   };
 
   factory PlayerProgress.fromJson(Map<String, dynamic> json) {
@@ -114,6 +121,7 @@ class PlayerProgress {
       bestCollapseScore: (json['bestCollapseScore'] as num?)?.toInt() ?? 0,
       totalBlocksDestroyed: (json['totalBlocksDestroyed'] as num?)?.toInt() ?? 0,
       totalContractsCompleted: (json['totalContractsCompleted'] as num?)?.toInt() ?? 0,
+      adTurboCharges: (json['adTurboCharges'] as num?)?.toInt() ?? 0,
       unlockedMachines: Set<String>.from(
         (json['unlockedMachines'] as List?) ?? [MachineType.excavator.name],
       ),
@@ -143,6 +151,9 @@ class PlayerProgress {
       ),
       claimedDailyIds: Set<String>.from(
         (json['claimedDailyIds'] as List?) ?? const [],
+      ),
+      adUnlockedItems: Set<String>.from(
+        (json['adUnlockedItems'] as List?) ?? const [],
       ),
     );
   }

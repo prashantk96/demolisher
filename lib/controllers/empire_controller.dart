@@ -222,6 +222,28 @@ class EmpireController extends GetxController {
     _commit();
   }
 
+  void grantAdTurboCharge() {
+    progress.adTurboCharges++;
+    _commit();
+    analytics.logEvent('ad_turbo_granted', {'charges': progress.adTurboCharges});
+  }
+
+  bool consumeAdTurboCharge() {
+    if (progress.adTurboCharges <= 0) return false;
+    progress.adTurboCharges--;
+    _commit();
+    return true;
+  }
+
+  void grantAdExclusiveItem(String itemId) {
+    if (itemId == 'gold_chrome_skin') {
+      progress.unlockedSkins.add('gold_chrome');
+    }
+    progress.adUnlockedItems.add(itemId);
+    _commit();
+    analytics.logEvent('ad_exclusive_unlocked', {'item': itemId});
+  }
+
   void _checkAchievements() {
     void unlock(String id) {
       if (progress.unlockedAchievements.contains(id)) return;

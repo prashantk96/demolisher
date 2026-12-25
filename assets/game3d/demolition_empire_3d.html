@@ -204,12 +204,14 @@
       <button class="btn active" data-tool="cannon">💥 Cannon</button>
       <button class="btn" data-tool="jcb">🦾 JCB</button>
       <button class="btn" data-tool="breaker">🔨 Breaker</button>
-      <button class="btn" data-tool="ball">⚫ Crane</button>
-      <button class="btn" data-tool="dozer">🚜 Dozer</button>
+      <button class="btn" data-tool="ball" id="toolBallBtn">⚫ Crane</button>
+      <button class="btn" data-tool="dozer" id="toolDozerBtn">🚜 Dozer</button>
       <button class="btn" data-tool="c4">💣 C4</button>
       <div class="sep"></div>
       <button class="btn danger" id="detonateBtn" disabled>Blast (<span id="c4N">0</span>)</button>
-      <button class="btn" id="quakeBtn">Quake</button>
+      <button class="btn" id="superC4Btn">📺 2× C4</button>
+      <button class="btn" id="quakeBtn">📺 Quake</button>
+      <button class="btn hidden" id="fuelAdBtn" style="background:rgba(245,158,11,0.28);color:#fde68a;border-color:#f59e0b;">📺 +Fuel</button>
       <div class="sep"></div>
       <button class="btn" id="switchBuildBtn">🏗 Build</button>
     </div>
@@ -990,13 +992,13 @@
   // MATERIALS, WORLDS & MISSION STATE
   // =========================================================================
   const MATS = {
-    concrete:   { tex:'concrete', tint:[0.86,0.88,0.90], rough:0.84, metal:0.04, glass:0, alpha:1,    density:2.3, hp:220, tile:0.9, bump:2.4 },
-    brick:      { tex:'brick',    tint:[0.96,0.86,0.82], rough:0.86, metal:0.02, glass:0, alpha:1,    density:1.7, hp:115, tile:1.1, bump:3.0 },
-    steel:      { tex:'steel',    tint:[0.74,0.80,0.86], rough:0.30, metal:0.88, glass:0, alpha:1,    density:3.1, hp:460, tile:0.8, bump:2.0 },
-    glass:      { tex:'window',   tint:[0.72,0.88,0.98], rough:0.06, metal:0.32, glass:1, alpha:0.68, density:0.7, hp:28,  tile:0.65, bump:0.8 },
-    wood:       { tex:'wood',     tint:[0.95,0.84,0.72], rough:0.78, metal:0.02, glass:0, alpha:1,    density:0.9, hp:80,  tile:1.0, bump:2.2 },
-    mixedWaste: { tex:'concrete', tint:[0.56,0.52,0.47], rough:0.92, metal:0.05, glass:0, alpha:1,    density:1.5, hp:95,  tile:1.1, bump:2.6 },
-    tnt:        { tex:'tnt',      tint:[1,1,1],          rough:0.42, metal:0.38, glass:0, alpha:1,    density:1.1, hp:24,  tile:1.0, bump:1.4 },
+    concrete:   { tex:'concrete', tint:[0.86,0.88,0.90], rough:0.84, metal:0.04, glass:0, alpha:1,    density:2.3, hp:310, tile:0.9, bump:2.4 },
+    brick:      { tex:'brick',    tint:[0.96,0.86,0.82], rough:0.86, metal:0.02, glass:0, alpha:1,    density:1.7, hp:175, tile:1.1, bump:3.0 },
+    steel:      { tex:'steel',    tint:[0.74,0.80,0.86], rough:0.30, metal:0.88, glass:0, alpha:1,    density:3.1, hp:650, tile:0.8, bump:2.0 },
+    glass:      { tex:'window',   tint:[0.72,0.88,0.98], rough:0.06, metal:0.32, glass:1, alpha:0.68, density:0.7, hp:38,  tile:0.65, bump:0.8 },
+    wood:       { tex:'wood',     tint:[0.95,0.84,0.72], rough:0.78, metal:0.02, glass:0, alpha:1,    density:0.9, hp:128, tile:1.0, bump:2.2 },
+    mixedWaste: { tex:'concrete', tint:[0.56,0.52,0.47], rough:0.92, metal:0.05, glass:0, alpha:1,    density:1.5, hp:150, tile:1.1, bump:2.6 },
+    tnt:        { tex:'tnt',      tint:[1,1,1],          rough:0.42, metal:0.38, glass:0, alpha:1,    density:1.1, hp:42,  tile:1.0, bump:1.4 },
   };
   const WORLDS = {
     suburb:     { label:'SUBURB',     sunDir:[-0.45,0.78,0.46], sunCol:[1.55,1.46,1.32], zenith:[0.18,0.44,0.82], horizon:[0.66,0.80,0.92], skyCol:[0.62,0.75,0.90], gndCol:[0.26,0.28,0.24], fogCol:[0.66,0.78,0.88], fogDens:0.007, night:0, storm:0, rain:false },
@@ -1040,16 +1042,21 @@
     sensitivity: 1.0,
     quality: 'high',
     soundEnabled: true,
+    difficulty: 1,
+    ownsDozer: false,
+    ownsCrane: false,
+    adTurboActive: false,
     initialTool: 'cannon',
   };
 
   // Runtime state
   let blocks=[], welds=[], debris=[], projectiles=[], c4s=[], particles=[], dynLights=[], popups=[], skyline=[], siteProps=[], crew=[];
-  let nextId=1, simTime=0, elapsed=0, paused=false, finished=false;
+  let nextId=1, simTime=0, elapsed=0, paused=false, finished=false, finishDelay=0;
   let totalOrig=0, destroyedOrig=0, protectedIntact=true, collectedMats={}, fuel=100, maxFuel=100;
   let mode='demo', tool='cannon', buildMat='concrete', shapeIdx=0, weldOn=true;
   let orbitMode=false, slowToggle=false, autoSlow=0, quakeT=0, shake=0, flash=0, camPresetIdx=0;
   let userInteracted=false, combo=0, comboTimer=0, bestCombo=0, hoverHit=null, epCounter=0;
+  let adUnlocks = { quake: false, superC4: false, dozer: false, ball: false };
 
   const cam = {
     yaw:0.54, pitch:0.24, dist:27, target:[0,5.6,0],
@@ -1168,10 +1175,12 @@
     const m = MATS[mat] || MATS.concrete;
     const mass = Math.max(0.8, w*h*d*m.density*0.14);
     const ix = mass*(h*h+d*d)/12, iy = mass*(w*w+d*d)/12, iz = mass*(w*w+h*h)/12;
+    const diffScale = opts.isOrig ? (1 + Math.max(0, (cfg.difficulty || 1) - 1) * 0.18) : 1.0;
+    const baseHp = m.hp * diffScale * (opts.protected ? 2.4 : 1);
     return {
       id:nextId++, pos:[x,y,z], size:[w,h,d], half:[w*0.5,h*0.5,d*0.5],
       q:Quat.id(), vel:[0,0,0], w:[0,0,0], mass, invMass:1/mass, invI:[1/ix,1/iy,1/iz],
-      mat, hp:m.hp*(opts.protected?2.2:1), maxHp:m.hp*(opts.protected?2.2:1),
+      mat, hp:baseHp, maxHp:baseHp,
       sleeping:opts.sleeping!==false, sleepT:0,
       isOrig:!!opts.isOrig, protected:!!opts.protected, flash:0, dead:false,
     };
@@ -1301,7 +1310,7 @@
     if (b.mat === 'tnt') {
       const ep = epCounter;
       spawnPopup(b.pos, 'TNT!', '#fb923c', 16);
-      setTimeout(() => { if (ep === epCounter) explode(b.pos, 11.5, 1.35 * cfg.powerMult); }, 70);
+      setTimeout(() => { if (ep === epCounter) explode(b.pos, 8.4, 0.96 * cfg.powerMult); }, 90);
     }
   }
   function explode(orig, rad=10.5, pwr=1.0) {
@@ -1537,7 +1546,7 @@
       for (const b of blocks) {
         if (b.dead) continue;
         if (V3.len(V3.sub(p.pos,b.pos)) < Math.max(b.half[0],b.half[1],b.half[2])+0.55) {
-          explode(p.pos,8.8,1.08*cfg.powerMult); p.life=0; break;
+          explode(p.pos,7.0,0.78*cfg.powerMult); p.life=0; break;
         }
       }
     }
@@ -1569,7 +1578,7 @@
           const j=-(1.08)*vn/(a.invMass+b.invMass), imp=V3.scale(n,j);
           if(!a.sleeping) a.vel=V3.sub(a.vel,V3.scale(imp,a.invMass));
           if(!b.sleeping) b.vel=V3.add(b.vel,V3.scale(imp,b.invMass));
-          if(it===0&&-vn>4.5){ const dm=(-vn-3.8)*15; damageBlock(a,dm); damageBlock(b,dm); sfx.impact(a.mat,Math.min(1,-vn/16)); }
+          if(it===0&&-vn>5.2){ const dm=(-vn-4.6)*10; damageBlock(a,dm); damageBlock(b,dm); sfx.impact(a.mat,Math.min(1,-vn/16)); }
         }
       }
       for (const b of blocks) {
@@ -1583,7 +1592,7 @@
             const j=-1.08*vp[1]/(b.invMass+angT)*invN;
             b.vel[1]+=j*b.invMass; b.w[0]+=rn[0]*j*b.invI[0]*0.65; b.w[2]+=rn[2]*j*b.invI[2]*0.65;
             b.vel[0]*=Math.pow(0.75,invN); b.vel[2]*=Math.pow(0.75,invN);
-            if(it===0&&-vp[1]>5.8){ damageBlock(b,(-vp[1]-4.8)*16); spawnParts([p[0],0.15,p[2]],'dust',2,0.55); }
+            if(it===0&&-vp[1]>6.5){ damageBlock(b,(-vp[1]-5.6)*11); spawnParts([p[0],0.15,p[2]],'dust',2,0.55); }
           }
         }
       }
@@ -1667,9 +1676,9 @@
     addB(-halfSpanX + 1.4, top,  hd - 0.35, 2.4, 0.72, 0.45, 'concrete');
     if (isTower) addB(0, top+2.8, 0, 0.55, 4.6, 0.55, 'steel');
 
-    // Interior TNT demolition barrels (rendered as high-res cylindrical steel drums!)
+    // Interior TNT demolition barrels (1 on standard jobs, 2 on huge 4-room towers!)
     addB(-bayW*0.35, 0, 0, 1.35, 1.65, 1.35, 'tnt');
-    if (rooms >= 2) addB(bayW*0.35, 0, 0.4, 1.35, 1.65, 1.35, 'tnt');
+    if (rooms >= 4) addB(bayW*0.35, 0, 0.4, 1.35, 1.65, 1.35, 'tnt');
 
     // Protected neighboring structure (green glow!) for Protect missions
     if (cfg.hasProtectedStructure) {
@@ -1683,7 +1692,7 @@
       }
     }
 
-    autoWeldAll(isTower ? 1.05 : 0.85);
+    autoWeldAll(isTower ? 1.28 : 1.05);
     totalOrig = blocks.filter(b => b.isOrig).length;
     destroyedOrig = 0;
   }
@@ -1693,21 +1702,32 @@
     epCounter++;
     blocks=[]; welds=[]; debris=[]; projectiles=[]; c4s=[]; particles=[]; dynLights=[];
     popups.forEach(p=>p.el.remove()); popups=[];
-    collectedMats={}; protectedIntact=true; finished=false; elapsed=0; combo=0; comboTimer=0; bestCombo=0;
+    collectedMats={}; protectedIntact=true; finished=false; finishDelay=0; elapsed=0; combo=0; comboTimer=0; bestCombo=0;
     quakeT=0; autoSlow=0; shake=0; flash=0; crewFlinch=0; crewCheer=0;
+    adUnlocks = {
+      quake: !!cfg.isSandbox,
+      superC4: !!cfg.isSandbox,
+      dozer: !!cfg.isSandbox || !!cfg.ownsDozer,
+      ball: !!cfg.isSandbox || !!cfg.ownsCrane,
+    };
     maxFuel = cfg.fuelLimit || 100; fuel = maxFuel;
     sfx.enabled = cfg.soundEnabled !== false;
     fpvMode = false;
     if (cfg.recommendedTool === 'excavator' || cfg.recommendedTool === 'jcb') {
       setTool('jcb', { keepCam: true });
-    } else if (cfg.recommendedTool && ['cannon','ball','c4','breaker','dozer'].includes(cfg.recommendedTool)) {
+    } else if (cfg.recommendedTool === 'dozer' && adUnlocks.dozer) {
+      setTool('dozer', { keepCam: true });
+    } else if (cfg.recommendedTool === 'ball' && adUnlocks.ball) {
+      setTool('ball', { keepCam: true });
+    } else if (cfg.recommendedTool && ['cannon','c4','breaker'].includes(cfg.recommendedTool)) {
       setTool(cfg.recommendedTool, { keepCam: true });
-    } else if (cfg.initialTool === 'wreckingCrane') setTool('ball', { keepCam: true });
-    else if (cfg.initialTool === 'bulldozer') setTool('dozer', { keepCam: true });
+    } else if (cfg.initialTool === 'wreckingCrane' && adUnlocks.ball) setTool('ball', { keepCam: true });
+    else if (cfg.initialTool === 'bulldozer' && adUnlocks.dozer) setTool('dozer', { keepCam: true });
     else if (cfg.initialTool === 'excavator') setTool('jcb', { keepCam: true });
     else setTool('cannon', { keepCam: true });
     setMode('demo');
     updateC4UI();
+    updateAdUI();
 
     buildSkyline(cfg.seed);
     buildSiteProps(cfg.seed);
@@ -1731,6 +1751,7 @@
     excavator.boomA=0.62; excavator.stickA=-1.12; excavator.bucketA=-0.45; excavator.strikeT=0; excavator.smashing=false;
     c4Op.pos=[0,0,12.6]; c4Op.yaw=Math.PI;
     Object.keys(ctrl).forEach(k => ctrl[k] = 0);
+    if (cfg.adTurboActive) spawnPopup([0, 8, 0], 'TURBO +25% POWER!', '#fbbf24', 15);
     sendHud();
   }
 
@@ -1742,6 +1763,27 @@
     setSound: (v) => { sfx.enabled = !!v; },
     setQuality: (q) => { cfg.quality = q || 'high'; },
     finishEarly: () => completeMission(true),
+    grantAdUnlock: (item) => {
+      if (item === 'fuelRefill') {
+        fuel = Math.min(maxFuel, fuel + maxFuel * 0.5);
+        spawnPopup([0, 6, 0], '+50% FUEL REFILLED!', '#22c55e', 16);
+      } else if (item === 'quake') {
+        adUnlocks.quake = true;
+        spawnPopup([0, 7, 0], 'QUAKE UNLOCKED!', '#fbbf24', 16);
+      } else if (item === 'superC4') {
+        adUnlocks.superC4 = true;
+        spawnPopup([0, 7, 0], '2× SUPER C4 ACTIVE!', '#f97316', 16);
+      } else if (item === 'dozer') {
+        adUnlocks.dozer = true;
+        setTool('dozer');
+      } else if (item === 'ball') {
+        adUnlocks.ball = true;
+        setTool('ball');
+      }
+      sfx.win();
+      updateAdUI();
+      sendHud();
+    },
   };
 
   // =========================================================================
@@ -2555,11 +2597,31 @@
   function detonateAll() {
     if (!c4s.length) return;
     sfx.unlock(); const list = c4s.slice(), ep = epCounter; c4s=[]; updateC4UI();
+    const superMult = adUnlocks.superC4 ? 1.75 : 1.0;
+    const rad = adUnlocks.superC4 ? 13.0 : 9.2;
     list.forEach((c,i) => setTimeout(() => {
       if (ep !== epCounter) return;
       const p = c.block && !c.block.dead ? V3.add(c.block.pos, Quat.rotVec(c.block.q, c.localPos)) : c.pos;
-      explode(p, 11.5, 1.32 * cfg.powerMult);
+      explode(p, rad, 1.02 * superMult * cfg.powerMult);
     }, i * 170));
+  }
+  function requestAdItem(item, label) {
+    sfx.beep(420);
+    spawnPopup([0, 6.5, 0], `WATCH AD: ${label}`, '#fbbf24', 14);
+    sendToFlutter({ type: 'requestAdUnlock', item, label });
+  }
+  function updateAdUI() {
+    const ballBtn = document.getElementById('toolBallBtn');
+    const dozBtn  = document.getElementById('toolDozerBtn');
+    const qBtn    = document.getElementById('quakeBtn');
+    const sBtn    = document.getElementById('superC4Btn');
+    ballBtn.textContent = adUnlocks.ball ? '⚫ Crane' : '📺 Crane';
+    dozBtn.textContent  = adUnlocks.dozer ? '🚜 Dozer' : '📺 Dozer';
+    qBtn.textContent    = adUnlocks.quake ? 'Quake' : '📺 Quake';
+    sBtn.textContent    = adUnlocks.superC4 ? '🔥 2× C4' : '📺 2× C4';
+    sBtn.classList.toggle('alt', adUnlocks.superC4);
+    const lowFuel = !cfg.isSandbox && (fuel / maxFuel) <= 0.30;
+    document.getElementById('fuelAdBtn').classList.toggle('hidden', !lowFuel);
   }
   const FPV_LABELS = {
     jcb:     'JCB CAB FPV • DRIVE + HYDRAULIC ARM',
@@ -2650,14 +2712,33 @@
     buildCabControls(tool);
     updateFpvUI();
   }
-  document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => { sfx.unlock(); setTool(b.dataset.tool); });
+  document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
+    sfx.unlock();
+    const t = b.dataset.tool;
+    if (t === 'dozer' && !adUnlocks.dozer) { requestAdItem('dozer', 'RENT BULLDOZER'); return; }
+    if (t === 'ball' && !adUnlocks.ball) { requestAdItem('ball', 'RENT WRECKING CRANE'); return; }
+    setTool(t);
+  });
   document.querySelectorAll('[data-mat]').forEach(b => b.onclick = () => {
     buildMat = b.dataset.mat;
     document.querySelectorAll('[data-mat]').forEach(x => x.classList.toggle('build-active', x.dataset.mat===buildMat));
   });
   document.getElementById('detonateBtn').onclick = detonateAll;
   document.getElementById('detonateFloat').onclick = detonateAll;
-  document.getElementById('quakeBtn').onclick = () => { sfx.unlock(); quakeT = 2.8; crewFlinch = 1.6; sfx.boom(0.6); triggerHaptic('heavy'); spawnPopup([0,8,0],'QUAKE 7.5!','#f59e0b',18); };
+  document.getElementById('superC4Btn').onclick = () => {
+    sfx.unlock();
+    if (!adUnlocks.superC4) { requestAdItem('superC4', '2× SUPER C4'); return; }
+    setTool('c4');
+  };
+  document.getElementById('fuelAdBtn').onclick = () => {
+    sfx.unlock();
+    requestAdItem('fuelRefill', '+50% FUEL REFILL');
+  };
+  document.getElementById('quakeBtn').onclick = () => {
+    sfx.unlock();
+    if (!adUnlocks.quake) { requestAdItem('quake', 'QUAKE 7.5'); return; }
+    quakeT = 2.8; crewFlinch = 1.6; sfx.boom(0.6); triggerHaptic('heavy'); spawnPopup([0,8,0],'QUAKE 7.5!','#f59e0b',18);
+  };
   document.getElementById('switchBuildBtn').onclick = () => setMode('build');
   document.getElementById('switchDemoBtn').onclick = () => setMode('demo');
   document.getElementById('shapeBtn').onclick = () => { shapeIdx=(shapeIdx+1)%SHAPES.length; document.getElementById('shapeBtn').textContent=SHAPES[shapeIdx].label; };
@@ -2783,11 +2864,16 @@
 
     hudT += rawDt;
     if (hudT > 0.2) {
-      hudT = 0; sendHud();
+      hudT = 0; sendHud(); updateAdUI();
       if (!finished && !cfg.isSandbox) {
         const pct = calcPct();
-        if (pct >= (cfg.targetPct || 72) + 8) completeMission(true);
-        else if (cfg.timeLimitSeconds && elapsed >= cfg.timeLimitSeconds) completeMission(pct >= (cfg.targetPct || 72));
+        if (pct >= (cfg.targetPct || 84) + 14) {
+          finishDelay += 0.2;
+          if (finishDelay >= 1.6) completeMission(true);
+        } else {
+          finishDelay = 0;
+        }
+        if (cfg.timeLimitSeconds && elapsed >= cfg.timeLimitSeconds) completeMission(pct >= (cfg.targetPct || 84));
       }
     }
     requestAnimationFrame(loop);

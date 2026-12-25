@@ -178,6 +178,53 @@ class _GarageScreenState extends State<GarageScreen> {
                       const SizedBox(height: 16),
                     ],
 
+                    const Text('AD-EXCLUSIVE GEAR  •  NOT SOLD FOR CASH', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: EmpireColors.accentBright)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        _AdExclusiveCard(
+                          icon: Icons.bolt_rounded,
+                          title: 'Turbo Hydraulics',
+                          subtitle: '+25% power next contract (${c.progress.adTurboCharges} ready)',
+                          unlocked: false,
+                          buttonLabel: 'WATCH AD',
+                          onWatch: () async {
+                            final ok = await c.ads.showRewarded(onRewardEarned: c.grantAdTurboCharge);
+                            if (!ok) Get.snackbar('Ad Unavailable', 'Try again when a rewarded ad is ready.');
+                          },
+                        ),
+                        _AdExclusiveCard(
+                          icon: Icons.hardware_rounded,
+                          title: 'Nitro Breaker Tip',
+                          subtitle: 'Permanent +12% demolition force',
+                          unlocked: c.progress.adUnlockedItems.contains('nitro_breaker_tip'),
+                          buttonLabel: 'AD UNLOCK',
+                          onWatch: () async {
+                            final ok = await c.ads.showRewarded(
+                              onRewardEarned: () => c.grantAdExclusiveItem('nitro_breaker_tip'),
+                            );
+                            if (!ok) Get.snackbar('Ad Unavailable', 'Try again when a rewarded ad is ready.');
+                          },
+                        ),
+                        _AdExclusiveCard(
+                          icon: Icons.workspace_premium_rounded,
+                          title: 'Gold Chrome Skin',
+                          subtitle: 'Prestige ad-only fleet finish',
+                          unlocked: c.progress.adUnlockedItems.contains('gold_chrome_skin'),
+                          buttonLabel: 'AD UNLOCK',
+                          onWatch: () async {
+                            final ok = await c.ads.showRewarded(
+                              onRewardEarned: () => c.grantAdExclusiveItem('gold_chrome_skin'),
+                            );
+                            if (!ok) Get.snackbar('Ad Unavailable', 'Try again when a rewarded ad is ready.');
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
                     const Text('COMPONENT UPGRADES', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: EmpireColors.accent)),
                     const SizedBox(height: 8),
                     GridView.count(
@@ -236,6 +283,66 @@ class _GarageScreenState extends State<GarageScreen> {
               );
             }),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdExclusiveCard extends StatelessWidget {
+  const _AdExclusiveCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.unlocked,
+    required this.buttonLabel,
+    required this.onWatch,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool unlocked;
+  final String buttonLabel;
+  final VoidCallback onWatch;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 248,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: EmpireColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: unlocked ? EmpireColors.success.withValues(alpha: 0.55) : EmpireColors.accent.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: unlocked ? EmpireColors.success : EmpireColors.accentBright, size: 22),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900)),
+                Text(subtitle, style: const TextStyle(fontSize: 9.5, color: EmpireColors.textSecondary), maxLines: 2, overflow: TextOverflow.ellipsis),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          unlocked
+              ? const Text('OWNED', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: EmpireColors.success))
+              : ElevatedButton(
+                  onPressed: onWatch,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: EmpireColors.accent,
+                    foregroundColor: const Color(0xFF0F172A),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  ),
+                  child: Text(buttonLabel, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900)),
+                ),
         ],
       ),
     );
