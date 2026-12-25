@@ -42,7 +42,7 @@ flutter run --device-id=<android-or-ios-device>
 ## Automated Android APK Builds (GitHub Actions)
 
 Every push to any branch triggers [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml), which:
-1. Sets up Java 17 (Temurin) and Flutter 3.50.0 with Gradle & pub caching.
+1. Sets up Java 21 (Temurin) and Flutter 3.50.0 with Gradle & pub caching.
 2. Runs `flutter pub get`, `flutter analyze --no-fatal-infos`, and `flutter test`.
 3. Builds `flutter build apk --release` (currently signed with the default debug keystore so it runs without secrets).
 4. Uploads `demolition-empire-<sha>.apk` as the **`demolition-empire-apk`** workflow artifact (retained for 30 days) under the repository's **Actions** tab.
