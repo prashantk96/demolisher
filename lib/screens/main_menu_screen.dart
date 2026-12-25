@@ -64,67 +64,87 @@ class MainMenuScreen extends StatelessWidget {
                     Expanded(
                       flex: 5,
                       child: Container(
-                        padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(18),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF252D3A), Color(0xFF151921)],
-                          ),
-                          border: Border.all(color: EmpireColors.accent.withValues(alpha: 0.45)),
+                          border: Border.all(color: EmpireColors.accent.withValues(alpha: 0.48)),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: EmpireColors.accent.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(8),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(17),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.asset(
+                                'assets/renders/demolition_empire_hero.png',
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF1A202B)),
                               ),
-                              child: const Text(
-                                'PHASE 1–4 PLAYABLE FORGE2D ENGINE',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: EmpireColors.accent,
-                                  letterSpacing: 0.8,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            const Text(
-                              'START DEMOLITION\nCONTRACT',
-                              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, height: 1.08),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Real rigid-body collapse, hydraulic excavator, wrecking ball crane, bulldozer, and material recycling.',
-                              style: TextStyle(fontSize: 12, color: EmpireColors.textSecondary),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                ElevatedButton.icon(
-                                  onPressed: () {
-                                    final m = c.missionRepo.allMissions.first;
-                                    Get.to(() => GameplayScreen(mission: m));
-                                  },
-                                  icon: const Icon(Icons.play_arrow_rounded),
-                                  label: const Text('PLAY NOW'),
-                                ),
-                                const SizedBox(width: 10),
-                                OutlinedButton.icon(
-                                  onPressed: () => Get.to(
-                                    () => GameplayScreen(mission: c.missionRepo.sandboxMission),
+                              const DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [Color(0x550E1116), Color(0xDD0E1116)],
                                   ),
-                                  icon: const Icon(Icons.science_outlined, size: 18),
-                                  label: const Text('SANDBOX'),
                                 ),
-                              ],
-                            ),
-                          ],
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: EmpireColors.accent.withValues(alpha: 0.22),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Text(
+                                        'BLENDER 4.0 CYCLES  •  FORGE2D PHYSICS',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          color: EmpireColors.accentBright,
+                                          letterSpacing: 0.8,
+                                        ),
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    const Text(
+                                      'START DEMOLITION\nCONTRACT',
+                                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, height: 1.08),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    const Text(
+                                      'Real rigid-body collapse, hydraulic excavator, wrecking ball crane, bulldozer, and material recycling.',
+                                      style: TextStyle(fontSize: 12, color: EmpireColors.textPrimary),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Row(
+                                      children: [
+                                        ElevatedButton.icon(
+                                          onPressed: () {
+                                            final m = c.missionRepo.allMissions.first;
+                                            Get.to(() => GameplayScreen(mission: m));
+                                          },
+                                          icon: const Icon(Icons.play_arrow_rounded),
+                                          label: const Text('PLAY NOW'),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(backgroundColor: const Color(0x880E1116)),
+                                          onPressed: () => Get.to(
+                                            () => GameplayScreen(mission: c.missionRepo.sandboxMission),
+                                          ),
+                                          icon: const Icon(Icons.science_outlined, size: 18),
+                                          label: const Text('SANDBOX'),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

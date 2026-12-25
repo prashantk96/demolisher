@@ -1,10 +1,18 @@
 # Demolition Empire — Asset Manifest
 
-This project ships with **zero missing-asset crashes**: all 2.5D machinery, building textures, progressive cracks, dust/smoke/sparks, and parallax environments are rendered procedurally via Flutter/Flame `Canvas` shaders & paints.
+## Generated Blender 4.0 Cycles Assets (Bundled in `pubspec.yaml`)
+| File | Type | Usage |
+|---|---|---|
+| `assets/renders/demolition_empire_hero.png` | 960×540 Cycles + Compositor render (AgX, Fog Glow, Color Balance) | MainMenuScreen hero card artwork |
+| `assets/images/blender/excavator_hero_sprite.png` | 512×320 transparent orthographic sprite | Articulated excavator reference/preview sprite |
+| `assets/images/blender/concrete_column.png` | 192×384 transparent orthographic sprite | Pre-rendered beveled concrete column |
+| `assets/images/blender/brick_wall.png` | 320×320 transparent orthographic sprite | Pre-rendered running-bond brick masonry |
+| `assets/images/blender/steel_beam.png` | 512×128 transparent orthographic sprite | Pre-rendered rusted structural steel beam |
+| `assets/images/blender/rubble_chunk.png` | 224×224 transparent orthographic sprite | Sculpted fractured concrete rubble boulder |
 
-To upgrade visuals and audio to pre-rendered studio assets, drop the following optional files into `assets/` and declare them under `flutter: assets:` in `pubspec.yaml`:
+Re-generate all Blender assets, `.blend` scenes, and motion-tracking template using [`blender/README.md`](blender/README.md).
 
-## Audio (`assets/audio/`) — Consumed safely by `AudioService`
+## Optional Audio Placeholders (`assets/audio/`) — Consumed safely by `AudioService`
 | File | Usage | Status |
 |---|---|---|
 | `concrete_crack.wav` | Concrete impact / fracture | Optional placeholder slot |
@@ -16,10 +24,3 @@ To upgrade visuals and audio to pre-rendered studio assets, drop the following o
 | `hydraulic_move.wav` | Boom / stick actuator hiss | Optional placeholder slot |
 | `wrecking_ball.wav` | Heavy iron ball impact | Optional placeholder slot |
 | `mission_complete.wav` | Contract completion fanfare | Optional placeholder slot |
-
-## Sprites (`assets/images/`) — Future pre-rendered 3D sprite swap
-Currently rendered procedurally inside:
-- `lib/game/machinery/excavator_machine.dart` (tracks, cab, hydraulic cylinders, 4 attachments)
-- `lib/game/machinery/other_machines.dart` (wrecking crane, bulldozer, wheel loader, dump truck)
-- `lib/game/buildings/structural_component.dart` (brick, concrete, steel, wood, glass, damage cracks, rebar)
-- `lib/game/environments/industrial_backdrop.dart` (sky, sun/moon, clouds, mountains, skyline)
