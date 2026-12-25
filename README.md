@@ -39,6 +39,17 @@ flutter test
 flutter run --device-id=<android-or-ios-device>
 ```
 
+## Automated Android APK Builds (GitHub Actions)
+
+Every push to any branch triggers [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml), which:
+1. Sets up Java 17 (Temurin) and Flutter 3.50.0 with Gradle & pub caching.
+2. Runs `flutter pub get`, `flutter analyze --no-fatal-infos`, and `flutter test`.
+3. Builds `flutter build apk --release` (currently signed with the default debug keystore so it runs without secrets).
+4. Uploads `demolition-empire-<sha>.apk` as the **`demolition-empire-apk`** workflow artifact (retained for 30 days) under the repository's **Actions** tab.
+5. If you push a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`), the APK is also attached automatically to a GitHub Release.
+
+> For Google Play production signing, configure a release keystore in `android/app/build.gradle.kts` using GitHub Actions Secrets rather than the default debug signing key.
+
 ## Verified & Implemented vs. Pending / Placeholders
 
 ### Implemented & Verified
