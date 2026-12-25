@@ -1,8 +1,11 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'analytics/analytics_service.dart';
 import 'controllers/empire_controller.dart';
+import 'core/logger.dart';
 import 'core/theme.dart';
 import 'monetisation/ad_service.dart';
 import 'monetisation/iap_service.dart';
@@ -13,32 +16,51 @@ import 'services/audio_service.dart';
 import 'services/haptic_service.dart';
 import 'storage/local_storage.dart';
 
+Future<void> _safeInit(String label, Future<void> Function() task) async {
+  try {
+    await task().timeout(const Duration(seconds: 4));
+  } catch (e, st) {
+    AppLogger.error('Startup', '$label init failed safely', e, st);
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Enforce landscape gameplay orientation across Android & iOS
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.landscapeLeft,
-    DeviceOrientation.landscapeRight,
-  ]);
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-
-  final storage = LocalStorageService();
-  await storage.init();
-
   final analytics = AnalyticsService();
-  await analytics.init();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    AppLogger.error('FlutterError', details.exceptionAsString(), details.exception, details.stack);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    AppLogger.error('PlatformError', error.toString(), error, stack);
+    analytics.recordError(error, stack);
+    return true;
+  };
+
+  // Enforce landscape gameplay orientation without blocking app launch on failure
+  await _safeInit('Orientation', () async {
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  });
+
+  // Local offline-first Hive storage (falls back cleanly to memory on failure)
+  final storage = LocalStorageService();
+  await _safeInit('Storage', () => storage.init());
 
   final ads = AdService();
-  await ads.init();
-
-  late final EmpireController empireController;
   final iap = IapService(
-    onVerifiedPurchase: (sku) => empireController.grantVerifiedPurchase(sku),
+    onVerifiedPurchase: (sku) {
+      if (Get.isRegistered<EmpireController>()) {
+        Get.find<EmpireController>().grantVerifiedPurchase(sku);
+      }
+    },
   );
-  await iap.init();
 
-  empireController = Get.put(
+  Get.put(
     EmpireController(
       progressRepo: ProgressRepository(storage),
       missionRepo: MissionRepository(),
@@ -51,7 +73,13 @@ Future<void> main() async {
     permanent: true,
   );
 
+  // Render UI immediately so the app never stalls or ANRs on launch
   runApp(const DemolitionEmpireApp());
+
+  // Initialize optional network/SDK services safely after the first frame
+  unawaited(_safeInit('Analytics', () => analytics.init()));
+  unawaited(_safeInit('Ads', () => ads.init()));
+  unawaited(_safeInit('IAP', () => iap.init()));
 }
 
 class DemolitionEmpireApp extends StatelessWidget {
