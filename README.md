@@ -61,7 +61,9 @@ Every push to any branch triggers [`.github/workflows/build-apk.yml`](.github/wo
 - **108 deterministic missions** across **6 worlds** (`Residential Suburb` → `Disaster Cleanup`) plus **Sandbox** mode.
 - **GetX** economy & **Hive** local persistence: cash, tokens, recycled material inventory, recycling facility upgrades, 12-machine dealership, 10 upgrade categories, daily login reward, and achievements.
 - Full industrial UI screens (Splash, Menu, Career/Worlds, Garage, Recycling, Challenges/Achievements, Store, Settings, Gameplay HUD, Pause, Results).
-- Unit & widget tests passing via `flutter test` and static analysis via `flutter analyze`.
+- **All-3D Offline WebGL Gameplay Engine** (`assets/game3d/demolition_empire_3d.html`) loaded via `webview_flutter` as the default `GameplayScreen` experience — 6 distinct worlds (`suburb` through `disaster` with Night Ops floodlights & rain), 3×3 PCF shadow mapping, procedural PBR textures, 3D rigid-body physics, breakable welds, chain combo streaks, floating damage popups, bullet-time slow-mo, pinch-to-zoom/orbit camera presets, procedural Web Audio SFX, 7 demolition/build tools, and bidirectional `EmpireBridge` sync (with a `3D`/`2D` HUD toggle back to the classic Flame Forge2D arena).
+- **Blender 4.0 Cycles Assets**: Hero render on `MainMenuScreen` and articulated excavator preview sprite on `GarageScreen` (`assets/renders/`, `assets/images/blender/`).
+- Unit & widget tests passing via `flutter test`, static analysis via `flutter analyze`, and headless 3D physics + GLSL uniform/attribute checks.
 
 ### Placeholders / Pending Platform Integrations
 - **Audio & Pre-rendered Sprites**: Visuals are procedurally rendered on `Canvas`. `AudioService` gracefully mutes missing optional `.wav` files listed in `ASSETS_MANIFEST.md`.

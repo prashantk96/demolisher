@@ -98,39 +98,65 @@ class _GarageScreenState extends State<GarageScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(spec.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-                              const SizedBox(height: 4),
-                              Text('${spec.strengths}  •  Weakness: ${spec.weaknesses}', style: const TextStyle(fontSize: 11, color: EmpireColors.textSecondary)),
-                              if (!spec.isPlayableInArena)
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    'Fleet unit (visual/economic progression slot — playable arena rig coming in later phase).',
-                                    style: TextStyle(fontSize: 10, color: EmpireColors.accent),
-                                  ),
-                                ),
-                            ],
-                          ),
+                    Container(
+                      height: 112,
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF1E2530), Color(0xFF12161D)],
                         ),
-                        if (!owned)
-                          ElevatedButton(
-                            onPressed: c.progress.cash >= spec.unlockCost
-                                ? () => c.buyMachine(_inspected)
-                                : null,
-                            child: Text('BUY \$${spec.unlockCost}'),
-                          )
-                        else if (c.progress.selectedMachine != _inspected && spec.isPlayableInArena)
-                          ElevatedButton(
-                            onPressed: () => c.selectMachine(_inspected),
-                            child: const Text('EQUIP'),
+                        border: Border.all(color: EmpireColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Image.asset(
+                              'assets/images/blender/excavator_hero_sprite.png',
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(Icons.construction_rounded, size: 54, color: EmpireColors.accent),
+                            ),
                           ),
-                      ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(spec.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                                const SizedBox(height: 4),
+                                Text('${spec.strengths}  •  Weakness: ${spec.weaknesses}', style: const TextStyle(fontSize: 11, color: EmpireColors.textSecondary)),
+                                if (!spec.isPlayableInArena)
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 3),
+                                    child: Text(
+                                      'Fleet progression unit — upgrades apply to company stats.',
+                                      style: TextStyle(fontSize: 10, color: EmpireColors.accent),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 12),
+                            child: !owned
+                                ? ElevatedButton(
+                                    onPressed: c.progress.cash >= spec.unlockCost
+                                        ? () => c.buyMachine(_inspected)
+                                        : null,
+                                    child: Text('BUY \$${spec.unlockCost}'),
+                                  )
+                                : (c.progress.selectedMachine != _inspected && spec.isPlayableInArena)
+                                    ? ElevatedButton(
+                                        onPressed: () => c.selectMachine(_inspected),
+                                        child: const Text('EQUIP'),
+                                      )
+                                    : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 16),
 

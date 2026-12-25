@@ -1,17 +1,24 @@
+import 'dart:convert';
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import '../controllers/empire_controller.dart';
 import '../core/theme.dart';
 import '../game/controls/touch_controls_overlay.dart';
 import '../game/demolition_empire_game.dart';
 import '../models/machine_model.dart';
+import '../models/material_type.dart' as gm;
 import '../models/mission_model.dart';
 
+/// Full-screen 3D WebGL GameplayScreen backed by our offline hardware-accelerated
+/// 3D engine (with live bidirectional EmpireBridge to GetX/Hive), plus an
+/// optional 2D Forge2D classic mode toggle if WebView is unavailable.
 class GameplayScreen extends StatefulWidget {
-  const GameplayScreen({super.key, required this.mission});
+  const GameplayScreen({super.key, required this.mission, this.startIn2D = false});
 
   final MissionDefinition mission;
+  final bool startIn2D;
 
   @override
   State<GameplayScreen> createState() => _GameplayScreenState();
@@ -19,11 +26,22 @@ class GameplayScreen extends StatefulWidget {
 
 class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObserver {
   late final EmpireController _ctrl;
-  late final DemolitionEmpireGame _game;
-  final ValueNotifier<HudSnapshot?> _hud = ValueNotifier(null);
+  WebViewController? _webCtrl;
+  DemolitionEmpireGame? _game2D;
+  bool _use2D = false;
+  bool _webReady = false;
   bool _paused = false;
+
+  // Throttled HUD state
+  int _pct = 0;
+  int _fuel = 100;
+  int? _remaining;
+  int _collected = 0;
+  int _combo = 0;
+  bool _protectedIntact = true;
   MissionResultData? _result;
   int _earnedCash = 0;
+  int _bestCombo = 0;
   bool _doubleClaimed = false;
 
   @override
@@ -31,16 +49,204 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ctrl = Get.find<EmpireController>();
-    _game = DemolitionEmpireGame(
+    _use2D = widget.startIn2D;
+    if (_use2D) {
+      _init2D();
+    } else {
+      _init3D();
+    }
+  }
+
+  void _init3D() {
+    try {
+      final wc = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setBackgroundColor(const Color(0xFF090C12))
+        ..addJavaScriptChannel(
+          'EmpireBridge',
+          onMessageReceived: (msg) => _handleBridgeMessage(msg.message),
+        )
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onPageFinished: (_) {
+              _pushMissionTo3D();
+              if (mounted) setState(() => _webReady = true);
+            },
+            onWebResourceError: (_) {
+              if (mounted && !_webReady) {
+                setState(() {
+                  _use2D = true;
+                  _init2D();
+                });
+              }
+            },
+          ),
+        )
+        ..loadFlutterAsset('assets/game3d/demolition_empire_3d.html');
+      _webCtrl = wc;
+    } catch (_) {
+      _use2D = true;
+      _init2D();
+    }
+  }
+
+  void _init2D() {
+    _game2D ??= DemolitionEmpireGame(
       mission: widget.mission,
       progress: _ctrl.progress,
       audio: _ctrl.audio,
       haptics: _ctrl.haptics,
       quality: _ctrl.graphicsQuality.value,
       controlSensitivity: _ctrl.controlSensitivity.value,
-      onHudTick: (snap) => _hud.value = snap,
+      onHudTick: (snap) {
+        if (!mounted) return;
+        setState(() {
+          _pct = snap.destructionPct;
+          _fuel = snap.fuelPct;
+          _remaining = snap.remainingSeconds;
+          _collected = snap.collectedCount;
+          _protectedIntact = snap.protectedIntact;
+        });
+      },
       onMissionComplete: _handleComplete,
     );
+  }
+
+  Map<String, dynamic> _missionConfigJson() {
+    final m = widget.mission;
+    final p = _ctrl.progress;
+    final mach = p.selectedMachine;
+    final powerMult = UpgradeStatHelper.multiplier(
+      p.upgradeLevel(mach, UpgradeCategory.hydraulicPower) +
+          p.upgradeLevel(mach, UpgradeCategory.attachmentStrength),
+    );
+    final speedMult = UpgradeStatHelper.multiplier(
+      p.upgradeLevel(mach, UpgradeCategory.enginePower),
+    );
+    final fuelMult = UpgradeStatHelper.multiplier(
+      p.upgradeLevel(mach, UpgradeCategory.fuelEfficiency),
+    );
+    return {
+      'missionId': m.id,
+      'worldId': m.worldId,
+      'seed': m.seed,
+      'floors': m.floors,
+      'rooms': m.rooms,
+      'primaryMaterial': m.primaryMaterial.name,
+      'targetPct': m.destructionTargetPct,
+      'timeLimitSeconds': m.timeLimitSeconds,
+      'fuelLimit': m.fuelLimit ?? 100.0,
+      'hasProtectedStructure': m.hasProtectedStructure,
+      'isSandbox': m.type == MissionType.sandbox,
+      'powerMult': powerMult,
+      'speedMult': speedMult,
+      'fuelMult': fuelMult,
+      'sensitivity': _ctrl.controlSensitivity.value,
+      'quality': _ctrl.graphicsQuality.value.name,
+      'soundEnabled': _ctrl.soundEnabled.value,
+      'initialTool': mach.name,
+    };
+  }
+
+  void _pushMissionTo3D() {
+    final wc = _webCtrl;
+    if (wc == null) return;
+    final encoded = jsonEncode(jsonEncode(_missionConfigJson()));
+    wc.runJavaScript('window.EmpireEngine && window.EmpireEngine.loadMission($encoded);');
+  }
+
+  void _handleBridgeMessage(String raw) {
+    try {
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final type = data['type'] as String?;
+      if (type == 'ready') {
+        _pushMissionTo3D();
+        if (mounted && !_webReady) setState(() => _webReady = true);
+      } else if (type == 'haptic') {
+        final k = data['kind'] as String? ?? 'light';
+        if (k == 'heavy') {
+          _ctrl.haptics.heavy();
+        } else if (k == 'medium') {
+          _ctrl.haptics.medium();
+        } else {
+          _ctrl.haptics.light();
+        }
+      } else if (type == 'hud') {
+        if (!mounted) return;
+        setState(() {
+          _pct = (data['destructionPct'] as num?)?.toInt() ?? _pct;
+          _fuel = (data['fuelPct'] as num?)?.toInt() ?? _fuel;
+          _remaining = (data['remainingSeconds'] as num?)?.toInt();
+          _collected = (data['collectedCount'] as num?)?.toInt() ?? _collected;
+          _combo = (data['combo'] as num?)?.toInt() ?? 0;
+          _protectedIntact = data['protectedIntact'] as bool? ?? true;
+        });
+      } else if (type == 'missionComplete') {
+        final mats = <gm.MaterialType, int>{};
+        final rawMats = data['collectedMaterials'] as Map<String, dynamic>? ?? {};
+        rawMats.forEach((k, v) {
+          final parsed = gm.MaterialType.values.firstWhere(
+            (e) => e.name == k,
+            orElse: () => gm.MaterialType.mixedWaste,
+          );
+          mats[parsed] = (v as num).toInt();
+        });
+        _bestCombo = (data['bestCombo'] as num?)?.toInt() ?? 0;
+        _handleComplete(
+          MissionResultData(
+            mission: widget.mission,
+            destructionPct: (data['destructionPct'] as num?)?.toInt() ?? _pct,
+            stars: (data['stars'] as num?)?.toInt() ?? 0,
+            blocksDestroyed: (data['blocksDestroyed'] as num?)?.toInt() ?? 0,
+            collectedMaterials: mats,
+            protectedIntact: data['protectedIntact'] as bool? ?? true,
+            elapsedSeconds: (data['elapsedSeconds'] as num?)?.toDouble() ?? 0,
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
+  void _setPaused(bool p) {
+    setState(() => _paused = p);
+    _webCtrl?.runJavaScript('window.EmpireEngine && window.EmpireEngine.setPaused($p);');
+    if (_game2D != null) _game2D!.paused = p;
+  }
+
+  void _handleComplete(MissionResultData res) {
+    final earned = _ctrl.applyMissionResult(res);
+    if (!mounted) return;
+    setState(() {
+      _result = res;
+      _earnedCash = earned;
+    });
+    _webCtrl?.runJavaScript('window.EmpireEngine && window.EmpireEngine.setPaused(true);');
+    if (_game2D != null) _game2D!.paused = true;
+  }
+
+  void _finishEarly() {
+    if (_use2D) {
+      _game2D?.finishEarlyIfComplete();
+    } else {
+      _webCtrl?.runJavaScript('window.EmpireEngine && window.EmpireEngine.finishEarly();');
+    }
+  }
+
+  void _restartMission() {
+    setState(() {
+      _result = null;
+      _paused = false;
+      _pct = 0;
+      _fuel = 100;
+      _combo = 0;
+      _collected = 0;
+      _doubleClaimed = false;
+    });
+    if (_use2D) {
+      Get.off(() => GameplayScreen(mission: widget.mission, startIn2D: true));
+    } else {
+      _webCtrl?.runJavaScript('window.EmpireEngine && window.EmpireEngine.setPaused(false); window.EmpireEngine.resetMission();');
+    }
   }
 
   @override
@@ -53,208 +259,178 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _hud.dispose();
     super.dispose();
-  }
-
-  void _setPaused(bool p) {
-    setState(() => _paused = p);
-    _game.paused = p;
-  }
-
-  void _handleComplete(MissionResultData res) {
-    final earned = _ctrl.applyMissionResult(res);
-    setState(() {
-      _result = res;
-      _earnedCash = earned;
-    });
-    _game.paused = true;
-  }
-
-  Future<void> _switchMachineDialog() async {
-    final playable = MachineCatalog.all.where((m) => m.isPlayableInArena).toList();
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: EmpireColors.surface,
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: playable.map((m) {
-              final unlocked = _ctrl.progress.isMachineUnlocked(m.type);
-              final selected = _ctrl.progress.selectedMachine == m.type;
-              return ActionChip(
-                backgroundColor: selected ? EmpireColors.accent : EmpireColors.surfaceElevated,
-                label: Text(
-                  unlocked ? m.shortName : '${m.shortName} (Locked)',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: selected ? const Color(0xFF0F172A) : EmpireColors.textPrimary,
-                  ),
-                ),
-                onPressed: unlocked
-                    ? () {
-                        Navigator.pop(context);
-                        _game.switchMachine(m.type);
-                        _ctrl.selectMachine(m.type);
-                      }
-                    : null,
-              );
-            }).toList(),
-          ),
-        ),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final target = widget.mission.destructionTargetPct;
     return Scaffold(
+      backgroundColor: const Color(0xFF090C12),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Live Flame Forge2D Arena
-          GameWidget(game: _game),
+          // Live 3D WebGL Engine (default) or 2D Forge2D classic fallback
+          if (_use2D && _game2D != null)
+            GameWidget(game: _game2D!)
+          else if (_webCtrl != null)
+            WebViewWidget(controller: _webCtrl!),
 
-          // Top compact HUD
+          // Sleek loading overlay while WebGL initializes
+          if (!_use2D && !_webReady)
+            Container(
+              color: const Color(0xFF090C12),
+              child: const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(color: EmpireColors.accent),
+                    SizedBox(height: 12),
+                    Text(
+                      'LOADING 3D DEMOLITION ARENA...',
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.5, color: EmpireColors.accent),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // Compact Top HUD Overlay (Shared across 3D & 2D!)
           SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: ValueListenableBuilder<HudSnapshot?>(
-                  valueListenable: _hud,
-                  builder: (_, snap, _) {
-                    final pct = snap?.destructionPct ?? 0;
-                    final fuel = snap?.fuelPct ?? 100;
-                    final target = widget.mission.destructionTargetPct;
-                    return Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xCC11161F),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: EmpireColors.border),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC0B0F18),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.mission.title,
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                widget.mission.title,
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-                              ),
-                              const SizedBox(width: 10),
-                              SizedBox(
-                                width: 88,
-                                child: LinearProgressIndicator(
-                                  value: (pct / 100).clamp(0.0, 1.0),
-                                  minHeight: 7,
-                                  backgroundColor: EmpireColors.surfaceElevated,
-                                  color: pct >= target ? EmpireColors.success : EmpireColors.accent,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                target > 0 ? '$pct% / $target%' : '$pct%',
-                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xCC11161F),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: EmpireColors.border),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.local_gas_station, size: 14, color: EmpireColors.accent),
-                              const SizedBox(width: 4),
-                              Text('$fuel%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                              if (snap?.remainingSeconds != null) ...[
-                                const SizedBox(width: 8),
-                                const Icon(Icons.timer_outlined, size: 14, color: EmpireColors.info),
-                                const SizedBox(width: 3),
-                                Text('${snap!.remainingSeconds}s', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                              ],
-                              const SizedBox(width: 8),
-                              const Icon(Icons.recycling_rounded, size: 14, color: EmpireColors.success),
-                              const SizedBox(width: 3),
-                              Text('${snap?.collectedCount ?? 0}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        if (target > 0 && pct >= target)
-                          ElevatedButton(
-                            onPressed: _game.finishEarlyIfComplete,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: EmpireColors.success,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 86,
+                            child: LinearProgressIndicator(
+                              value: (_pct / 100).clamp(0.0, 1.0),
+                              minHeight: 7,
+                              backgroundColor: Colors.white12,
+                              color: _pct >= target ? EmpireColors.success : EmpireColors.accent,
+                              borderRadius: BorderRadius.circular(4),
                             ),
-                            child: const Text('COMPLETE', style: TextStyle(fontSize: 11)),
                           ),
-                        const SizedBox(width: 6),
-                        IconButton(
-                          tooltip: 'Switch Machine',
-                          onPressed: _switchMachineDialog,
-                          style: IconButton.styleFrom(backgroundColor: const Color(0xCC11161F)),
-                          icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                        ),
-                        const SizedBox(width: 4),
-                        IconButton(
-                          tooltip: 'Slow Motion',
-                          onPressed: _game.toggleSlowMo,
-                          style: IconButton.styleFrom(backgroundColor: const Color(0xCC11161F)),
-                          icon: Icon(
-                            Icons.slow_motion_video_rounded,
-                            size: 18,
-                            color: (snap?.slowMoActive ?? false) ? EmpireColors.info : EmpireColors.textPrimary,
+                          const SizedBox(width: 6),
+                          Text(
+                            target > 0 ? '$_pct%/$target%' : '$_pct%',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
                           ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC0B0F18),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.local_gas_station, size: 13, color: EmpireColors.accent),
+                          const SizedBox(width: 3),
+                          Text('$_fuel%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          if (_remaining != null) ...[
+                            const SizedBox(width: 8),
+                            const Icon(Icons.timer_outlined, size: 13, color: EmpireColors.info),
+                            const SizedBox(width: 2),
+                            Text('${_remaining}s', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          ],
+                          const SizedBox(width: 8),
+                          const Icon(Icons.recycling_rounded, size: 13, color: EmpireColors.success),
+                          const SizedBox(width: 2),
+                          Text('$_collected', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                          if (_combo >= 3) ...[
+                            const SizedBox(width: 8),
+                            Text('×$_combo', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: EmpireColors.accentBright)),
+                          ],
+                          if (widget.mission.hasProtectedStructure) ...[
+                            const SizedBox(width: 8),
+                            Icon(
+                              _protectedIntact ? Icons.shield_rounded : Icons.gpp_bad_rounded,
+                              size: 14,
+                              color: _protectedIntact ? EmpireColors.success : EmpireColors.danger,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    if (target > 0 && _pct >= target)
+                      ElevatedButton(
+                        onPressed: _finishEarly,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: EmpireColors.success,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         ),
-                        const SizedBox(width: 4),
-                        IconButton(
-                          tooltip: 'Pause',
-                          onPressed: () => _setPaused(true),
-                          style: IconButton.styleFrom(backgroundColor: const Color(0xCC11161F)),
-                          icon: const Icon(Icons.pause_rounded, size: 18),
+                        child: const Text('FINISH', style: TextStyle(fontSize: 11)),
+                      ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: () => Get.off(() => GameplayScreen(mission: widget.mission, startIn2D: !_use2D)),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC0B0F18),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white24),
                         ),
-                      ],
-                    );
-                  },
+                        child: Text(
+                          _use2D ? '3D' : '2D',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: EmpireColors.accent),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      onPressed: () => _setPaused(true),
+                      style: IconButton.styleFrom(backgroundColor: const Color(0xCC0B0F18)),
+                      icon: const Icon(Icons.pause_rounded, size: 18),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
 
-          // Simultaneous Multitouch Controls Overlay
-          if (!_paused && _result == null)
+          // Classic 2D Forge2D multitouch controls when in 2D mode
+          if (_use2D && _game2D != null && !_paused && _result == null)
             SafeArea(
               child: Align(
                 alignment: Alignment.bottomCenter,
-                child: ValueListenableBuilder<HudSnapshot?>(
-                  valueListenable: _hud,
-                  builder: (_, snap, _) => TouchControlsOverlay(
-                    input: _game.controlInput,
-                    activeMachine: _ctrl.progress.selectedMachine,
-                    activeAttachment: snap?.attachment ?? _ctrl.progress.selectedAttachment,
-                    onSwitchAttachment: (att) {
-                      _game.switchAttachment(att);
-                      _ctrl.selectAttachment(att);
-                    },
-                    onResetVehicle: _game.resetVehicle,
-                    onToggleCamera: _game.toggleCameraMode,
-                    onZoomIn: () => _game.adjustZoom(0.18),
-                    onZoomOut: () => _game.adjustZoom(-0.18),
-                  ),
+                child: TouchControlsOverlay(
+                  input: _game2D!.controlInput,
+                  activeMachine: _ctrl.progress.selectedMachine,
+                  activeAttachment: _ctrl.progress.selectedAttachment,
+                  onSwitchAttachment: (att) {
+                    _game2D!.switchAttachment(att);
+                    _ctrl.selectAttachment(att);
+                  },
+                  onResetVehicle: _game2D!.resetVehicle,
+                  onToggleCamera: _game2D!.toggleCameraMode,
+                  onZoomIn: () => _game2D!.adjustZoom(0.18),
+                  onZoomOut: () => _game2D!.adjustZoom(-0.18),
                 ),
               ),
             ),
@@ -262,7 +438,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
           // Pause Modal
           if (_paused && _result == null)
             Container(
-              color: const Color(0xAA0A0D12),
+              color: const Color(0xAA070A10),
               child: Center(
                 child: Card(
                   child: Padding(
@@ -275,20 +451,11 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ElevatedButton(
-                              onPressed: () => _setPaused(false),
-                              child: const Text('RESUME'),
-                            ),
+                            ElevatedButton(onPressed: () => _setPaused(false), child: const Text('RESUME')),
                             const SizedBox(width: 10),
-                            OutlinedButton(
-                              onPressed: () => Get.off(() => GameplayScreen(mission: widget.mission)),
-                              child: const Text('RESTART'),
-                            ),
+                            OutlinedButton(onPressed: _restartMission, child: const Text('RESTART')),
                             const SizedBox(width: 10),
-                            OutlinedButton(
-                              onPressed: () => Get.back(),
-                              child: const Text('EXIT'),
-                            ),
+                            OutlinedButton(onPressed: () => Get.back(), child: const Text('EXIT')),
                           ],
                         ),
                       ],
@@ -301,7 +468,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
           // Mission Results Modal
           if (_result != null)
             Container(
-              color: const Color(0xBB080B10),
+              color: const Color(0xBB070A10),
               child: Center(
                 child: Card(
                   child: Padding(
@@ -320,16 +487,24 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                             3,
                             (i) => Icon(
                               Icons.star_rounded,
-                              size: 32,
+                              size: 34,
                               color: i < _result!.stars ? EmpireColors.accent : EmpireColors.border,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         Text(
                           'Demolished ${_result!.destructionPct}%  •  Earned \$$_earnedCash',
-                          style: const TextStyle(fontWeight: FontWeight.w700, color: EmpireColors.success),
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: EmpireColors.success),
                         ),
+                        if (_bestCombo >= 3)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              'Best Destruction Chain: ×$_bestCombo',
+                              style: const TextStyle(fontSize: 12, color: EmpireColors.accentBright, fontWeight: FontWeight.w700),
+                            ),
+                          ),
                         const SizedBox(height: 14),
                         Row(
                           mainAxisSize: MainAxisSize.min,
