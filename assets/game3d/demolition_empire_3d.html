@@ -1498,7 +1498,9 @@
     quakeT=0; autoSlow=0; shake=0; flash=0; crewFlinch=0; crewCheer=0;
     maxFuel = cfg.fuelLimit || 100; fuel = maxFuel;
     sfx.enabled = cfg.soundEnabled !== false;
-    if (cfg.initialTool === 'wreckingCrane') setTool('ball');
+    if (cfg.recommendedTool && ['cannon','ball','c4','breaker','dozer'].includes(cfg.recommendedTool)) {
+      setTool(cfg.recommendedTool);
+    } else if (cfg.initialTool === 'wreckingCrane') setTool('ball');
     else if (cfg.initialTool === 'bulldozer') setTool('dozer');
     else setTool('cannon');
     setMode('demo');

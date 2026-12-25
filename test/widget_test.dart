@@ -26,6 +26,19 @@ void main() {
       expect(repo.allMissions.length, 108);
       for (final w in WorldCatalog.worlds) {
         expect(repo.byWorld(w.id).length, 18);
+        expect(w.chapterTitle, isNotEmpty);
+        expect(w.clientOrg, isNotEmpty);
+        expect(w.chapterStory, isNotEmpty);
+      }
+      for (final m in repo.allMissions) {
+        expect(m.clientName, isNotEmpty);
+        expect(m.targetWhat, isNotEmpty);
+        expect(m.storyWhy, isNotEmpty);
+        expect(m.methodHow, isNotEmpty);
+        expect(m.tacticalSteps.length, 3);
+        expect(['cannon', 'ball', 'c4', 'breaker', 'dozer'], contains(m.recommendedTool));
+        expect(m.foremanCallout, isNotEmpty);
+        expect(m.debriefNote, isNotEmpty);
       }
       expect(repo.allMissions.first.floors, 2);
       expect(repo.allMissions.first.seed, repo.allMissions.first.seed);

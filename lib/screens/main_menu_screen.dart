@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../controllers/empire_controller.dart';
 import '../core/theme.dart';
+import '../models/world_model.dart';
 import 'gameplay_screen.dart';
 import 'garage_screen.dart';
 import 'meta_screens.dart';
@@ -92,53 +93,68 @@ class MainMenuScreen extends StatelessWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: EmpireColors.accent.withValues(alpha: 0.22),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Text(
-                                        'BLENDER 4.0 CYCLES  •  FORGE2D PHYSICS',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w800,
-                                          color: EmpireColors.accentBright,
-                                          letterSpacing: 0.8,
-                                        ),
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    const Text(
-                                      'START DEMOLITION\nCONTRACT',
-                                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, height: 1.08),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    const Text(
-                                      'Real rigid-body collapse, hydraulic excavator, wrecking ball crane, bulldozer, and material recycling.',
-                                      style: TextStyle(fontSize: 12, color: EmpireColors.textPrimary),
-                                    ),
-                                    const SizedBox(height: 14),
-                                    Row(
-                                      children: [
-                                        ElevatedButton.icon(
-                                          onPressed: () {
-                                            final m = c.missionRepo.allMissions.first;
-                                            Get.to(() => GameplayScreen(mission: m));
-                                          },
-                                          icon: const Icon(Icons.play_arrow_rounded),
-                                          label: const Text('PLAY NOW'),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        OutlinedButton.icon(
-                                          style: OutlinedButton.styleFrom(backgroundColor: const Color(0x880E1116)),
-                                          onPressed: () => Get.to(
-                                            () => GameplayScreen(mission: c.missionRepo.sandboxMission),
-                                          ),
-                                          icon: const Icon(Icons.science_outlined, size: 18),
-                                          label: const Text('SANDBOX'),
-                                        ),
-                                      ],
+                                    Expanded(
+                                      child: Obx(() {
+                                        final nextMission = c.missionRepo.allMissions.firstWhere(
+                                          (m) => (c.progress.missionStars[m.id] ?? 0) == 0,
+                                          orElse: () => c.missionRepo.allMissions.first,
+                                        );
+                                        final chapter = WorldCatalog.byId(nextMission.worldId).chapterTitle.toUpperCase();
+                                        return Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                              decoration: BoxDecoration(
+                                                color: EmpireColors.accent.withValues(alpha: 0.22),
+                                                borderRadius: BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                '$chapter  •  NEXT CONTRACT',
+                                                style: const TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: EmpireColors.accentBright,
+                                                  letterSpacing: 0.8,
+                                                ),
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            Text(
+                                              nextMission.title.toUpperCase(),
+                                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, height: 1.08),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              nextMission.storyWhy,
+                                              style: const TextStyle(fontSize: 11.5, color: EmpireColors.textPrimary, height: 1.25),
+                                              maxLines: 3,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(height: 12),
+                                            Row(
+                                              children: [
+                                                ElevatedButton.icon(
+                                                  onPressed: () => Get.to(() => GameplayScreen(mission: nextMission)),
+                                                  icon: const Icon(Icons.play_arrow_rounded),
+                                                  label: const Text('DEPLOY CREW'),
+                                                ),
+                                                const SizedBox(width: 10),
+                                                OutlinedButton.icon(
+                                                  style: OutlinedButton.styleFrom(backgroundColor: const Color(0x880E1116)),
+                                                  onPressed: () => Get.to(
+                                                    () => GameplayScreen(mission: c.missionRepo.sandboxMission),
+                                                  ),
+                                                  icon: const Icon(Icons.science_outlined, size: 18),
+                                                  label: const Text('SANDBOX'),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        );
+                                      }),
                                     ),
                                   ],
                                 ),

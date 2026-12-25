@@ -31,6 +31,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
   bool _use2D = false;
   bool _webReady = false;
   bool _paused = false;
+  bool _showBriefing = false;
 
   // Throttled HUD state
   int _pct = 0;
@@ -49,6 +50,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ctrl = Get.find<EmpireController>();
+    _showBriefing = widget.mission.type != MissionType.sandbox;
     _use2D = widget.startIn2D;
     if (_use2D) {
       _init2D();
@@ -145,6 +147,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
       'quality': _ctrl.graphicsQuality.value.name,
       'soundEnabled': _ctrl.soundEnabled.value,
       'initialTool': mach.name,
+      'recommendedTool': m.recommendedTool,
     };
   }
 
@@ -404,6 +407,17 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                     ),
                     const SizedBox(width: 4),
                     IconButton(
+                      onPressed: () => setState(() => _showBriefing = !_showBriefing),
+                      tooltip: 'Mission Briefing',
+                      style: IconButton.styleFrom(
+                        backgroundColor: _showBriefing
+                            ? EmpireColors.accent.withValues(alpha: 0.35)
+                            : const Color(0xCC0B0F18),
+                      ),
+                      icon: const Icon(Icons.headset_mic_rounded, size: 17, color: EmpireColors.accentBright),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
                       onPressed: () => _setPaused(true),
                       style: IconButton.styleFrom(backgroundColor: const Color(0xCC0B0F18)),
                       icon: const Icon(Icons.pause_rounded, size: 18),
@@ -413,6 +427,70 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
               ),
             ),
           ),
+
+          // Live Foreman Marcus Radio Briefing Card (WHAT / WHY / HOW over rotating 3D site!)
+          if (_showBriefing && !_paused && _result == null && (_webReady || _use2D))
+            SafeArea(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Container(
+                  width: 325,
+                  margin: const EdgeInsets.only(right: 12, top: 44, bottom: 56),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xE60B0F18),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: EmpireColors.accent.withValues(alpha: 0.65), width: 1.2),
+                    boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 18)],
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.headset_mic_rounded, size: 16, color: EmpireColors.accent),
+                            const SizedBox(width: 6),
+                            const Expanded(
+                              child: Text(
+                                'CONTRACT BRIEFING • FOREMAN RADIO',
+                                style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: EmpireColors.accentBright, letterSpacing: 0.6),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () => setState(() => _showBriefing = false),
+                              child: const Icon(Icons.close_rounded, size: 16, color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          widget.mission.clientName,
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: EmpireColors.textSecondary),
+                        ),
+                        const SizedBox(height: 6),
+                        _HudBriefRow(tag: 'WHAT', color: EmpireColors.info, text: widget.mission.targetWhat),
+                        const SizedBox(height: 5),
+                        _HudBriefRow(tag: 'WHY', color: EmpireColors.accent, text: widget.mission.storyWhy),
+                        const SizedBox(height: 5),
+                        _HudBriefRow(tag: 'HOW', color: EmpireColors.success, text: widget.mission.methodHow),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: () => setState(() => _showBriefing = false),
+                            style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 8)),
+                            icon: const Icon(Icons.check_rounded, size: 16),
+                            label: const Text('COPY THAT — START DEMO', style: TextStyle(fontSize: 11)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
           // Classic 2D Forge2D multitouch controls when in 2D mode
           if (_use2D && _game2D != null && !_paused && _result == null)
@@ -505,6 +583,22 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                               style: const TextStyle(fontSize: 12, color: EmpireColors.accentBright, fontWeight: FontWeight.w700),
                             ),
                           ),
+                        if (_result!.stars > 0)
+                          Container(
+                            width: 380,
+                            margin: const EdgeInsets.only(top: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: EmpireColors.surfaceElevated,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: EmpireColors.success.withValues(alpha: 0.35)),
+                            ),
+                            child: Text(
+                              widget.mission.debriefNote,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 11, color: EmpireColors.textPrimary, fontStyle: FontStyle.italic),
+                            ),
+                          ),
                         const SizedBox(height: 14),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -548,6 +642,42 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
             ),
         ],
       ),
+    );
+  }
+}
+
+class _HudBriefRow extends StatelessWidget {
+  const _HudBriefRow({required this.tag, required this.color, required this.text});
+  final String tag;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 44,
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(5),
+          ),
+          child: Text(
+            tag,
+            style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: color, letterSpacing: 0.5),
+          ),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 10.5, color: EmpireColors.textPrimary, height: 1.25),
+          ),
+        ),
+      ],
     );
   }
 }

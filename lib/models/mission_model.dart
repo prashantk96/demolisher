@@ -35,6 +35,18 @@ class MissionDefinition {
     this.hasProtectedStructure = false,
     this.primaryMaterial = MaterialType.concrete,
     this.optionalObjective = 'Finish with under 30% damage to machinery',
+    this.clientName = 'City Works Department',
+    this.targetWhat = 'Condemned multi-storey structure',
+    this.storyWhy = 'Clear the unsafe lot to make way for civic redevelopment.',
+    this.methodHow = 'Weaken load-bearing base columns, then collapse the upper bays.',
+    this.tacticalSteps = const [
+      'Inspect base columns and interior TNT drums',
+      'Weaken lower supports to trigger a controlled drop',
+      'Sweep fallen bays until you meet the clearance target',
+    ],
+    this.recommendedTool = 'cannon',
+    this.foremanCallout = 'Perimeter is clear, crew is standing by. Bring it down clean!',
+    this.debriefNote = 'Site cleared safely. Redevelopment crews move in tomorrow morning.',
   });
 
   final String id;
@@ -55,6 +67,14 @@ class MissionDefinition {
   final bool hasProtectedStructure;
   final MaterialType primaryMaterial;
   final String optionalObjective;
+  final String clientName;
+  final String targetWhat;
+  final String storyWhy;
+  final String methodHow;
+  final List<String> tacticalSteps;
+  final String recommendedTool; // 'cannon' | 'ball' | 'c4' | 'breaker' | 'dozer'
+  final String foremanCallout;
+  final String debriefNote;
 
   String get typeLabel => switch (type) {
     MissionType.completeDemolition => 'Complete Demo',
