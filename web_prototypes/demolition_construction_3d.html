@@ -1,0 +1,2624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BREACH & BUILD 3D — Cinematic Demolition & Construction Simulator</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #090c12; }
+    canvas { display: block; touch-action: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .hazard-line {
+      background: repeating-linear-gradient(-45deg, #f59e0b, #f59e0b 6px, #0f172a 6px, #0f172a 12px);
+    }
+    .glass-hud {
+      background: rgba(11, 15, 24, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .cinematic-vignette {
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0) 54%, rgba(4,6,12,0.52) 100%);
+    }
+    .hit-flash {
+      transition: opacity 90ms ease-out;
+    }
+    @keyframes pulse-red {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.65); }
+      50% { box-shadow: 0 0 0 9px rgba(239,68,68,0); }
+    }
+    .detonate-glow { animation: pulse-red 1.05s infinite; }
+    @keyframes fade-up {
+      0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .fade-up { animation: fade-up 240ms cubic-bezier(0.22,1,0.36,1) forwards; }
+  </style>
+</head>
+<body class="h-screen w-screen overflow-hidden relative font-sans text-slate-100">
+  <!-- Full-bleed 3D WebGL Viewport -->
+  <canvas id="glCanvas" class="w-full h-full cursor-crosshair"></canvas>
+
+  <!-- Subtle Cinematic Vignette & Exposure Blast Flash -->
+  <div class="pointer-events-none absolute inset-0 cinematic-vignette"></div>
+  <div id="blastFlash" class="pointer-events-none absolute inset-0 bg-amber-100 hit-flash" style="opacity:0"></div>
+
+  <!-- Letterbox Cinema Bars (optional subtle bars toggled with Cinema mode) -->
+  <div id="letterboxTop" class="pointer-events-none absolute top-0 left-0 right-0 bg-black/95 transition-all duration-500" style="height:0px"></div>
+  <div id="letterboxBot" class="pointer-events-none absolute bottom-0 left-0 right-0 bg-black/95 transition-all duration-500" style="height:0px"></div>
+
+  <!-- Top Floating Cinematic HUD -->
+  <header class="absolute top-2.5 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-20 pointer-events-none">
+    <!-- Brand + Contract Selector -->
+    <div class="glass-hud rounded-xl px-2.5 py-1.5 flex items-center gap-2.5 pointer-events-auto shadow-2xl">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center shadow">3D</div>
+        <span class="font-black tracking-tight text-xs hidden sm:inline">BREACH <span class="text-amber-400">&amp;</span> BUILD</span>
+      </div>
+      <div class="h-4 w-px bg-white/15 hidden sm:block"></div>
+      <select id="levelSelect" class="bg-slate-900/90 text-slate-100 text-xs font-semibold rounded-lg px-2 py-1 border border-white/15 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer max-w-[160px] sm:max-w-none">
+        <option value="highrise">1. Apex Glass High-Rise</option>
+        <option value="warehouse">2. Brick Foundry (Demo→Build)</option>
+        <option value="viaduct">3. Concrete Viaduct</option>
+        <option value="silos">4. Twin Silos Complex</option>
+        <option value="buildpad">5. Skyline Contract (Build)</option>
+        <option value="sandbox">Free 3D Sandbox</option>
+      </select>
+    </div>
+
+    <!-- Live Metrics Pill -->
+    <div class="glass-hud rounded-xl px-3 py-1.5 flex items-center gap-3 text-xs pointer-events-auto shadow-2xl">
+      <div class="flex items-center gap-1.5">
+        <span class="text-slate-400 hidden md:inline">Budget</span>
+        <span id="cashText" class="font-mono font-bold tabular-nums text-emerald-400">$3,500</span>
+      </div>
+      <div class="flex items-center gap-1.5 min-w-[96px] sm:min-w-[132px]">
+        <span id="goalLabel" class="text-slate-400">Cleared</span>
+        <div class="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden min-w-[44px]">
+          <div id="goalFill" class="h-full bg-amber-400 transition-all duration-200" style="width:0%"></div>
+        </div>
+        <span id="goalPct" class="font-mono font-bold tabular-nums w-8 text-right">0%</span>
+      </div>
+      <span class="hidden lg:inline text-slate-400 font-mono text-[11px]"><span id="pcsText" class="text-slate-200 font-bold">0</span> pcs</span>
+    </div>
+
+    <!-- Right Controls: Mode / Camera / Lighting / Slow-Mo / Audio -->
+    <div class="glass-hud rounded-xl p-1 flex items-center gap-1 pointer-events-auto shadow-2xl">
+      <button id="modeDemo" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-colors bg-amber-500 text-slate-950">DEMO</button>
+      <button id="modeBuild" class="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-colors text-slate-300 hover:text-white">BUILD</button>
+      <div class="h-4 w-px bg-white/15 mx-0.5"></div>
+      <select id="camSelect" title="Camera Angle" class="bg-slate-900/80 text-slate-100 text-xs font-semibold rounded-lg px-2 py-1 border border-white/10 cursor-pointer focus:outline-none">
+        <option value="hero">Hero 3/4</option>
+        <option value="low">Street Low</option>
+        <option value="crane">Aerial Site</option>
+        <option value="side">Profile</option>
+      </select>
+      <button id="slowMoBtn" title="Toggle Bullet-Time Slow Motion (T)" class="px-2 py-1 rounded-lg text-xs font-bold border border-white/10 hover:border-sky-400 text-slate-200 cursor-pointer">
+        <span id="slowMoLabel">1×</span>
+      </button>
+      <button id="skyBtn" title="Lighting: Golden Hour / Midday / Night Ops" class="px-2 py-1 rounded-lg text-xs border border-white/10 hover:border-amber-400 cursor-pointer">
+        <span id="skyIcon">🌇</span>
+      </button>
+      <button id="soundBtn" title="Toggle Sound" class="px-2 py-1 rounded-lg text-xs border border-white/10 hover:border-amber-400 cursor-pointer">
+        <span id="soundIcon">🔊</span>
+      </button>
+      <button id="resetBtn" title="Reset Site (R)" class="px-2 py-1 rounded-lg text-xs font-bold border border-white/10 hover:border-amber-400 cursor-pointer">↺</button>
+    </div>
+  </header>
+
+  <!-- Floating Contextual Hint + Control Reminder -->
+  <div id="hintPill" class="pointer-events-none absolute top-16 left-3 glass-hud rounded-lg px-2.5 py-1 text-[11px] font-medium text-slate-200 z-10">
+    Left-click: Fire/Use Tool • Right-drag: Orbit Camera • Scroll: Zoom
+  </div>
+
+  <!-- Floating Detonate CTA (shows when C4 charges are armed) -->
+  <button id="detonateFloat" class="hidden absolute top-16 right-3 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-black tracking-wide border border-red-300/60 shadow-2xl cursor-pointer detonate-glow z-20">
+    💥 DETONATE (<span id="c4FloatCount">0</span>) [SPACE]
+  </button>
+
+  <!-- Slow-Mo / Seismic Alert Indicator -->
+  <div id="eventBadge" class="hidden pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-amber-500/95 text-slate-950 font-black text-xs tracking-wider shadow-xl z-20">
+    BULLET TIME
+  </div>
+
+  <!-- Sandbox Spawner Strip -->
+  <div id="sandboxStrip" class="hidden absolute top-24 left-3 glass-hud rounded-xl p-1 flex items-center gap-1 text-xs z-20">
+    <span class="px-1.5 text-slate-400 font-bold">Spawn:</span>
+    <button data-spawn="highrise" class="px-2 py-1 rounded-lg hover:bg-white/15 cursor-pointer">High-Rise</button>
+    <button data-spawn="warehouse" class="px-2 py-1 rounded-lg hover:bg-white/15 cursor-pointer">Foundry</button>
+    <button data-spawn="viaduct" class="px-2 py-1 rounded-lg hover:bg-white/15 cursor-pointer">Viaduct</button>
+    <button data-spawn="silos" class="px-2 py-1 rounded-lg hover:bg-white/15 cursor-pointer">Silos</button>
+    <button data-spawn="clear" class="px-2 py-1 rounded-lg hover:bg-red-500/35 text-red-300 cursor-pointer">Clear</button>
+  </div>
+
+  <!-- Victory Modal -->
+  <div id="victoryModal" class="hidden absolute inset-0 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4 z-40">
+    <div class="fade-up w-full max-w-sm glass-hud rounded-2xl overflow-hidden shadow-2xl border border-amber-400/30">
+      <div class="h-1.5 hazard-line"></div>
+      <div class="p-5 text-center space-y-3">
+        <div class="text-3xl">🏆</div>
+        <h2 id="vicTitle" class="text-xl font-black tracking-tight text-white">SITE DEMOLISHED</h2>
+        <p id="vicSub" class="text-xs text-slate-300 leading-relaxed"></p>
+        <div class="grid grid-cols-2 gap-2 pt-1 text-xs">
+          <div class="rounded-xl p-2 bg-black/30 border border-white/10">
+            <div class="text-slate-400">Bonus</div>
+            <div id="vicCash" class="font-mono font-bold text-emerald-400 text-sm">+$0</div>
+          </div>
+          <div class="rounded-xl p-2 bg-black/30 border border-white/10">
+            <div class="text-slate-400">Result</div>
+            <div id="vicPct" class="font-mono font-bold text-amber-400 text-sm">100%</div>
+          </div>
+        </div>
+        <div id="vicBtns" class="flex flex-wrap justify-center gap-2 pt-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Tool Dock -->
+  <footer class="absolute bottom-3 left-3 right-3 flex justify-center z-20 pointer-events-none">
+    <!-- DEMO Dock -->
+    <div id="demoDock" class="glass-hud rounded-2xl p-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto shadow-2xl max-w-full">
+      <button data-tool="cannon" class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all bg-amber-500 text-slate-950 shadow">
+        <span>💥</span><span>Cannon</span>
+      </button>
+      <button data-tool="ball" class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all bg-white/5 text-slate-200 hover:bg-white/15">
+        <span>⚫</span><span>Wrecking Ball</span>
+      </button>
+      <button data-tool="c4" class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all bg-white/5 text-slate-200 hover:bg-white/15">
+        <span>💣</span><span>C4 Charge</span><span class="font-mono text-[10px] opacity-70">$100</span>
+      </button>
+      <button data-tool="hammer" class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all bg-white/5 text-slate-200 hover:bg-white/15">
+        <span>🔨</span><span>Breaker</span>
+      </button>
+      <button data-tool="dozer" class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all bg-white/5 text-slate-200 hover:bg-white/15">
+        <span>🚜</span><span>Bulldozer</span>
+      </button>
+      <div class="h-5 w-px bg-white/15 mx-0.5 shrink-0"></div>
+      <button id="detonateBtn" disabled class="px-3 py-1.5 rounded-xl text-xs font-bold bg-red-600/90 hover:bg-red-500 text-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0">
+        Detonate (<span id="c4DockCount">0</span>)
+      </button>
+      <button id="quakeBtn" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-amber-300 cursor-pointer shrink-0">
+        Quake
+      </button>
+      <button id="orbitHintBtn" title="Toggle Left-Click Orbit Mode" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer shrink-0">
+        🎥 Orbit
+      </button>
+    </div>
+
+    <!-- BUILD Dock -->
+    <div id="buildDock" class="hidden glass-hud rounded-2xl p-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto shadow-2xl max-w-full">
+      <button data-mat="concrete" class="px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-amber-500 text-slate-950">
+        <span class="w-2.5 h-2.5 rounded-sm bg-slate-400 border border-slate-700"></span><span>Concrete</span>
+      </button>
+      <button data-mat="brick" class="px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white/5 text-slate-200 hover:bg-white/15">
+        <span class="w-2.5 h-2.5 rounded-sm bg-red-700"></span><span>Brick</span>
+      </button>
+      <button data-mat="steel" class="px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white/5 text-slate-200 hover:bg-white/15">
+        <span class="w-2.5 h-2.5 rounded-sm bg-slate-500 border border-slate-300/40"></span><span>Steel</span>
+      </button>
+      <button data-mat="glass" class="px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white/5 text-slate-200 hover:bg-white/15">
+        <span class="w-2.5 h-2.5 rounded-sm bg-sky-300/80"></span><span>Glass</span>
+      </button>
+      <button data-mat="wood" class="px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white/5 text-slate-200 hover:bg-white/15">
+        <span class="w-2.5 h-2.5 rounded-sm bg-amber-700"></span><span>Timber</span>
+      </button>
+      <button data-mat="tnt" class="px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer bg-white/5 text-slate-200 hover:bg-white/15">
+        <span class="w-2.5 h-2.5 rounded-sm bg-red-600 border border-yellow-300"></span><span>TNT</span>
+      </button>
+      <div class="h-5 w-px bg-white/15 mx-0.5 shrink-0"></div>
+      <select id="shapeSelect" class="bg-slate-900/90 text-slate-100 text-xs font-bold rounded-lg px-2 py-1.5 border border-white/15 cursor-pointer">
+        <option value="block">■ Block</option>
+        <option value="beamX">▬ Beam X</option>
+        <option value="beamZ">▪ Beam Z</option>
+        <option value="pillar">▮ Pillar</option>
+        <option value="slab">▭ Floor Slab</option>
+      </select>
+      <button id="weldBtn" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 cursor-pointer shrink-0">Weld: ON</button>
+      <button id="stressBtn" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white cursor-pointer shrink-0">⚡ Stress Test</button>
+    </div>
+  </footer>
+
+  <!-- WebGL Fallback Notice -->
+  <div id="webglErr" class="hidden absolute inset-0 bg-slate-950 flex items-center justify-center p-6 text-center z-50">
+    <div class="max-w-md space-y-2">
+      <h1 class="text-lg font-black text-amber-400">WebGL Unavailable</h1>
+      <p class="text-sm text-slate-300">This 3D cinematic simulator requires WebGL hardware acceleration. Please enable WebGL or use a modern desktop browser.</p>
+    </div>
+  </div>
+
+  <script>
+  'use strict';
+
+  // =========================================================================
+  // 1. VECTOR, QUATERNION & MATRIX MATH (Zero external dependencies!)
+  // =========================================================================
+  const V3 = {
+    create: (x=0,y=0,z=0) => [x,y,z],
+    add: (a,b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]],
+    sub: (a,b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]],
+    scale: (a,s) => [a[0]*s, a[1]*s, a[2]*s],
+    dot: (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+    cross: (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]],
+    len: (a) => Math.hypot(a[0],a[1],a[2]),
+    norm: (a) => { const l = Math.hypot(a[0],a[1],a[2]) || 1; return [a[0]/l,a[1]/l,a[2]/l]; },
+  };
+
+  const Quat = {
+    id: () => [0,0,0,1],
+    norm: (q) => { const l = Math.hypot(q[0],q[1],q[2],q[3]) || 1; return [q[0]/l,q[1]/l,q[2]/l,q[3]/l]; },
+    mul: (a,b) => [
+      a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],
+      a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
+      a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],
+      a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]
+    ],
+    conj: (q) => [-q[0],-q[1],-q[2],q[3]],
+    rotVec: (q, v) => {
+      const qx=q[0],qy=q[1],qz=q[2],qw=q[3];
+      const vx=v[0],vy=v[1],vz=v[2];
+      const tx = 2*(qy*vz - qz*vy);
+      const ty = 2*(qz*vx - qx*vz);
+      const tz = 2*(qx*vy - qy*vx);
+      return [
+        vx + qw*tx + (qy*tz - qz*ty),
+        vy + qw*ty + (qz*tx - qx*tz),
+        vz + qw*tz + (qx*ty - qy*tx)
+      ];
+    },
+    invRotVec: (q, v) => Quat.rotVec([-q[0],-q[1],-q[2],q[3]], v),
+    integrate: (q, w, dt) => {
+      const half = 0.5 * dt;
+      const dq = [w[0]*half, w[1]*half, w[2]*half, 0];
+      const res = Quat.mul(dq, q);
+      return Quat.norm([q[0]+res[0], q[1]+res[1], q[2]+res[2], q[3]+res[3]]);
+    },
+    toAxes: (q) => [
+      Quat.rotVec(q, [1,0,0]),
+      Quat.rotVec(q, [0,1,0]),
+      Quat.rotVec(q, [0,0,1]),
+    ],
+    fromAxisAngle: (axis, ang) => {
+      const h = ang*0.5, s = Math.sin(h);
+      return [axis[0]*s, axis[1]*s, axis[2]*s, Math.cos(h)];
+    }
+  };
+
+  function m4Identity() {
+    const m = new Float32Array(16);
+    m[0]=m[5]=m[10]=m[15]=1;
+    return m;
+  }
+  function m4Mul(a, b) {
+    const out = new Float32Array(16);
+    for (let c=0;c<4;c++) for (let r=0;r<4;r++) {
+      out[c*4+r] = a[0*4+r]*b[c*4+0] + a[1*4+r]*b[c*4+1] + a[2*4+r]*b[c*4+2] + a[3*4+r]*b[c*4+3];
+    }
+    return out;
+  }
+  function m4Perspective(fov, aspect, near, far) {
+    const f = 1/Math.tan(fov*0.5), nf = 1/(near-far);
+    const m = new Float32Array(16);
+    m[0]=f/aspect; m[5]=f; m[10]=(far+near)*nf; m[11]=-1; m[14]=2*far*near*nf;
+    return m;
+  }
+  function m4Ortho(l, r, b, t, n, f) {
+    const m = new Float32Array(16);
+    m[0]=2/(r-l); m[5]=2/(t-b); m[10]=-2/(f-n);
+    m[12]=-(r+l)/(r-l); m[13]=-(t+b)/(t-b); m[14]=-(f+n)/(f-n); m[15]=1;
+    return m;
+  }
+  function m4LookAt(eye, target, up=[0,1,0]) {
+    const z = V3.norm(V3.sub(eye, target));
+    const x = V3.norm(V3.cross(up, z));
+    const y = V3.cross(z, x);
+    const m = new Float32Array(16);
+    m[0]=x[0]; m[4]=x[1]; m[8]=x[2];  m[12]=-V3.dot(x,eye);
+    m[1]=y[0]; m[5]=y[1]; m[9]=y[2];  m[13]=-V3.dot(y,eye);
+    m[2]=z[0]; m[6]=z[1]; m[10]=z[2]; m[14]=-V3.dot(z,eye);
+    m[15]=1;
+    return m;
+  }
+  function m4FromTRS(pos, q, scale) {
+    const x=q[0],y=q[1],z=q[2],w=q[3];
+    const x2=x+x,y2=y+y,z2=z+z;
+    const xx=x*x2,xy=x*y2,xz=x*z2,yy=y*y2,yz=y*z2,zz=z*z2;
+    const wx=w*x2,wy=w*y2,wz=w*z2;
+    const sx=scale[0],sy=scale[1],sz=scale[2];
+    const m = new Float32Array(16);
+    m[0]=(1-(yy+zz))*sx; m[1]=(xy+wz)*sx;     m[2]=(xz-wy)*sx;     m[3]=0;
+    m[4]=(xy-wz)*sy;     m[5]=(1-(xx+zz))*sy; m[6]=(yz+wx)*sy;     m[7]=0;
+    m[8]=(xz+wy)*sz;     m[9]=(yz-wx)*sz;     m[10]=(1-(xx+yy))*sz;m[11]=0;
+    m[12]=pos[0];        m[13]=pos[1];        m[14]=pos[2];        m[15]=1;
+    return m;
+  }
+  function m4Invert(m) {
+    const inv = new Float32Array(16);
+    const a00=m[0],a01=m[1],a02=m[2],a03=m[3],a10=m[4],a11=m[5],a12=m[6],a13=m[7];
+    const a20=m[8],a21=m[9],a22=m[10],a23=m[11],a30=m[12],a31=m[13],a32=m[14],a33=m[15];
+    const b00=a00*a11-a01*a10, b01=a00*a12-a02*a10, b02=a00*a13-a03*a10, b03=a01*a12-a02*a11;
+    const b04=a01*a13-a03*a11, b05=a02*a13-a03*a12, b06=a20*a31-a21*a30, b07=a20*a32-a22*a30;
+    const b08=a20*a33-a23*a30, b09=a21*a32-a22*a31, b10=a21*a33-a23*a31, b11=a22*a33-a23*a32;
+    let det = b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06;
+    if (!det) return m4Identity();
+    det = 1/det;
+    inv[0]=(a11*b11-a12*b10+a13*b09)*det; inv[1]=(a02*b10-a01*b11-a03*b09)*det;
+    inv[2]=(a31*b05-a32*b04+a33*b03)*det; inv[3]=(a22*b04-a21*b05-a23*b03)*det;
+    inv[4]=(a12*b08-a10*b11-a13*b07)*det; inv[5]=(a00*b11-a02*b08+a03*b07)*det;
+    inv[6]=(a32*b02-a30*b05-a33*b01)*det; inv[7]=(a20*b05-a22*b02+a23*b01)*det;
+    inv[8]=(a10*b10-a11*b08+a13*b06)*det; inv[9]=(a01*b08-a00*b10-a03*b06)*det;
+    inv[10]=(a30*b04-a31*b02+a33*b00)*det;inv[11]=(a21*b02-a20*b04-a23*b00)*det;
+    inv[12]=(a11*b07-a10*b09-a12*b06)*det;inv[13]=(a00*b09-a01*b07+a02*b06)*det;
+    inv[14]=(a31*b01-a30*b03-a32*b00)*det;inv[15]=(a20*b03-a21*b01+a22*b00)*det;
+    return inv;
+  }
+  function m4TransformPoint(m, p) {
+    const w = m[3]*p[0]+m[7]*p[1]+m[11]*p[2]+m[15] || 1;
+    return [
+      (m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12])/w,
+      (m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13])/w,
+      (m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14])/w,
+    ];
+  }
+
+  // =========================================================================
+  // 2. WEBGL SETUP & SHADERS (ACES Filmic + Soft PCF Shadows + PBR Lit + Sky)
+  // =========================================================================
+  const canvas = document.getElementById('glCanvas');
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+  if (!gl) {
+    document.getElementById('webglErr').classList.remove('hidden');
+    throw new Error('WebGL not supported');
+  }
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error('Shader error:', gl.getShaderInfoLog(s), src);
+      throw new Error('Shader compile failed');
+    }
+    return s;
+  }
+  function createProgram(vs, fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error('Program link error:', gl.getProgramInfoLog(p));
+      throw new Error('Program link failed');
+    }
+    return p;
+  }
+
+  // ---- Shadow Map Depth Program (RGBA8-packed 24-bit depth, works everywhere!) ----
+  const SHADOW_VS = `
+    attribute vec3 aPos;
+    uniform mat4 uLightVP;
+    uniform mat4 uModel;
+    varying float vDepth;
+    void main() {
+      vec4 clip = uLightVP * uModel * vec4(aPos, 1.0);
+      vDepth = clip.z * 0.5 + 0.5;
+      gl_Position = clip;
+    }
+  `;
+  const SHADOW_FS = `
+    precision highp float;
+    varying float vDepth;
+    vec4 packDepth(float d) {
+      vec4 enc = vec4(1.0, 255.0, 65025.0, 16581375.0) * clamp(d, 0.0, 0.999999);
+      enc = fract(enc);
+      enc -= enc.yzww * vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0);
+      return enc;
+    }
+    void main() { gl_FragColor = packDepth(vDepth); }
+  `;
+  const shadowProg = createProgram(SHADOW_VS, SHADOW_FS);
+
+  // ---- Sky Dome Program (Rayleigh/Mie Atmosphere + Animated FBM Clouds + Stars) ----
+  const SKY_VS = `
+    attribute vec2 aPos;
+    varying vec2 vUv;
+    void main() {
+      vUv = aPos;
+      gl_Position = vec4(aPos, 0.9999, 1.0);
+    }
+  `;
+  const SKY_FS = `
+    precision highp float;
+    varying vec2 vUv;
+    uniform mat4 uInvVP;
+    uniform vec3 uCamPos;
+    uniform vec3 uSunDir;
+    uniform vec3 uZenithCol;
+    uniform vec3 uHorizonCol;
+    uniform vec3 uSunCol;
+    uniform float uTime;
+    uniform float uNight;
+
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f*f*(3.0-2.0*f);
+      return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+    }
+    float fbm(vec2 p) {
+      float v = 0.0, a = 0.5;
+      for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.04; a *= 0.5; }
+      return v;
+    }
+    vec3 aces(vec3 x) {
+      return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0);
+    }
+    void main() {
+      vec4 wp = uInvVP * vec4(vUv, 1.0, 1.0);
+      vec3 dir = normalize(wp.xyz / wp.w - uCamPos);
+      float elev = clamp(dir.y, 0.0, 1.0);
+      vec3 sky = mix(uHorizonCol, uZenithCol, pow(max(elev, 0.0001), 0.52));
+
+      // Warm horizon Mie band + glowing sun disc
+      float sunDot = max(dot(dir, normalize(uSunDir)), 0.0001);
+      sky += uSunCol * pow(sunDot, 12.0) * 0.42 * (1.0 - 0.55 * uNight);
+      sky += uSunCol * pow(sunDot, 220.0) * 2.2 * (1.0 - 0.3 * uNight);
+      sky += uSunCol * smoothstep(0.9982, 0.9994, sunDot) * 4.0 * (1.0 - 0.5 * uNight);
+
+      // Animated high-altitude clouds
+      if (dir.y > 0.035) {
+        vec2 cloudUv = (dir.xz / (dir.y + 0.14)) * 1.35 + vec2(uTime * 0.012, uTime * 0.004);
+        float c = fbm(cloudUv);
+        float density = smoothstep(0.47, 0.80, c) * smoothstep(0.035, 0.22, dir.y);
+        vec3 cloudBase = mix(uHorizonCol * 1.15, vec3(1.0, 0.97, 0.92), 1.0 - uNight * 0.82);
+        vec3 cloudLit = cloudBase + uSunCol * pow(sunDot, 5.0) * 0.85 * (1.0 - uNight * 0.65);
+        sky = mix(sky, cloudLit, density * (0.68 - uNight * 0.38));
+      }
+
+      // Twinkling stars at night
+      if (uNight > 0.1 && dir.y > 0.08) {
+        vec2 sg = floor(dir.xz / (dir.y + 0.25) * 140.0);
+        float st = hash(sg);
+        if (st > 0.992) {
+          float tw = 0.55 + 0.45 * sin(uTime * 2.5 + st * 90.0);
+          sky += vec3(0.9, 0.95, 1.0) * tw * uNight * smoothstep(0.08, 0.35, dir.y) * 1.3;
+        }
+      }
+
+      // Below horizon ground bounce haze
+      if (dir.y < 0.0) {
+        sky = mix(uHorizonCol * 0.72, vec3(0.08, 0.09, 0.11), clamp(-dir.y * 4.0, 0.0, 1.0));
+      }
+
+      gl_FragColor = vec4(pow(max(aces(sky), vec3(0.0)), vec3(1.0/2.2)), 1.0);
+    }
+  `;
+  const skyProg = createProgram(SKY_VS, SKY_FS);
+
+  // ---- Main Cinematic PBR-Inspired Lit Program ----
+  const LIT_VS = `
+    attribute vec3 aPos;
+    attribute vec3 aNormal;
+    attribute vec2 aUv;
+    uniform mat4 uVP;
+    uniform mat4 uModel;
+    uniform mat4 uLightVP;
+    uniform vec3 uScale;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUv;
+    varying vec3 vLocalPos;
+    varying vec4 vShadowCoord;
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNormal);
+      // World-proportional UVs for crisp unstretched bricks & concrete on beams/pillars!
+      vec3 lp = aPos * uScale;
+      vLocalPos = lp;
+      if (abs(aNormal.y) > 0.5) vUv = lp.xz * 0.35;
+      else if (abs(aNormal.x) > 0.5) vUv = lp.zy * 0.35;
+      else vUv = lp.xy * 0.35;
+      vShadowCoord = uLightVP * wp;
+      gl_Position = uVP * wp;
+    }
+  `;
+  const LIT_FS = `
+    precision highp float;
+    varying vec3 vWorldPos;
+    varying vec3 vNormal;
+    varying vec2 vUv;
+    varying vec3 vLocalPos;
+    varying vec4 vShadowCoord;
+
+    uniform sampler2D uTex;
+    uniform sampler2D uShadowMap;
+    uniform vec3 uCamPos;
+    uniform vec3 uSunDir;
+    uniform vec3 uSunCol;
+    uniform vec3 uSkyCol;
+    uniform vec3 uGroundCol;
+    uniform vec3 uFogCol;
+    uniform float uFogDensity;
+    uniform vec3 uBaseTint;
+    uniform float uRoughness;
+    uniform float uMetallic;
+    uniform float uDamage;
+    uniform float uFlash;
+    uniform float uAlpha;
+    uniform float uIsGlass;
+    uniform float uUseTex;
+    uniform float uTile;
+    uniform float uIsGround;
+    uniform float uNight;
+    // Dynamic explosion / flood lights (pos.xyz, intensity.w)
+    uniform vec4 uPtLightPos[4];
+    uniform vec3 uPtLightCol[4];
+
+    float unpackDepth(vec4 c) {
+      return dot(c, vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0));
+    }
+    float shadowPCF(vec4 sc, float bias) {
+      vec3 p = sc.xyz / sc.w * 0.5 + 0.5;
+      if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+      float sum = 0.0;
+      float texel = 1.0 / 1024.0;
+      for (int x = -1; x <= 1; x++) {
+        for (int y = -1; y <= 1; y++) {
+          float sd = unpackDepth(texture2D(uShadowMap, p.xy + vec2(float(x), float(y)) * texel * 1.4));
+          sum += (p.z - bias <= sd) ? 1.0 : 0.0;
+        }
+      }
+      return sum / 9.0;
+    }
+    vec3 aces(vec3 x) {
+      return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0);
+    }
+    float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+    float crackMask(vec2 p, float dmg) {
+      if (dmg < 0.15) return 0.0;
+      vec2 g = floor(p * 2.4), f = fract(p * 2.4);
+      float d1 = 8.0, d2 = 8.0;
+      for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) {
+        vec2 o = vec2(float(x),float(y));
+        vec2 r = o + vec2(hash2(g+o), hash2(g+o+vec2(17.1,9.3))) - f;
+        float d = length(r);
+        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+      }
+      float edge = 1.0 - smoothstep(0.015, 0.075 * dmg + 0.01, d2 - d1);
+      return edge * smoothstep(0.15, 0.85, dmg);
+    }
+
+    void main() {
+      vec3 N = normalize(vNormal);
+      vec3 V = normalize(uCamPos - vWorldPos);
+      vec3 L = normalize(uSunDir);
+
+      vec3 albedo = uBaseTint;
+      if (uUseTex > 0.5) {
+        vec3 tex = texture2D(uTex, vUv * uTile).rgb;
+        albedo *= tex;
+      }
+
+      // Ground concrete pad detail: subtle grit & hazard border rectangle
+      if (uIsGround > 0.5) {
+        float ax = abs(vWorldPos.x), az = abs(vWorldPos.z);
+        float onPad = step(ax, 13.5) * step(az, 10.5);
+        albedo = mix(albedo * 0.62, albedo * 1.18, onPad);
+        // Yellow safety perimeter line
+        float lineX = step(abs(ax - 12.6), 0.22) * step(az, 10.0);
+        float lineZ = step(abs(az - 9.8), 0.22) * step(ax, 12.8);
+        float stripe = step(0.5, fract((vWorldPos.x + vWorldPos.z) * 0.8));
+        float edge = clamp(lineX + lineZ, 0.0, 1.0);
+        albedo = mix(albedo, mix(vec3(0.08,0.09,0.1), vec3(0.95,0.65,0.06), stripe), edge * 0.9);
+      }
+
+      // Progressive crack & scorch damage overlay
+      float crack = crackMask(vUv + vLocalPos.xy * 0.13, uDamage);
+      albedo = mix(albedo, vec3(0.04, 0.04, 0.05), crack * 0.85);
+      albedo *= (1.0 - uDamage * 0.22);
+
+      // Ambient hemisphere bounce
+      vec3 hemi = mix(uGroundCol, uSkyCol, N.y * 0.5 + 0.5);
+      vec3 ambient = albedo * hemi * (0.48 - uNight * 0.18);
+
+      // Sun diffuse + GGX-inspired specular
+      float ndl = max(dot(N, L), 0.0);
+      float bias = max(0.0022 * (1.0 - ndl), 0.0008);
+      float shadow = ndl > 0.0 ? shadowPCF(vShadowCoord, bias) : 0.0;
+      shadow = mix(0.26, 1.0, shadow);
+
+      vec3 H = normalize(L + V);
+      float ndh = max(dot(N, H), 0.0001);
+      float ndv = clamp(dot(N, V), 0.0, 1.0);
+      float shininess = mix(128.0, 8.0, uRoughness * uRoughness);
+      float specStr = mix(0.04, 0.95, uMetallic) + uIsGlass * 0.85;
+      float spec = pow(ndh, shininess) * specStr * (0.6 + 0.4 * ndl);
+      float fresnel = pow(max(1.0 - ndv, 0.0001), 4.0);
+
+      vec3 col = ambient + (albedo * (1.0 - uMetallic * 0.55) * ndl + uSunCol * spec) * uSunCol * shadow;
+
+      // Reflective sky sheen on glass curtain walls & brushed steel
+      if (uIsGlass > 0.5 || uMetallic > 0.4) {
+        vec3 R = reflect(-V, N);
+        vec3 reflCol = mix(uGroundCol * 0.5, mix(uFogCol * 1.15, uSkyCol * 1.45, clamp(R.y, 0.0, 1.0)), step(-0.05, R.y));
+        float rSun = pow(max(dot(R, L), 0.0001), 90.0) * 1.8;
+        float rf = uIsGlass > 0.5 ? (0.38 + 0.58 * fresnel) : (0.12 + 0.45 * fresnel) * uMetallic;
+        col = mix(col, reflCol + uSunCol * rSun, rf);
+        if (uIsGlass > 0.5 && uNight > 0.1) {
+          // Warm glowing office lights randomly inside glass skyscraper at night!
+          float wLit = step(0.42, hash2(floor(vWorldPos.xy * 0.45) + floor(vWorldPos.z * 0.45)));
+          col += vec3(1.0, 0.82, 0.52) * wLit * uNight * 0.55;
+        }
+      }
+
+      // Dynamic point lights (explosions / night floodlights)
+      for (int i = 0; i < 4; i++) {
+        float intensity = uPtLightPos[i].w;
+        if (intensity > 0.01) {
+          vec3 toL = uPtLightPos[i].xyz - vWorldPos;
+          float d = length(toL);
+          vec3 pL = toL / max(d, 0.001);
+          float att = intensity / (1.0 + d * d * 0.025);
+          float pnd = max(dot(N, pL), 0.0);
+          col += (albedo * pnd + vec3(0.4) * pow(max(dot(N, normalize(pL + V)), 0.0001), 24.0)) * uPtLightCol[i] * att;
+        }
+      }
+
+      // Impact white flash
+      col += vec3(0.95, 0.92, 0.85) * uFlash * 0.55;
+
+      // Distance atmospheric perspective fog
+      float dist = length(vWorldPos - uCamPos);
+      float fogF = 1.0 - exp(-pow(max(dist * uFogDensity, 0.0001), 1.45));
+      col = mix(col, uFogCol, clamp(fogF, 0.0, 0.92));
+
+      gl_FragColor = vec4(pow(max(aces(col), vec3(0.0)), vec3(1.0/2.2)), uAlpha);
+    }
+  `;
+  const litProg = createProgram(LIT_VS, LIT_FS);
+
+  // ---- Soft Volumetric-Style Particle Billboard Program ----
+  const PART_VS = `
+    attribute vec3 aCenter;
+    attribute vec2 aCorner;
+    attribute float aSize;
+    attribute vec4 aColor;
+    uniform mat4 uVP;
+    uniform vec3 uCamRight;
+    uniform vec3 uCamUp;
+    varying vec2 vUv;
+    varying vec4 vColor;
+    void main() {
+      vec3 wp = aCenter + (uCamRight * aCorner.x + uCamUp * aCorner.y) * aSize;
+      vUv = aCorner * 2.0;
+      vColor = aColor;
+      gl_Position = uVP * vec4(wp, 1.0);
+    }
+  `;
+  const PART_FS = `
+    precision mediump float;
+    varying vec2 vUv;
+    varying vec4 vColor;
+    uniform float uSoft;
+    void main() {
+      float r = length(vUv);
+      if (r >= 1.0) discard;
+      float alpha = pow(max(1.0 - r * r, 0.0001), uSoft) * vColor.a;
+      gl_FragColor = vec4(vColor.rgb, alpha);
+    }
+  `;
+  const partProg = createProgram(PART_VS, PART_FS);
+
+  // ---- Line / Wireframe Overlay Program (cables, blueprints, guides) ----
+  const LINE_VS = `
+    attribute vec3 aPos;
+    uniform mat4 uVP;
+    void main() { gl_Position = uVP * vec4(aPos, 1.0); }
+  `;
+  const LINE_FS = `
+    precision mediump float;
+    uniform vec4 uColor;
+    void main() { gl_FragColor = uColor; }
+  `;
+  const lineProg = createProgram(LINE_VS, LINE_FS);
+
+  // =========================================================================
+  // 3. GEOMETRY BUFFERS & SHADOW FRAMEBUFFER
+  // =========================================================================
+  // Unit Box (-0.5..0.5) with normals & UVs
+  function buildBoxGeo() {
+    const P = [
+      // +Z
+      -0.5,-0.5, 0.5,  0.5,-0.5, 0.5,  0.5, 0.5, 0.5, -0.5, 0.5, 0.5,
+      // -Z
+       0.5,-0.5,-0.5, -0.5,-0.5,-0.5, -0.5, 0.5,-0.5,  0.5, 0.5,-0.5,
+      // +X
+       0.5,-0.5, 0.5,  0.5,-0.5,-0.5,  0.5, 0.5,-0.5,  0.5, 0.5, 0.5,
+      // -X
+      -0.5,-0.5,-0.5, -0.5,-0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5,-0.5,
+      // +Y
+      -0.5, 0.5, 0.5,  0.5, 0.5, 0.5,  0.5, 0.5,-0.5, -0.5, 0.5,-0.5,
+      // -Y
+      -0.5,-0.5,-0.5,  0.5,-0.5,-0.5,  0.5,-0.5, 0.5, -0.5,-0.5, 0.5,
+    ];
+    const N = [
+      0,0,1, 0,0,1, 0,0,1, 0,0,1,
+      0,0,-1, 0,0,-1, 0,0,-1, 0,0,-1,
+      1,0,0, 1,0,0, 1,0,0, 1,0,0,
+      -1,0,0, -1,0,0, -1,0,0, -1,0,0,
+      0,1,0, 0,1,0, 0,1,0, 0,1,0,
+      0,-1,0, 0,-1,0, 0,-1,0, 0,-1,0,
+    ];
+    const U = [];
+    const I = [];
+    for (let f = 0; f < 6; f++) {
+      U.push(0,0, 1,0, 1,1, 0,1);
+      const o = f*4;
+      I.push(o,o+1,o+2, o,o+2,o+3);
+    }
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW);
+    const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(N), gl.STATIC_DRAW);
+    const ub = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ub); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(U), gl.STATIC_DRAW);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW);
+    return { vb, nb, ub, ib, count: I.length };
+  }
+
+  // Smooth Sphere for Wrecking Ball & Cannon Shells
+  function buildSphereGeo(segs = 18, rings = 12) {
+    const P=[], N=[], U=[], I=[];
+    for (let y=0; y<=rings; y++) {
+      const v = y/rings, theta = v*Math.PI;
+      for (let x=0; x<=segs; x++) {
+        const u = x/segs, phi = u*Math.PI*2;
+        const px = -Math.cos(phi)*Math.sin(theta);
+        const py = Math.cos(theta);
+        const pz = Math.sin(phi)*Math.sin(theta);
+        P.push(px*0.5, py*0.5, pz*0.5);
+        N.push(px, py, pz);
+        U.push(u, v);
+      }
+    }
+    for (let y=0; y<rings; y++) for (let x=0; x<segs; x++) {
+      const a = y*(segs+1)+x, b = a+segs+1;
+      I.push(a,b,a+1, b,b+1,a+1);
+    }
+    const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(P), gl.STATIC_DRAW);
+    const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(N), gl.STATIC_DRAW);
+    const ub = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ub); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(U), gl.STATIC_DRAW);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW);
+    return { vb, nb, ub, ib, count: I.length };
+  }
+
+  const boxGeo = buildBoxGeo();
+  const sphereGeo = buildSphereGeo(18, 12);
+  const skyQuadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, skyQuadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+
+  const lineBuf = gl.createBuffer();
+  const partBuf = gl.createBuffer();
+
+  // Shadow Framebuffer (1024x1024 RGBA8 packed depth)
+  const SHADOW_SIZE = 1024;
+  const shadowFbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+  const shadowTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SHADOW_SIZE, SHADOW_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
+  const shadowRb = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, shadowRb);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHADOW_SIZE, SHADOW_SIZE);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadowRb);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  // =========================================================================
+  // 4. PROCEDURAL HIGH-RES MATERIAL TEXTURES
+  // =========================================================================
+  function uploadCanvasTex(c) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    return tex;
+  }
+
+  function makeProceduralTextures() {
+    const out = {};
+    // Concrete (formwork panels + tie holes + aggregate speckle)
+    {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#adb4bc'; g.fillRect(0,0,256,256);
+      for (let i=0;i<3600;i++) {
+        g.fillStyle = Math.random()>0.5 ? 'rgba(255,255,255,0.065)' : 'rgba(20,24,30,0.08)';
+        g.fillRect(Math.random()*256, Math.random()*256, 2+Math.random()*2, 2+Math.random()*2);
+      }
+      g.strokeStyle = 'rgba(40,48,58,0.28)'; g.lineWidth = 2;
+      g.strokeRect(1,1,254,126); g.strokeRect(1,129,254,126);
+      g.beginPath(); g.moveTo(128,0); g.lineTo(128,256); g.stroke();
+      g.fillStyle = 'rgba(30,36,44,0.45)';
+      for (const [x,y] of [[24,24],[104,24],[152,24],[232,24],[24,104],[104,104],[152,104],[232,104],[24,152],[104,152],[152,152],[232,152],[24,232],[104,232],[152,232],[232,232]]) {
+        g.beginPath(); g.arc(x,y,3.2,0,Math.PI*2); g.fill();
+      }
+      out.concrete = uploadCanvasTex(c);
+    }
+    // Weathered Red Brick
+    {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#b9b2a8'; g.fillRect(0,0,256,256); // mortar
+      const shades = ['#9e3d30','#ac4638','#8c3328','#b64f3f','#983a2d'];
+      const rows = 8, cols = 4, rh = 256/rows, cw = 256/cols;
+      for (let r=0; r<rows; r++) {
+        const off = (r%2)*(cw*0.5);
+        for (let col=-1; col<=cols; col++) {
+          g.fillStyle = shades[(r*7+col+10)%shades.length];
+          g.fillRect(col*cw+off+2, r*rh+2, cw-4, rh-4);
+          g.fillStyle = 'rgba(0,0,0,0.08)';
+          g.fillRect(col*cw+off+2, r*rh+rh-6, cw-4, 4);
+        }
+      }
+      for (let i=0;i<1800;i++) {
+        g.fillStyle = 'rgba(0,0,0,0.06)';
+        g.fillRect(Math.random()*256, Math.random()*256, 2, 2);
+      }
+      out.brick = uploadCanvasTex(c);
+    }
+    // Brushed Steel Plate with Rivets
+    {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#6c7a89'; g.fillRect(0,0,256,256);
+      for (let y=0;y<256;y+=2) {
+        g.fillStyle = Math.random()>0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.05)';
+        g.fillRect(0,y,256,1);
+      }
+      g.strokeStyle = 'rgba(15,23,42,0.35)'; g.lineWidth = 4;
+      g.strokeRect(4,4,248,248);
+      g.fillStyle = 'rgba(226,232,240,0.55)';
+      for (let i=20;i<=236;i+=42) {
+        for (const [x,y] of [[i,16],[i,240],[16,i],[240,i]]) {
+          g.beginPath(); g.arc(x,y,3.5,0,Math.PI*2); g.fill();
+        }
+      }
+      out.steel = uploadCanvasTex(c);
+    }
+    // Timber Wood Planks
+    {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#a87443'; g.fillRect(0,0,256,256);
+      for (let p=0;p<4;p++) {
+        const y0 = p*64;
+        g.fillStyle = p%2===0 ? 'rgba(255,220,180,0.08)' : 'rgba(60,30,10,0.08)';
+        g.fillRect(0,y0,256,64);
+        for (let k=0;k<22;k++) {
+          g.fillStyle = Math.random()>0.5 ? 'rgba(70,38,14,0.12)' : 'rgba(255,220,170,0.06)';
+          g.fillRect(0, y0+Math.random()*64, 256, 1+Math.random()*2);
+        }
+        g.fillStyle = 'rgba(35,18,6,0.4)'; g.fillRect(0,y0+62,256,2);
+      }
+      out.wood = uploadCanvasTex(c);
+    }
+    // TNT Hazard Barrel Crate
+    {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#c81e1e'; g.fillRect(0,0,256,256);
+      g.fillStyle = '#facc15'; g.fillRect(0,92,256,72);
+      g.fillStyle = '#111827'; g.fillRect(0,86,256,8); g.fillRect(0,162,256,8);
+      g.font = '900 58px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('TNT', 128, 129);
+      out.tnt = uploadCanvasTex(c);
+    }
+    // Asphalt / Ground Concrete Grid
+    {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#4f545c'; g.fillRect(0,0,256,256);
+      for (let i=0;i<5000;i++) {
+        g.fillStyle = Math.random()>0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
+        g.fillRect(Math.random()*256, Math.random()*256, 2, 2);
+      }
+      g.strokeStyle = 'rgba(25,28,34,0.28)'; g.lineWidth = 2;
+      g.strokeRect(0,0,128,128); g.strokeRect(128,0,128,128);
+      g.strokeRect(0,128,128,128); g.strokeRect(128,128,128,128);
+      out.ground = uploadCanvasTex(c);
+    }
+    return out;
+  }
+  const TEX = makeProceduralTextures();
+
+  // =========================================================================
+  // 5. PROCEDURAL WEB AUDIO ENGINE
+  // =========================================================================
+  class SoundFX {
+    constructor() {
+      this.ctx = null; this.enabled = true; this.noise = null;
+      this.lastImp = 0; this.lastHam = 0;
+    }
+    unlock() {
+      if (!this.enabled) return;
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
+        const d = this.noise.getChannelData(0);
+        for (let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(()=>{});
+    }
+    explosion(power = 1) {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(105, now);
+      osc.frequency.exponentialRampToValueAtTime(18, now + 0.85);
+      const og = this.ctx.createGain();
+      og.gain.setValueAtTime(Math.min(0.7, 0.55*power), now);
+      og.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+      osc.connect(og).connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 1.0);
+
+      const src = this.ctx.createBufferSource(); src.buffer = this.noise;
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(2100, now);
+      lp.frequency.exponentialRampToValueAtTime(120, now + 1.3);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(Math.min(0.55, 0.45*power), now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+      src.connect(lp).connect(ng).connect(this.ctx.destination);
+      src.start(now); src.stop(now + 1.5);
+    }
+    cannon() {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator(); osc.type = 'triangle';
+      osc.frequency.setValueAtTime(185, now); osc.frequency.exponentialRampToValueAtTime(34, now + 0.25);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.45, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.3);
+    }
+    impact(mat, amt = 0.5) {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      if (now - this.lastImp < 0.04) return;
+      this.lastImp = now;
+      const v = Math.min(0.35, Math.max(0.04, amt * 0.25));
+      const src = this.ctx.createBufferSource(); src.buffer = this.noise;
+      const f = this.ctx.createBiquadFilter();
+      f.type = mat === 'glass' ? 'highpass' : 'lowpass';
+      f.frequency.value = mat === 'glass' ? 2800 : mat === 'steel' ? 1400 : 620;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(v, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      src.connect(f).connect(g).connect(this.ctx.destination);
+      src.start(now); src.stop(now + 0.18);
+    }
+    shatter(mat) {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource(); src.buffer = this.noise;
+      const f = this.ctx.createBiquadFilter();
+      f.type = mat === 'glass' ? 'highpass' : 'bandpass';
+      f.frequency.value = mat === 'glass' ? 3200 : mat === 'wood' ? 950 : 520;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.26, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      src.connect(f).connect(g).connect(this.ctx.destination);
+      src.start(now); src.stop(now + 0.32);
+    }
+    hammer() {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      if (now - this.lastHam < 0.075) return;
+      this.lastHam = now;
+      const osc = this.ctx.createOscillator(); osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(175 + Math.random()*35, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.06);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.14, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.connect(g).connect(this.ctx.destination); osc.start(now); osc.stop(now + 0.07);
+    }
+    beep(freq = 920) {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator(); osc.frequency.value = freq;
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.09, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.connect(g).connect(this.ctx.destination); osc.start(now); osc.stop(now + 0.09);
+    }
+    victory() {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      [392, 493.88, 587.33, 783.99].forEach((f, i) => {
+        const osc = this.ctx.createOscillator(); osc.type = 'triangle';
+        osc.frequency.setValueAtTime(f, now + i*0.09);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.14, now + i*0.09);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i*0.09 + 0.45);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now + i*0.09); osc.stop(now + i*0.09 + 0.5);
+      });
+    }
+  }
+  const sfx = new SoundFX();
+
+  // =========================================================================
+  // 6. MATERIALS, LIGHTING PRESETS & GAME STATE
+  // =========================================================================
+  const MATS = {
+    concrete: { label:'Concrete', tex:'concrete', tint:[0.86,0.88,0.90], rough:0.82, metal:0.04, glass:0, alpha:1,    density:2.4, hp:240, cost:60, reward:24, tile:0.9 },
+    brick:    { label:'Brick',    tex:'brick',    tint:[0.96,0.86,0.82], rough:0.86, metal:0.02, glass:0, alpha:1,    density:1.8, hp:120, cost:40, reward:18, tile:1.1 },
+    steel:    { label:'Steel',    tex:'steel',    tint:[0.74,0.80,0.86], rough:0.34, metal:0.88, glass:0, alpha:1,    density:3.2, hp:520, cost:95, reward:35, tile:0.8 },
+    glass:    { label:'Glass',    tex:null,       tint:[0.58,0.78,0.92], rough:0.08, metal:0.25, glass:1, alpha:0.62, density:0.7, hp:30,  cost:35, reward:14, tile:1.0 },
+    wood:     { label:'Timber',   tex:'wood',     tint:[0.95,0.84,0.72], rough:0.78, metal:0.02, glass:0, alpha:1,    density:0.9, hp:85,  cost:25, reward:12, tile:1.0 },
+    tnt:      { label:'TNT',      tex:'tnt',      tint:[1.0,1.0,1.0],    rough:0.55, metal:0.15, glass:0, alpha:1,    density:1.1, hp:26,  cost:120,reward:50, tile:0.9 },
+  };
+
+  const SHAPES = {
+    block:  [2.0, 2.0, 2.0],
+    beamX:  [5.0, 1.0, 1.4],
+    beamZ:  [1.4, 1.0, 5.0],
+    pillar: [1.3, 4.2, 1.3],
+    slab:   [5.0, 0.7, 5.0],
+  };
+
+  const SKY_PRESETS = [
+    { name:'Golden Hour', icon:'🌇', sunDir:[-0.65, 0.34, 0.58], sunCol:[1.85, 1.12, 0.62], zenith:[0.13, 0.24, 0.48], horizon:[0.92, 0.58, 0.36], skyCol:[0.58, 0.60, 0.72], groundCol:[0.24, 0.19, 0.15], fogCol:[0.76, 0.55, 0.40], fogDens:0.0085, night:0.0 },
+    { name:'Midday Sun',  icon:'☀️', sunDir:[-0.42, 0.82, 0.46], sunCol:[1.55, 1.48, 1.36], zenith:[0.18, 0.45, 0.82], horizon:[0.66, 0.78, 0.90], skyCol:[0.64, 0.76, 0.90], groundCol:[0.28, 0.27, 0.25], fogCol:[0.68, 0.78, 0.88], fogDens:0.0072, night:0.0 },
+    { name:'Night Ops',   icon:'🌙', sunDir:[0.35, 0.62, -0.48], sunCol:[0.42, 0.58, 0.95], zenith:[0.02, 0.04, 0.10], horizon:[0.08, 0.13, 0.24], skyCol:[0.14, 0.22, 0.38], groundCol:[0.05, 0.06, 0.09], fogCol:[0.07, 0.11, 0.20], fogDens:0.0115, night:1.0 },
+  ];
+
+  let blocks = [];
+  let welds = [];
+  let debris = [];     // tumbling real 3D rubble chunks!
+  let projectiles = []; // blazing cannon shells!
+  let c4s = [];        // sticky 3D charges
+  let particles = [];  // lit volumetric puffs & sparks
+  let dynLights = [];  // {pos:[x,y,z], col:[r,g,b], intensity, life, maxLife}
+  let skyline = [];    // distant city high-rises for cinematic scale
+
+  let currentLevel = 'highrise';
+  let mode = 'demo';
+  let tool = 'cannon';
+  let buildMat = 'concrete';
+  let buildShape = 'block';
+  let weldOn = true;
+  let orbitClickMode = false;
+  let skyIdx = 0;
+  let cash = 3500;
+  let initialOriginal = 0;
+  let levelPhase = 'demo';
+  let clearanceY = 4.6;
+  let blueprintZones = [];
+  let contractDone = false;
+  let levelEpoch = 0;
+  let slowMoToggle = false;
+  let autoSlowMo = 0;
+  let quakeTime = 0;
+  let stressTime = 0;
+  let shakeMag = 0;
+  let flashAlpha = 0;
+  let simTime = 0;
+  let nextId = 1;
+
+  // Camera (smooth damped orbit around target)
+  const cam = {
+    yaw: 0.52, pitch: 0.28, dist: 31,
+    target: [0, 6.2, 0],
+    tYaw: 0.52, tPitch: 0.28, tDist: 31,
+    tTarget: [0, 6.2, 0],
+    pos: [16, 14, 24],
+    vp: m4Identity(), invVP: m4Identity(),
+    right: [1,0,0], up: [0,1,0],
+  };
+
+  // Tower Crane & Wrecking Ball (3D!)
+  const crane = {
+    jibYaw: 0.35, targetYaw: 0.35,
+    trolleyDist: 10.5,
+    ballPos: [-11, 10, 6],
+    ballVel: [0, 0, 0],
+    ballR: 1.85,
+    dragging: false,
+    swingTarget: null,
+  };
+
+  // Bulldozer (3D!)
+  const dozer = {
+    pos: [-16, 0, 0],
+    yaw: 0, // facing +X
+    vel: 0,
+    targetX: -12,
+    active: false,
+  };
+
+  // Build Ghost preview
+  let hoverHit = null;
+
+  // Distant cityscape silhouettes (procedural epic skyline)
+  function initSkyline() {
+    skyline = [];
+    for (let i=0; i<34; i++) {
+      const ang = (i / 34) * Math.PI * 2 + (Math.random()-0.5)*0.12;
+      const dist = 62 + Math.random()*38;
+      const w = 6 + Math.random()*11;
+      const h = 14 + Math.random()*44;
+      const d = 6 + Math.random()*10;
+      skyline.push({
+        x: Math.cos(ang)*dist, z: Math.sin(ang)*dist, w, h, d,
+        tint: 0.72 + Math.random()*0.25,
+      });
+    }
+  }
+  initSkyline();
+
+  // =========================================================================
+  // 7. 3D RIGID-BODY PHYSICS ENGINE (OBB SAT + 3D Welds + Debris Chunks)
+  // =========================================================================
+  function createBlock3D(x, y, z, w, h, d, mat, opts={}) {
+    const m = MATS[mat] || MATS.concrete;
+    const mass = Math.max(0.8, w*h*d * m.density * 0.14);
+    const ix = (mass*(h*h+d*d))/12;
+    const iy = (mass*(w*w+d*d))/12;
+    const iz = (mass*(w*w+h*h))/12;
+    return {
+      id: nextId++,
+      pos: [x,y,z],
+      size: [w,h,d],
+      half: [w*0.5, h*0.5, d*0.5],
+      q: opts.q ? opts.q.slice() : Quat.id(),
+      vel: opts.vel ? opts.vel.slice() : [0,0,0],
+      w: opts.w ? opts.w.slice() : [0,0,0],
+      mass, invMass: 1/mass,
+      invI: [1/ix, 1/iy, 1/iz],
+      mat,
+      hp: m.hp, maxHp: m.hp,
+      sleeping: opts.sleeping !== undefined ? opts.sleeping : false,
+      sleepT: 0,
+      isOriginal: !!opts.isOriginal,
+      isBuilt: !!opts.isBuilt,
+      flash: 0,
+      dead: false,
+    };
+  }
+
+  function getBoxCorners(b) {
+    const [hx,hy,hz] = b.half;
+    const [ax,ay,az] = Quat.toAxes(b.q);
+    const p = b.pos;
+    const out = [];
+    for (const sx of [-1,1]) for (const sy of [-1,1]) for (const sz of [-1,1]) {
+      out.push([
+        p[0] + ax[0]*hx*sx + ay[0]*hy*sy + az[0]*hz*sz,
+        p[1] + ax[1]*hx*sx + ay[1]*hy*sy + az[1]*hz*sz,
+        p[2] + ax[2]*hx*sx + ay[2]*hy*sy + az[2]*hz*sz,
+      ]);
+    }
+    return out;
+  }
+
+  function getBroadR(b) {
+    return Math.hypot(b.half[0], b.half[1], b.half[2]);
+  }
+
+  // Exact ray vs OBB intersection (Kay-Kajiya slab in local box space)
+  function raycastOBB(ro, rd, b) {
+    const d = V3.sub(ro, b.pos);
+    const lro = Quat.invRotVec(b.q, d);
+    const lrd = Quat.invRotVec(b.q, rd);
+    let tmin = -1e9, tmax = 1e9, hitAxis = 0, hitSign = 1;
+    for (let i=0; i<3; i++) {
+      const h = b.half[i];
+      if (Math.abs(lrd[i]) < 1e-6) {
+        if (lro[i] < -h || lro[i] > h) return null;
+      } else {
+        let t1 = (-h - lro[i]) / lrd[i];
+        let t2 = ( h - lro[i]) / lrd[i];
+        let s = -1;
+        if (t1 > t2) { const tmp=t1; t1=t2; t2=tmp; s = 1; }
+        if (t1 > tmin) { tmin = t1; hitAxis = i; hitSign = s; }
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return null;
+      }
+    }
+    if (tmin < 0.01) return null;
+    const ln = [0,0,0]; ln[hitAxis] = hitSign;
+    return {
+      block: b, t: tmin,
+      point: V3.add(ro, V3.scale(rd, tmin)),
+      normal: Quat.rotVec(b.q, ln),
+    };
+  }
+
+  function wakeAbove(pos, rad=10) {
+    for (const b of blocks) {
+      if (b.dead) continue;
+      const dx = b.pos[0]-pos[0], dz = b.pos[2]-pos[2];
+      const d = Math.hypot(dx, b.pos[1]-pos[1], dz);
+      if (d < rad || (b.pos[1] > pos[1]-1.5 && Math.hypot(dx,dz) < rad*1.15)) {
+        b.sleeping = false; b.sleepT = 0;
+      }
+    }
+  }
+
+  function createWeld(a, b, strength = 1.0) {
+    const mid = [(a.pos[0]+b.pos[0])*0.5, (a.pos[1]+b.pos[1])*0.5, (a.pos[2]+b.pos[2])*0.5];
+    const maxHp = (MATS[a.mat].hp + MATS[b.mat].hp)*0.5;
+    return {
+      a, b,
+      la: Quat.invRotVec(a.q, V3.sub(mid, a.pos)),
+      lb: Quat.invRotVec(b.q, V3.sub(mid, b.pos)),
+      restQ: Quat.mul(Quat.conj(a.q), b.q),
+      maxStretch: 0.72 + (maxHp > 200 ? 0.35 : 0),
+      strength: Math.min(2.2, (maxHp / 140) * strength),
+      dead: false,
+    };
+  }
+
+  function autoWeldAll(strength = 1.0) {
+    for (let i=0;i<blocks.length;i++) {
+      const a = blocks[i];
+      for (let j=i+1;j<blocks.length;j++) {
+        const b = blocks[j];
+        const dx = Math.abs(a.pos[0]-b.pos[0]);
+        const dy = Math.abs(a.pos[1]-b.pos[1]);
+        const dz = Math.abs(a.pos[2]-b.pos[2]);
+        const sx = a.half[0]+b.half[0], sy = a.half[1]+b.half[1], sz = a.half[2]+b.half[2];
+        if (dx <= sx+0.28 && dy <= sy+0.28 && dz <= sz+0.28) {
+          const overlapCount = (dx < sx-0.15 ? 1:0) + (dy < sy-0.15 ? 1:0) + (dz < sz-0.15 ? 1:0);
+          if (overlapCount >= 2) welds.push(createWeld(a, b, strength));
+        }
+      }
+    }
+  }
+
+  function spawnParticles(pos, type, count, power=1, tint=[0.85,0.82,0.78]) {
+    for (let i=0;i<count;i++) {
+      if (particles.length > 680) break;
+      const th = Math.random()*Math.PI*2;
+      const up = (Math.random()-0.15);
+      const spd = (type==='spark' ? (8+Math.random()*16) : type==='fire' ? (3+Math.random()*11) : (1.5+Math.random()*6.5)) * power;
+      particles.push({
+        type,
+        pos: [pos[0]+(Math.random()-0.5)*1.2*power, pos[1]+(Math.random()-0.5)*1.2*power, pos[2]+(Math.random()-0.5)*1.2*power],
+        vel: [Math.cos(th)*spd, (type==='dust' ? 1.8+Math.random()*4.2 : Math.abs(up)*spd*1.25+2.0), Math.sin(th)*spd],
+        size: (type==='spark' ? 0.22+Math.random()*0.25 : type==='fire' ? 1.1+Math.random()*1.8 : 1.0+Math.random()*1.9) * power,
+        grow: type==='dust' ? 2.4*power : type==='fire' ? 2.8*power : 0,
+        col: type==='fire'
+          ? (Math.random()>0.45 ? [1.0,0.58,0.16] : Math.random()>0.5 ? [1.0,0.92,0.52] : [0.95,0.22,0.08])
+          : type==='spark' ? [1.0,0.88,0.38] : tint,
+        life: type==='spark' ? 0.35+Math.random()*0.45 : type==='fire' ? 0.45+Math.random()*0.55 : 1.4+Math.random()*1.6,
+        maxLife: type==='spark' ? 0.8 : type==='fire' ? 1.0 : 3.0,
+        grav: type==='spark' ? 14 : type==='fire' ? -3.5 : -0.6,
+      });
+    }
+  }
+
+  function spawnDebris3D(b, count=6) {
+    const m = MATS[b.mat];
+    for (let i=0; i<count; i++) {
+      if (debris.length > 155) debris.shift();
+      const s = b.mat === 'glass' ? (0.35+Math.random()*0.45) : (0.45+Math.random()*0.62);
+      const th = Math.random()*Math.PI*2;
+      const spd = 2.5 + Math.random()*8.5;
+      debris.push({
+        pos: [
+          b.pos[0]+(Math.random()-0.5)*b.size[0]*0.7,
+          b.pos[1]+(Math.random()-0.5)*b.size[1]*0.7,
+          b.pos[2]+(Math.random()-0.5)*b.size[2]*0.7,
+        ],
+        vel: [b.vel[0]*0.55 + Math.cos(th)*spd, Math.max(2, b.vel[1]*0.4 + 3+Math.random()*7), b.vel[2]*0.55 + Math.sin(th)*spd],
+        size: [s*(0.8+Math.random()*0.6), s*(0.45+Math.random()*0.55), s*(0.7+Math.random()*0.6)],
+        q: Quat.norm([Math.random()-0.5, Math.random()-0.5, Math.random()-0.5, 1]),
+        w: [(Math.random()-0.5)*11, (Math.random()-0.5)*11, (Math.random()-0.5)*11],
+        mat: b.mat,
+        tint: m.tint,
+        life: 6 + Math.random()*4,
+      });
+    }
+  }
+
+  function damageBlock(b, amt) {
+    if (b.dead) return;
+    b.hp -= amt;
+    b.flash = 1.0;
+    if (b.hp <= 0) destroyBlock(b);
+  }
+
+  function destroyBlock(b) {
+    if (b.dead) return;
+    b.dead = true;
+    for (const w of welds) {
+      if (!w.dead && (w.a===b || w.b===b)) { w.dead = true; w.a.sleeping=false; w.b.sleeping=false; }
+    }
+    for (const c of c4s) {
+      if (c.block === b) {
+        c.pos = V3.add(b.pos, Quat.rotVec(b.q, c.localPos));
+        c.block = null;
+      }
+    }
+    wakeAbove(b.pos, 11);
+    sfx.shatter(b.mat);
+    spawnDebris3D(b, b.mat === 'glass' ? 8 : 6);
+    if (b.mat === 'concrete' || b.mat === 'brick') spawnParticles(b.pos, 'dust', 6, 0.9, b.mat==='brick'?[0.65,0.42,0.36]:[0.78,0.76,0.72]);
+    if (b.mat === 'steel') spawnParticles(b.pos, 'spark', 10, 1.0);
+    if (b.isOriginal) cash += MATS[b.mat].reward;
+    if (b.mat === 'tnt') {
+      const ep = levelEpoch;
+      setTimeout(() => { if (ep === levelEpoch) triggerExplosion3D(b.pos, 11.5, 1.35); }, 65);
+    }
+  }
+
+  function triggerExplosion3D(origin, radius=10.5, power=1.0) {
+    sfx.explosion(power);
+    shakeMag = Math.max(shakeMag, 1.15 * power);
+    flashAlpha = Math.max(flashAlpha, Math.min(0.45, 0.28 * power));
+    autoSlowMo = Math.max(autoSlowMo, 0.65 * power);
+
+    // Dynamic bright orange explosion light!
+    dynLights.push({ pos: [origin[0], origin[1]+1.2, origin[2]], col: [1.0, 0.56, 0.16], intensity: 28*power, life: 0.55, maxLife: 0.55 });
+    spawnParticles(origin, 'fire', Math.round(28*power), 1.35*power);
+    spawnParticles([origin[0],origin[1]+1,origin[2]], 'dust', Math.round(24*power), 1.85*power, [0.22,0.21,0.20]);
+    spawnParticles(origin, 'spark', Math.round(26*power), 1.4*power);
+
+    const snap = blocks.slice();
+    for (const b of snap) {
+      if (b.dead) continue;
+      const diff = V3.sub(b.pos, origin);
+      const dist = V3.len(diff);
+      if (dist < radius) {
+        b.sleeping = false; b.sleepT = 0;
+        const fall = 1 - dist/radius;
+        const dir = dist > 0.1 ? V3.scale(diff, 1/dist) : [0,1,0];
+        const imp = (26 * power * (0.35 + fall*fall*1.3)) * Math.min(2.2, b.invMass * 2.2);
+        b.vel[0] += dir[0]*imp;
+        b.vel[1] += dir[1]*imp + 7.5*fall*power;
+        b.vel[2] += dir[2]*imp;
+        b.w[0] += (Math.random()-0.5)*7*fall*power;
+        b.w[1] += (Math.random()-0.5)*5*fall*power;
+        b.w[2] += (Math.random()-0.5)*7*fall*power;
+        for (const w of welds) {
+          if (!w.dead && (w.a===b || w.b===b)) {
+            if (fall > 0.25) { w.dead = true; spawnParticles(b.pos, 'spark', 3, 0.7); }
+          }
+        }
+        damageBlock(b, 310 * power * (fall*fall + 0.18*fall));
+      }
+    }
+    // Kick nearby wrecking ball
+    const bd = V3.sub(crane.ballPos, origin);
+    const bl = V3.len(bd);
+    if (bl < radius && bl > 0.1) {
+      const k = (1 - bl/radius)*18*power;
+      crane.ballVel = V3.add(crane.ballVel, V3.scale(bd, k/bl));
+    }
+  }
+
+  // 3D Box vs Box SAT (6 face axes for rock-solid skyscraper stacking)
+  function collideBoxBox(a, b) {
+    const dp = V3.sub(b.pos, a.pos);
+    const ra = getBroadR(a), rb = getBroadR(b);
+    if (V3.dot(dp,dp) > (ra+rb)*(ra+rb)) return null;
+
+    const aAx = Quat.toAxes(a.q);
+    const bAx = Quat.toAxes(b.q);
+    let minPen = Infinity, bestAxis = null;
+
+    for (let i=0; i<6; i++) {
+      const ax = i<3 ? aAx[i] : bAx[i-3];
+      const rA = a.half[0]*Math.abs(V3.dot(aAx[0],ax)) + a.half[1]*Math.abs(V3.dot(aAx[1],ax)) + a.half[2]*Math.abs(V3.dot(aAx[2],ax));
+      const rB = b.half[0]*Math.abs(V3.dot(bAx[0],ax)) + b.half[1]*Math.abs(V3.dot(bAx[1],ax)) + b.half[2]*Math.abs(V3.dot(bAx[2],ax));
+      const pen = rA + rB - Math.abs(V3.dot(dp, ax));
+      if (pen <= 0) return null;
+      if (pen < minPen) { minPen = pen; bestAxis = ax; }
+    }
+    let n = bestAxis;
+    if (V3.dot(dp, n) < 0) n = [-n[0],-n[1],-n[2]];
+
+    // Approximate contact center between closest surfaces along normal
+    const sa = a.half[0]*Math.abs(V3.dot(aAx[0],n)) + a.half[1]*Math.abs(V3.dot(aAx[1],n)) + a.half[2]*Math.abs(V3.dot(aAx[2],n));
+    const sb = b.half[0]*Math.abs(V3.dot(bAx[0],n)) + b.half[1]*Math.abs(V3.dot(bAx[1],n)) + b.half[2]*Math.abs(V3.dot(bAx[2],n));
+    const pa = V3.add(a.pos, V3.scale(n, sa - minPen*0.5));
+    const pb = V3.sub(b.pos, V3.scale(n, sb - minPen*0.5));
+    const contact = V3.scale(V3.add(pa, pb), 0.5);
+    return { a, b, n, pen: minPen, contact };
+  }
+
+  function stepPhysics(dt) {
+    // Seismic Quake / Stress Test
+    if (quakeTime > 0) {
+      quakeTime -= dt;
+      const amp = Math.min(1, quakeTime) * 0.48;
+      shakeMag = Math.max(shakeMag, amp * 0.85);
+      for (const b of blocks) {
+        if (b.dead) continue;
+        b.sleeping = false; b.sleepT = 0;
+        b.vel[0] += Math.sin(simTime*22 + b.pos[1]*0.3) * 18 * dt * amp * 2;
+        b.vel[2] += Math.cos(simTime*18 + b.pos[0]*0.3) * 14 * dt * amp * 2;
+      }
+    }
+
+    // Integrate linear velocity & gravity
+    for (const b of blocks) {
+      if (b.dead) continue;
+      if (b.flash > 0) b.flash = Math.max(0, b.flash - dt*5);
+      if (b.sleeping) continue;
+      b.vel[1] -= 18.5 * dt;
+      b.vel[0] *= 0.992; b.vel[1] *= 0.995; b.vel[2] *= 0.992;
+      b.w[0] *= 0.965; b.w[1] *= 0.965; b.w[2] *= 0.965;
+    }
+
+    // Tower Crane & Wrecking Ball 3D pendulum
+    if (mode === 'demo' && tool === 'ball') {
+      crane.jibYaw += (crane.targetYaw - crane.jibYaw) * Math.min(1, dt*3.5);
+      const anchor = [
+        -15 + Math.cos(crane.jibYaw)*19,
+        24.5,
+        -6 + Math.sin(crane.jibYaw)*19,
+      ];
+      if (crane.dragging && crane.swingTarget) {
+        const diff = V3.sub(crane.swingTarget, crane.ballPos);
+        crane.ballVel = [
+          Math.max(-28, Math.min(28, diff[0]*8.5)),
+          Math.max(-24, Math.min(24, diff[1]*8.5)),
+          Math.max(-28, Math.min(28, diff[2]*8.5)),
+        ];
+      } else {
+        crane.ballVel[1] -= 19.0 * dt;
+        crane.ballVel = V3.scale(crane.ballVel, 0.995);
+      }
+      crane.ballPos = V3.add(crane.ballPos, V3.scale(crane.ballVel, dt));
+      if (!crane.dragging) {
+        const r = V3.sub(crane.ballPos, anchor);
+        const len = V3.len(r);
+        const maxLen = 19.5;
+        if (len > maxLen) {
+          const rn = V3.scale(r, 1/len);
+          crane.ballPos = V3.add(anchor, V3.scale(rn, maxLen));
+          const vr = V3.dot(crane.ballVel, rn);
+          if (vr > 0) crane.ballVel = V3.sub(crane.ballVel, V3.scale(rn, vr));
+        }
+      }
+      if (crane.ballPos[1] < crane.ballR) {
+        crane.ballPos[1] = crane.ballR;
+        if (Math.abs(crane.ballVel[1]) > 3) {
+          spawnParticles([crane.ballPos[0],0.2,crane.ballPos[2]], 'dust', 4, 0.8);
+          sfx.impact('concrete', 0.6);
+        }
+        crane.ballVel[1] *= -0.3; crane.ballVel[0] *= 0.86; crane.ballVel[2] *= 0.86;
+      }
+      // Ball vs blocks
+      for (const b of blocks) {
+        if (b.dead) continue;
+        const l = Quat.invRotVec(b.q, V3.sub(crane.ballPos, b.pos));
+        const cx = Math.max(-b.half[0], Math.min(b.half[0], l[0]));
+        const cy = Math.max(-b.half[1], Math.min(b.half[1], l[1]));
+        const cz = Math.max(-b.half[2], Math.min(b.half[2], l[2]));
+        const d = V3.sub(l, [cx,cy,cz]);
+        const d2 = V3.dot(d,d);
+        if (d2 < crane.ballR*crane.ballR) {
+          const dist = Math.sqrt(d2) || 0.001;
+          const wn = Quat.rotVec(b.q, V3.scale(d, 1/dist));
+          const pen = crane.ballR - dist;
+          b.sleeping = false; b.sleepT = 0; wakeAbove(b.pos, 9);
+          b.pos = V3.sub(b.pos, V3.scale(wn, pen*0.72));
+          const rvn = V3.dot(V3.sub(crane.ballVel, b.vel), wn);
+          if (rvn < 0) {
+            const j = -rvn * 1.45;
+            b.vel = V3.sub(b.vel, V3.scale(wn, j * 0.95));
+            b.w = V3.add(b.w, [(Math.random()-0.5)*j*0.35, (Math.random()-0.5)*j*0.2, (Math.random()-0.5)*j*0.35]);
+            crane.ballVel = V3.add(crane.ballVel, V3.scale(wn, j * 0.16));
+            if (-rvn > 3.5) {
+              sfx.impact(b.mat, Math.min(1, -rvn/14));
+              spawnParticles(crane.ballPos, 'spark', 4, 0.7);
+              damageBlock(b, (-rvn - 2.5)*16);
+              shakeMag = Math.max(shakeMag, Math.min(0.65, -rvn*0.04));
+            }
+          }
+        }
+      }
+    }
+
+    // Bulldozer 3D plowing
+    if (mode === 'demo' && tool === 'dozer') {
+      if (dozer.active) {
+        const dx = dozer.targetX - dozer.pos[0];
+        dozer.vel = Math.max(-11, Math.min(11, dx * 2.5));
+        if (Math.abs(dozer.vel) > 0.3) dozer.yaw = dozer.vel > 0 ? 0 : Math.PI;
+      } else dozer.vel *= 0.82;
+      dozer.pos[0] = Math.max(-18, Math.min(18, dozer.pos[0] + dozer.vel*dt));
+      const bladeX = dozer.pos[0] + (Math.cos(dozer.yaw) > 0 ? 2.6 : -2.6);
+      for (const b of blocks) {
+        if (b.dead) continue;
+        if (Math.abs(b.pos[0]-bladeX) < b.half[0]+1.6 && b.pos[1] < 3.4 && Math.abs(b.pos[2]-dozer.pos[2]) < b.half[2]+2.6) {
+          b.sleeping = false; b.sleepT = 0;
+          const dirX = Math.cos(dozer.yaw) > 0 ? 1 : -1;
+          b.vel[0] = dirX * Math.max(6, Math.abs(dozer.vel)*1.4);
+          b.vel[1] += 2.2 * dt * 8;
+          b.w[2] -= dirX * 2.2 * dt;
+          if (Math.abs(dozer.vel) > 2) {
+            damageBlock(b, 140*dt);
+            if (Math.random()<0.2) spawnParticles([bladeX, b.pos[1], b.pos[2]], 'dust', 1, 0.5);
+          }
+        }
+      }
+    }
+
+    // Cannon projectiles
+    for (const p of projectiles) {
+      p.life -= dt;
+      p.vel[1] -= 9.5 * dt;
+      p.pos = V3.add(p.pos, V3.scale(p.vel, dt));
+      spawnParticles(p.pos, 'dust', 1, 0.35, [0.9,0.88,0.84]);
+      if (p.pos[1] <= 0.4) {
+        triggerExplosion3D([p.pos[0], 0.5, p.pos[2]], 7.5, 0.85);
+        p.life = 0; continue;
+      }
+      for (const b of blocks) {
+        if (b.dead) continue;
+        const d = V3.len(V3.sub(p.pos, b.pos));
+        if (d < Math.max(b.half[0], b.half[1], b.half[2]) + 0.5) {
+          triggerExplosion3D(p.pos, 8.8, 1.05);
+          p.life = 0; break;
+        }
+      }
+    }
+    projectiles = projectiles.filter(p => p.life > 0);
+
+    // Gather Box-vs-Box contacts
+    const contacts = [];
+    for (let i=0;i<blocks.length;i++) {
+      const a = blocks[i]; if (a.dead) continue;
+      for (let j=i+1;j<blocks.length;j++) {
+        const b = blocks[j]; if (b.dead || (a.sleeping && b.sleeping)) continue;
+        const c = collideBoxBox(a, b);
+        if (c) contacts.push(c);
+      }
+    }
+
+    // Sequential impulse iterations
+    for (let it=0; it<6; it++) {
+      // Weld constraints
+      for (const w of welds) {
+        if (w.dead || w.a.dead || w.b.dead) { w.dead = true; continue; }
+        if (w.a.sleeping && w.b.sleeping) continue;
+        const pa = V3.add(w.a.pos, Quat.rotVec(w.a.q, w.la));
+        const pb = V3.add(w.b.pos, Quat.rotVec(w.b.q, w.lb));
+        const err = V3.sub(pb, pa);
+        const dist = V3.len(err);
+        if (it===0 && dist > w.maxStretch) {
+          w.dead = true;
+          w.a.sleeping=false; w.b.sleeping=false;
+          spawnParticles(V3.scale(V3.add(pa,pb),0.5), 'spark', 4, 0.6);
+          continue;
+        }
+        const rv = V3.sub(w.b.vel, w.a.vel);
+        const corr = V3.add(V3.scale(rv, 0.42), V3.scale(err, 9.5));
+        const invM = w.a.invMass + w.b.invMass;
+        const j = V3.scale(corr, -0.55 / (invM + 0.05));
+        const maxJ = 24 * w.strength;
+        const jl = V3.len(j);
+        const jf = jl > maxJ ? V3.scale(j, maxJ/jl) : j;
+        w.a.vel = V3.sub(w.a.vel, V3.scale(jf, w.a.invMass));
+        w.b.vel = V3.add(w.b.vel, V3.scale(jf, w.b.invMass));
+      }
+
+      // Box-Box contacts
+      for (const c of contacts) {
+        const { a, b, n, pen } = c;
+        const rv = V3.sub(b.vel, a.vel);
+        const vn = V3.dot(rv, n);
+        if (it===0 && (Math.abs(vn) > 1.8 || pen > 0.25)) {
+          a.sleeping=false; b.sleeping=false; a.sleepT=0; b.sleepT=0;
+        }
+        if (vn < 0) {
+          const j = -(1 + 0.08) * vn / (a.invMass + b.invMass);
+          const imp = V3.scale(n, j);
+          if (!a.sleeping) a.vel = V3.sub(a.vel, V3.scale(imp, a.invMass));
+          if (!b.sleeping) b.vel = V3.add(b.vel, V3.scale(imp, b.invMass));
+          // Friction
+          const t = V3.sub(rv, V3.scale(n, vn));
+          const tl = V3.len(t);
+          if (tl > 0.01) {
+            const td = V3.scale(t, 1/tl);
+            const jt = Math.max(-j*0.58, Math.min(j*0.58, -V3.dot(rv,td)/(a.invMass+b.invMass)));
+            if (!a.sleeping) a.vel = V3.sub(a.vel, V3.scale(td, jt*a.invMass));
+            if (!b.sleeping) b.vel = V3.add(b.vel, V3.scale(td, jt*b.invMass));
+          }
+          if (it===0 && -vn > 4.2) {
+            const dmg = (-vn - 3.8) * 14;
+            damageBlock(a, dmg); damageBlock(b, dmg);
+            sfx.impact(a.mat, Math.min(1, -vn/16));
+          }
+        }
+      }
+
+      // Ground plane y = 0 contacts (8 corners!)
+      for (const b of blocks) {
+        if (b.dead || b.sleeping) continue;
+        const corners = getBoxCorners(b);
+        const hits = corners.filter(p => p[1] < 0);
+        if (!hits.length) continue;
+        const invN = 1/hits.length;
+        for (const p of hits) {
+          const r = V3.sub(p, b.pos);
+          const vp = V3.add(b.vel, V3.cross(b.w, r));
+          if (vp[1] < 0) {
+            const rn = V3.cross(r, [0,1,0]);
+            const angTerm = rn[0]*rn[0]*b.invI[0] + rn[1]*rn[1]*b.invI[1] + rn[2]*rn[2]*b.invI[2];
+            const j = -(1 + 0.08) * vp[1] / (b.invMass + angTerm) * invN;
+            b.vel[1] += j * b.invMass;
+            b.w[0] += rn[0]*j*b.invI[0]*0.65;
+            b.w[2] += rn[2]*j*b.invI[2]*0.65;
+            // Ground friction
+            b.vel[0] *= Math.pow(0.76, invN);
+            b.vel[2] *= Math.pow(0.76, invN);
+            if (it===0 && -vp[1] > 5.8) {
+              damageBlock(b, (-vp[1]-4.8)*16);
+              sfx.impact(b.mat, Math.min(1, -vp[1]/14));
+              spawnParticles([p[0],0.15,p[2]], 'dust', 2, 0.55);
+            }
+          }
+        }
+      }
+    }
+
+    // Integrate positions & sleep
+    for (const b of blocks) {
+      if (b.dead || b.sleeping) continue;
+      b.pos = V3.add(b.pos, V3.scale(b.vel, dt));
+      b.q = Quat.integrate(b.q, b.w, dt);
+      const corners = getBoxCorners(b);
+      let minY = Infinity;
+      for (const p of corners) if (p[1] < minY) minY = p[1];
+      if (minY < 0) b.pos[1] -= minY * 0.72;
+      if (V3.dot(b.vel,b.vel) < 0.14 && V3.dot(b.w,b.w) < 0.05 && quakeTime <= 0) {
+        b.sleepT += dt;
+        if (b.sleepT > 0.75) { b.sleeping = true; b.vel=[0,0,0]; b.w=[0,0,0]; }
+      } else b.sleepT = 0;
+    }
+
+    // Positional separation for Box-Box
+    for (const c of contacts) {
+      const { a, b, n, pen } = c;
+      if (a.sleeping && b.sleeping) continue;
+      const corr = Math.max(pen - 0.03, 0) * 0.45;
+      if (corr > 0) {
+        const invM = (a.sleeping?0:a.invMass) + (b.sleeping?0:b.invMass);
+        if (invM > 0) {
+          const s = corr/invM;
+          if (!a.sleeping) a.pos = V3.sub(a.pos, V3.scale(n, s*a.invMass));
+          if (!b.sleeping) b.pos = V3.add(b.pos, V3.scale(n, s*b.invMass));
+        }
+      }
+    }
+
+    // Tumbling 3D Debris Chunks
+    for (const d of debris) {
+      d.life -= dt;
+      d.vel[1] -= 18.5 * dt;
+      d.pos = V3.add(d.pos, V3.scale(d.vel, dt));
+      d.q = Quat.integrate(d.q, d.w, dt);
+      const floorY = d.size[1]*0.4;
+      if (d.pos[1] < floorY) {
+        d.pos[1] = floorY;
+        d.vel[1] *= -0.28; d.vel[0] *= 0.72; d.vel[2] *= 0.72;
+        d.w = V3.scale(d.w, 0.72);
+      }
+    }
+    debris = debris.filter(d => d.life > 0);
+    blocks = blocks.filter(b => !b.dead);
+    welds = welds.filter(w => !w.dead && !w.a.dead && !w.b.dead);
+  }
+
+  // =========================================================================
+  // 8. 3D ARCHITECTURAL CONTRACTS & LEVELS
+  // =========================================================================
+  function addB(x, y0, z, w, h, d, mat, opts={}) {
+    const b = createBlock3D(x, y0 + h*0.5, z, w, h, d, mat, { sleeping:true, isOriginal:true, ...opts });
+    blocks.push(b);
+    return b;
+  }
+
+  function buildHighRise() {
+    // Epic 6-story modern glass & steel skyscraper with concrete core & TNT charges inside!
+    const floors = 6, fh = 3.2, slabH = 0.65;
+    for (let f=0; f<floors; f++) {
+      const y = f*(fh+slabH);
+      // Corner steel structural columns
+      for (const sx of [-4.6, 4.6]) for (const sz of [-3.4, 3.4]) {
+        addB(sx, y, sz, 1.0, fh, 1.0, 'steel');
+      }
+      // Interior concrete core column
+      addB(0, y, 0, 1.8, fh, 1.8, f<2 ? 'concrete' : 'steel');
+      // Floor-to-ceiling reflective glass curtain facade!
+      addB(0, y+0.15,  3.4, 7.8, fh-0.3, 0.4, 'glass');
+      addB(0, y+0.15, -3.4, 7.8, fh-0.3, 0.4, 'glass');
+      addB(-4.6, y+0.15, 0, 0.4, fh-0.3, 5.4, 'glass');
+      addB( 4.6, y+0.15, 0, 0.4, fh-0.3, 5.4, 'glass');
+      // Floor slab
+      addB(-2.5, y+fh, 0, 5.4, slabH, 7.8, 'concrete');
+      addB( 2.5, y+fh, 0, 5.4, slabH, 7.8, 'concrete');
+    }
+    // Rooftop penthouse, mechanical unit & spire
+    const top = floors*(fh+slabH);
+    addB(-2.0, top, 0, 1.1, 2.5, 4.0, 'concrete');
+    addB( 2.0, top, 0, 1.1, 2.5, 4.0, 'concrete');
+    addB(0, top+2.5, 0, 5.6, 0.7, 4.6, 'steel');
+    addB(0, top+3.2, 0, 0.55, 4.4, 0.55, 'steel');
+    // Planted demo barrels inside ground floor for epic chain explosion!
+    addB(-2.3, 0, 0.8, 1.3, 1.6, 1.3, 'tnt');
+    addB( 2.3, 0, -0.8, 1.3, 1.6, 1.3, 'tnt');
+    autoWeldAll(1.0);
+    clearanceY = 5.5;
+    blueprintZones = [];
+  }
+
+  function buildWarehouse() {
+    for (const z of [-3.4, 3.4]) {
+      for (const x of [-6.0, -2.0, 2.0, 6.0]) {
+        addB(x, 0, z, 1.1, 3.8, 1.1, 'brick');
+        addB(x, 3.8, z, 1.1, 3.2, 1.1, 'brick');
+      }
+      addB(-4, 0.2, z, 2.8, 2.6, 0.5, 'glass');
+      addB( 4, 0.2, z, 2.8, 2.6, 0.5, 'glass');
+    }
+    addB(0, 0, 0, 1.6, 2.0, 1.6, 'tnt');
+    addB(-3.5, 0, 0, 1.8, 1.8, 1.8, 'wood');
+    addB( 3.5, 0, 0, 1.8, 1.8, 1.8, 'wood');
+    // Timber & steel roof trusses
+    addB(-3.4, 7.0, 0, 6.8, 0.75, 8.2, 'wood');
+    addB( 3.4, 7.0, 0, 6.8, 0.75, 8.2, 'wood');
+    addB(0, 7.75, 0, 9.0, 0.9, 6.2, 'steel');
+    autoWeldAll(0.8);
+    clearanceY = 3.8;
+    blueprintZones = [
+      { min:[-6,0,-3.5], max:[6,4.2,3.5], label:'Depot Base' },
+      { min:[-4.5,4.2,-2.5], max:[4.5,8.0,2.5], label:'Upper Mezzanine' },
+    ];
+  }
+
+  function buildViaduct() {
+    const piers = [-8.5, -2.8, 2.8, 8.5];
+    for (const px of piers) {
+      for (const pz of [-2.4, 2.4]) {
+        addB(px, 0, pz, 1.6, 4.2, 1.6, 'concrete');
+        addB(px, 4.2, pz, 1.6, 3.8, 1.6, 'brick');
+      }
+      addB(px, 8.0, 0, 1.8, 0.85, 6.8, 'steel');
+    }
+    for (let i=0; i<3; i++) {
+      const mx = (piers[i]+piers[i+1])*0.5;
+      addB(mx, 8.85, 0, 5.9, 0.9, 6.4, 'concrete');
+      addB(mx, 9.75,  2.7, 5.5, 1.1, 0.6, 'brick');
+      addB(mx, 9.75, -2.7, 5.5, 1.1, 0.6, 'brick');
+    }
+    addB(0, 9.75, 0, 1.5, 1.8, 1.5, 'tnt');
+    autoWeldAll(0.9);
+    clearanceY = 4.2;
+    blueprintZones = [];
+  }
+
+  function buildSilos() {
+    for (const sx of [-4.6, 4.6]) {
+      for (let r=0; r<5; r++) {
+        const y = r*3.2;
+        addB(sx-2.2, y,  2.2, 1.4, 3.2, 1.4, r<2?'concrete':'brick');
+        addB(sx+2.2, y,  2.2, 1.4, 3.2, 1.4, r<2?'concrete':'brick');
+        addB(sx-2.2, y, -2.2, 1.4, 3.2, 1.4, r<2?'concrete':'brick');
+        addB(sx+2.2, y, -2.2, 1.4, 3.2, 1.4, r<2?'concrete':'brick');
+        if (r===2 || r===4) addB(sx, y+3.2-0.5, 0, 5.8, 0.65, 5.8, 'steel');
+      }
+      addB(sx, 16.0, 0, 5.8, 1.0, 5.8, 'concrete');
+    }
+    // Center explosive stack & elevated skybridge
+    addB(0, 0, 0, 1.6, 2.0, 1.6, 'tnt');
+    addB(0, 2.0, 0, 1.6, 2.0, 1.6, 'tnt');
+    addB(0, 9.4, 0, 4.8, 0.7, 3.2, 'steel');
+    addB(0, 10.1, 0, 3.6, 2.2, 2.4, 'glass');
+    autoWeldAll(0.92);
+    clearanceY = 5.0;
+    blueprintZones = [];
+  }
+
+  function clearSite() {
+    levelEpoch++;
+    blocks = []; welds = []; debris = []; projectiles = []; c4s = []; particles = []; dynLights = [];
+    contractDone = false; quakeTime = 0; stressTime = 0;
+    crane.ballPos = [-11, 10, 6]; crane.ballVel = [0,0,0]; crane.dragging = false;
+    dozer.pos = [-15, 0, 0]; dozer.vel = 0; dozer.active = false;
+    document.getElementById('victoryModal').classList.add('hidden');
+  }
+
+  function setCameraPreset(preset) {
+    document.getElementById('camSelect').value = preset;
+    if (preset === 'hero')       { cam.tYaw = 0.54; cam.tPitch = 0.27; cam.tDist = 31; cam.tTarget = [0, 7.2, 0]; }
+    else if (preset === 'low')   { cam.tYaw = 0.36; cam.tPitch = 0.08; cam.tDist = 25; cam.tTarget = [0, 8.8, 0]; }
+    else if (preset === 'crane') { cam.tYaw = 0.78; cam.tPitch = 0.68; cam.tDist = 38; cam.tTarget = [0, 4.0, 0]; }
+    else if (preset === 'side')  { cam.tYaw = 0.02; cam.tPitch = 0.19; cam.tDist = 30; cam.tTarget = [0, 7.0, 0]; }
+  }
+
+  function loadLevel(id) {
+    currentLevel = id;
+    document.getElementById('levelSelect').value = id;
+    document.getElementById('sandboxStrip').classList.toggle('hidden', id !== 'sandbox');
+    clearSite();
+    if (id === 'highrise')       { cash = 3500; levelPhase = 'demo'; buildHighRise();  setCameraPreset('hero');  setMode('demo'); }
+    else if (id === 'warehouse') { cash = 2800; levelPhase = 'demo'; buildWarehouse(); setCameraPreset('hero');  setMode('demo'); }
+    else if (id === 'viaduct')   { cash = 3000; levelPhase = 'demo'; buildViaduct();   setCameraPreset('hero');  setMode('demo'); }
+    else if (id === 'silos')     { cash = 3200; levelPhase = 'demo'; buildSilos();     setCameraPreset('hero');  setMode('demo'); }
+    else if (id === 'buildpad')  {
+      cash = 3500; levelPhase = 'build'; clearanceY = 0;
+      blueprintZones = [
+        { min:[-5.5,0,-3.5], max:[5.5,5.0,3.5], label:'Core Podium' },
+        { min:[-3.5,5.0,-2.5], max:[3.5,10.5,2.5], label:'Upper Tower' },
+      ];
+      setCameraPreset('hero'); setMode('build');
+    } else if (id === 'sandbox') {
+      cash = 999999; levelPhase = 'sandbox'; clearanceY = 0; blueprintZones = [];
+      buildHighRise(); setCameraPreset('hero'); setMode('demo');
+    }
+    initialOriginal = blocks.filter(b => b.isOriginal).length;
+    updateC4UI(); updateHUD();
+  }
+
+  // =========================================================================
+  // 9. RENDERING PIPELINE (Shadow Pass → Sky → Lit World → Particles → Lines)
+  // =========================================================================
+  function bindBoxAttribs(prog) {
+    const aPos = gl.getAttribLocation(prog, 'aPos');
+    gl.bindBuffer(gl.ARRAY_BUFFER, boxGeo.vb);
+    gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+    const aNorm = gl.getAttribLocation(prog, 'aNormal');
+    if (aNorm >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, boxGeo.nb); gl.enableVertexAttribArray(aNorm); gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0); }
+    const aUv = gl.getAttribLocation(prog, 'aUv');
+    if (aUv >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, boxGeo.ub); gl.enableVertexAttribArray(aUv); gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0); }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, boxGeo.ib);
+  }
+  function bindSphereAttribs(prog) {
+    const aPos = gl.getAttribLocation(prog, 'aPos');
+    gl.bindBuffer(gl.ARRAY_BUFFER, sphereGeo.vb);
+    gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+    const aNorm = gl.getAttribLocation(prog, 'aNormal');
+    if (aNorm >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, sphereGeo.nb); gl.enableVertexAttribArray(aNorm); gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0); }
+    const aUv = gl.getAttribLocation(prog, 'aUv');
+    if (aUv >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, sphereGeo.ub); gl.enableVertexAttribArray(aUv); gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0); }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, sphereGeo.ib);
+  }
+
+  function drawSceneObjects(prog, isShadow, drawOpaque=true, drawGlass=false) {
+    const uModel = gl.getUniformLocation(prog, 'uModel');
+    const uScale = isShadow ? null : gl.getUniformLocation(prog, 'uScale');
+    const uBaseTint = isShadow ? null : gl.getUniformLocation(prog, 'uBaseTint');
+    const uRough = isShadow ? null : gl.getUniformLocation(prog, 'uRoughness');
+    const uMetal = isShadow ? null : gl.getUniformLocation(prog, 'uMetallic');
+    const uDmg = isShadow ? null : gl.getUniformLocation(prog, 'uDamage');
+    const uFlash = isShadow ? null : gl.getUniformLocation(prog, 'uFlash');
+    const uAlpha = isShadow ? null : gl.getUniformLocation(prog, 'uAlpha');
+    const uIsGlass = isShadow ? null : gl.getUniformLocation(prog, 'uIsGlass');
+    const uUseTex = isShadow ? null : gl.getUniformLocation(prog, 'uUseTex');
+    const uTile = isShadow ? null : gl.getUniformLocation(prog, 'uTile');
+    const uIsGround = isShadow ? null : gl.getUniformLocation(prog, 'uIsGround');
+    const uTex = isShadow ? null : gl.getUniformLocation(prog, 'uTex');
+
+    bindBoxAttribs(prog);
+    if (!isShadow) { gl.uniform1f(uIsGround, 0); }
+
+    const drawSolid = (pos, q, scale, tint, rough=0.7, metal=0.1, tex=null, tile=1, dmg=0, flash=0, glass=0, alpha=1) => {
+      gl.uniformMatrix4fv(uModel, false, m4FromTRS(pos, q, scale));
+      if (!isShadow) {
+        gl.uniform3fv(uScale, scale);
+        gl.uniform3fv(uBaseTint, tint);
+        gl.uniform1f(uRough, rough);
+        gl.uniform1f(uMetal, metal);
+        gl.uniform1f(uDmg, dmg);
+        gl.uniform1f(uFlash, flash);
+        gl.uniform1f(uAlpha, alpha);
+        gl.uniform1f(uIsGlass, glass);
+        gl.uniform1f(uTile, tile);
+        if (tex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(uTex, 0); gl.uniform1f(uUseTex, 1); }
+        else gl.uniform1f(uUseTex, 0);
+      }
+      gl.drawElements(gl.TRIANGLES, boxGeo.count, gl.UNSIGNED_SHORT, 0);
+    };
+
+    if (drawOpaque) {
+      // Ground construction pad (only on lit pass; shadow receiver)
+      if (!isShadow) {
+        gl.uniform1f(uIsGround, 1);
+        drawSolid([0,-0.4,0], Quat.id(), [180,0.8,180], [0.85,0.85,0.86], 0.92, 0.02, TEX.ground, 0.65);
+        gl.uniform1f(uIsGround, 0);
+
+        // Distant city skyline high-rises
+        for (const s of skyline) {
+          drawSolid([s.x, s.h*0.5, s.z], Quat.id(), [s.w, s.h, s.d], [0.42*s.tint,0.46*s.tint,0.54*s.tint], 0.65, 0.35, null, 1, 0, 0, 0.35, 1);
+        }
+      }
+
+      // Site barricades & safety cones
+      for (const z of [-10.5, 10.5]) for (const x of [-12, 12]) {
+        drawSolid([x, 0.65, z], Quat.id(), [0.7, 1.3, 0.7], [0.95,0.38,0.08], 0.6, 0.0);
+      }
+
+      // Tower Crane Mast & Rotating Jib (pure cinematic silhouette!)
+      const mastPos = [-15, 0, -6];
+      drawSolid([mastPos[0], 12.8, mastPos[2]], Quat.id(), [1.6, 25.6, 1.6], [0.92,0.62,0.08], 0.45, 0.6, TEX.steel, 0.5);
+      const jq = Quat.fromAxisAngle([0,1,0], -crane.jibYaw);
+      const jibCenter = [mastPos[0] + Math.cos(crane.jibYaw)*8.5, 25.2, mastPos[2] + Math.sin(crane.jibYaw)*8.5];
+      drawSolid(jibCenter, jq, [26, 1.25, 1.25], [0.95,0.66,0.1], 0.42, 0.62, TEX.steel, 0.4);
+      // Counterweight
+      const cwPos = [mastPos[0] - Math.cos(crane.jibYaw)*5.2, 24.4, mastPos[2] - Math.sin(crane.jibYaw)*5.2];
+      drawSolid(cwPos, jq, [2.8, 1.8, 2.0], [0.52,0.55,0.58], 0.85, 0.1, TEX.concrete, 0.7);
+      // Operator cab & blinking aviation warning beacon
+      drawSolid([mastPos[0]+1.1, 22.8, mastPos[2]+0.8], Quat.id(), [2.0, 2.2, 2.0], [0.95,0.68,0.12], 0.35, 0.4);
+      const beaconOn = Math.sin(simTime * 5.0) > 0.2;
+      drawSolid([mastPos[0], 26.2, mastPos[2]], Quat.id(), [0.55, 0.55, 0.55], beaconOn ? [1.0, 0.14, 0.1] : [0.35, 0.08, 0.08], 0.3, 0.2, null, 1, 0, beaconOn ? 1.4 : 0);
+
+      // Flanking Industrial Floodlight Towers (grounds the construction site & frames the hero shot!)
+      const skyNight = SKY_PRESETS[skyIdx].night;
+      for (const fx of [-13.2, 13.2]) {
+        drawSolid([fx, 5.2, 11.2], Quat.id(), [0.38, 10.4, 0.38], [0.32, 0.35, 0.40], 0.5, 0.75);
+        drawSolid([fx, 10.5, 11.0], Quat.id(), [2.2, 0.65, 0.45], [0.22, 0.24, 0.28], 0.4, 0.8);
+        drawSolid([fx, 10.5, 10.7], Quat.id(), [1.8, 0.42, 0.12], skyNight > 0.5 ? [1.0, 0.94, 0.78] : [0.78, 0.82, 0.88], 0.2, 0.1, null, 1, 0, skyNight > 0.5 ? 1.6 : 0.1);
+      }
+
+      // Bulldozer (3D articulated Caterpillar style!)
+      if (mode === 'demo' && tool === 'dozer') {
+        const dq = Quat.fromAxisAngle([0,1,0], -dozer.yaw);
+        const dir = Math.cos(dozer.yaw) > 0 ? 1 : -1;
+        drawSolid([dozer.pos[0], 0.75, dozer.pos[2]+1.2], dq, [3.8, 1.4, 0.85], [0.14,0.15,0.17], 0.85, 0.3);
+        drawSolid([dozer.pos[0], 0.75, dozer.pos[2]-1.2], dq, [3.8, 1.4, 0.85], [0.14,0.15,0.17], 0.85, 0.3);
+        drawSolid([dozer.pos[0]-dir*0.2, 1.75, dozer.pos[2]], dq, [3.4, 1.4, 2.0], [0.96,0.68,0.08], 0.4, 0.45, TEX.steel, 0.5);
+        drawSolid([dozer.pos[0]-dir*0.6, 2.95, dozer.pos[2]], dq, [1.8, 1.35, 1.85], [0.96,0.68,0.08], 0.35, 0.4);
+        drawSolid([dozer.pos[0]+dir*2.45, 1.1, dozer.pos[2]], dq, [0.55, 2.1, 3.8], [0.96,0.72,0.12], 0.35, 0.75, TEX.steel, 0.5);
+      }
+
+      // Sticky C4 packs
+      for (const c of c4s) {
+        const p = c.block && !c.block.dead ? V3.add(c.block.pos, Quat.rotVec(c.block.q, c.localPos)) : c.pos;
+        const on = Math.sin(simTime*14) > 0;
+        drawSolid(p, c.block ? c.block.q : Quat.id(), [0.7,0.45,0.45], on ? [1.0,0.12,0.12] : [0.22,0.24,0.28], 0.5, 0.2, null, 1, 0, on?0.85:0);
+      }
+
+      // Opaque building blocks
+      for (const b of blocks) {
+        const m = MATS[b.mat];
+        if (m.glass) continue;
+        const dmg = 1 - b.hp / b.maxHp;
+        drawSolid(b.pos, b.q, b.size, m.tint, m.rough, m.metal, m.tex ? TEX[m.tex] : null, m.tile, dmg, b.flash, 0, 1);
+      }
+
+      // Tumbling 3D Debris Chunks
+      for (const d of debris) {
+        const m = MATS[d.mat];
+        drawSolid(d.pos, d.q, d.size, d.tint, m.rough, m.metal, m.tex ? TEX[m.tex] : null, 1.0, 0.4, 0, m.glass, 1);
+      }
+
+      // Wrecking Ball & Cannon Shells (spheres!)
+      bindSphereAttribs(prog);
+      if (mode === 'demo' && tool === 'ball') {
+        drawSolid(crane.ballPos, Quat.id(), [crane.ballR*2, crane.ballR*2, crane.ballR*2], [0.18,0.20,0.24], 0.36, 0.92);
+      }
+      for (const p of projectiles) {
+        drawSolid(p.pos, Quat.id(), [0.72, 0.72, 0.72], [1.0,0.58,0.15], 0.25, 0.8, null, 1, 0, 1.0);
+      }
+    }
+
+    if (drawGlass && !isShadow) {
+      bindBoxAttribs(prog);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      for (const b of blocks) {
+        const m = MATS[b.mat];
+        if (!m.glass) continue;
+        drawSolid(b.pos, b.q, b.size, m.tint, m.rough, m.metal, null, 1, 1-b.hp/b.maxHp, b.flash, 1, m.alpha);
+      }
+      // Build placement ghost preview
+      if (mode === 'build' && hoverHit) {
+        const sz = SHAPES[buildShape];
+        const ok = currentLevel === 'sandbox' || cash >= MATS[buildMat].cost;
+        drawSolid(hoverHit.placePos, Quat.id(), sz, ok ? [0.15,0.92,0.52] : [0.95,0.2,0.2], 0.4, 0.1, null, 1, 0, 0.2, 0, 0.45);
+      }
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+  }
+
+  function drawLines(verts, color) {
+    if (!verts.length) return;
+    gl.useProgram(lineProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(lineProg, 'uVP'), false, cam.vp);
+    gl.uniform4fv(gl.getUniformLocation(lineProg, 'uColor'), color);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
+    const aPos = gl.getAttribLocation(lineProg, 'aPos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.LINES, 0, verts.length / 3);
+  }
+
+  function drawWireBox(min, max, out) {
+    const [x0,y0,z0]=min, [x1,y1,z1]=max;
+    const e = [
+      [x0,y0,z0,x1,y0,z0],[x1,y0,z0,x1,y0,z1],[x1,y0,z1,x0,y0,z1],[x0,y0,z1,x0,y0,z0],
+      [x0,y1,z0,x1,y1,z0],[x1,y1,z0,x1,y1,z1],[x1,y1,z1,x0,y1,z1],[x0,y1,z1,x0,y1,z0],
+      [x0,y0,z0,x0,y1,z0],[x1,y0,z0,x1,y1,z0],[x1,y0,z1,x1,y1,z1],[x0,y0,z1,x0,y1,z1],
+    ];
+    for (const s of e) out.push(...s);
+  }
+
+  function drawParticles() {
+    if (!particles.length) return;
+    gl.useProgram(partProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(partProg, 'uVP'), false, cam.vp);
+    gl.uniform3fv(gl.getUniformLocation(partProg, 'uCamRight'), cam.right);
+    gl.uniform3fv(gl.getUniformLocation(partProg, 'uCamUp'), cam.up);
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+
+    const drawBatch = (list, additive, softness) => {
+      if (!list.length) return;
+      gl.blendFunc(gl.SRC_ALPHA, additive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform1f(gl.getUniformLocation(partProg, 'uSoft'), softness);
+      const data = new Float32Array(list.length * 6 * 10);
+      const corners = [[-0.5,-0.5],[0.5,-0.5],[0.5,0.5],[-0.5,-0.5],[0.5,0.5],[-0.5,0.5]];
+      let o = 0;
+      for (const p of list) {
+        const a = Math.max(0, p.life / p.maxLife) * (p.type==='dust' ? 0.52 : 0.92);
+        for (const c of corners) {
+          data[o++]=p.pos[0]; data[o++]=p.pos[1]; data[o++]=p.pos[2];
+          data[o++]=c[0]; data[o++]=c[1]; data[o++]=p.size;
+          data[o++]=p.col[0]; data[o++]=p.col[1]; data[o++]=p.col[2]; data[o++]=a;
+        }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, partBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      const stride = 40;
+      const lC = gl.getAttribLocation(partProg, 'aCenter');
+      const lQ = gl.getAttribLocation(partProg, 'aCorner');
+      const lS = gl.getAttribLocation(partProg, 'aSize');
+      const lCol = gl.getAttribLocation(partProg, 'aColor');
+      gl.enableVertexAttribArray(lC); gl.vertexAttribPointer(lC, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(lQ); gl.vertexAttribPointer(lQ, 2, gl.FLOAT, false, stride, 12);
+      gl.enableVertexAttribArray(lS); gl.vertexAttribPointer(lS, 1, gl.FLOAT, false, stride, 20);
+      gl.enableVertexAttribArray(lCol); gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, stride, 24);
+      gl.drawArrays(gl.TRIANGLES, 0, list.length * 6);
+      gl.disableVertexAttribArray(lQ);
+      gl.disableVertexAttribArray(lS);
+      gl.disableVertexAttribArray(lCol);
+    };
+
+    const dust = particles.filter(p => p.type === 'dust');
+    const fire = particles.filter(p => p.type === 'fire' || p.type === 'spark');
+    drawBatch(dust, false, 1.35);
+    drawBatch(fire, true, 1.85);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  function renderFrame() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+
+    const sky = SKY_PRESETS[skyIdx];
+    const sunDir = V3.norm(sky.sunDir);
+    const lightPos = V3.scale(sunDir, 38);
+    const lightVP = m4Mul(m4Ortho(-22, 22, -20, 26, 2, 85), m4LookAt(lightPos, [0, 5, 0]));
+
+    // ---- Pass 1: Real-Time Shadow Map ----
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
+    gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+    gl.clearColor(1,1,1,1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(shadowProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(shadowProg, 'uLightVP'), false, lightVP);
+    drawSceneObjects(shadowProg, true, true, false);
+
+    // ---- Pass 2: Main Camera + Sky Dome ----
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // Camera transform with subtle cinematic shake
+    const shX = shakeMag > 0.005 ? (Math.random()-0.5)*shakeMag : 0;
+    const shY = shakeMag > 0.005 ? (Math.random()-0.5)*shakeMag : 0;
+    const cx = cam.target[0] + Math.cos(cam.pitch)*Math.sin(cam.yaw)*cam.dist + shX;
+    const cy = Math.max(1.2, cam.target[1] + Math.sin(cam.pitch)*cam.dist + shY);
+    const cz = cam.target[2] + Math.cos(cam.pitch)*Math.cos(cam.yaw)*cam.dist;
+    cam.pos = [cx, cy, cz];
+
+    const proj = m4Perspective(48 * Math.PI/180, w/h, 0.5, 220);
+    const view = m4LookAt(cam.pos, [cam.target[0]+shX*0.5, cam.target[1]+shY*0.5, cam.target[2]]);
+    cam.vp = m4Mul(proj, view);
+    cam.invVP = m4Invert(cam.vp);
+    cam.right = [view[0], view[4], view[8]];
+    cam.up = [view[1], view[5], view[9]];
+
+    // Sky dome background
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(skyProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyQuadBuf);
+    const sa = gl.getAttribLocation(skyProg, 'aPos');
+    gl.enableVertexAttribArray(sa); gl.vertexAttribPointer(sa, 2, gl.FLOAT, false, 0, 0);
+    gl.uniformMatrix4fv(gl.getUniformLocation(skyProg, 'uInvVP'), false, cam.invVP);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uCamPos'), cam.pos);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSunDir'), sunDir);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uZenithCol'), sky.zenith);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uHorizonCol'), sky.horizon);
+    gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSunCol'), sky.sunCol);
+    gl.uniform1f(gl.getUniformLocation(skyProg, 'uTime'), simTime);
+    gl.uniform1f(gl.getUniformLocation(skyProg, 'uNight'), sky.night);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+    // ---- Pass 3: Main Lit 3D Scene ----
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(litProg);
+    gl.uniformMatrix4fv(gl.getUniformLocation(litProg, 'uVP'), false, cam.vp);
+    gl.uniformMatrix4fv(gl.getUniformLocation(litProg, 'uLightVP'), false, lightVP);
+    gl.uniform3fv(gl.getUniformLocation(litProg, 'uCamPos'), cam.pos);
+    gl.uniform3fv(gl.getUniformLocation(litProg, 'uSunDir'), sunDir);
+    gl.uniform3fv(gl.getUniformLocation(litProg, 'uSunCol'), sky.sunCol);
+    gl.uniform3fv(gl.getUniformLocation(litProg, 'uSkyCol'), sky.skyCol);
+    gl.uniform3fv(gl.getUniformLocation(litProg, 'uGroundCol'), sky.groundCol);
+    gl.uniform3fv(gl.getUniformLocation(litProg, 'uFogCol'), sky.fogCol);
+    gl.uniform1f(gl.getUniformLocation(litProg, 'uFogDensity'), sky.fogDens);
+    gl.uniform1f(gl.getUniformLocation(litProg, 'uNight'), sky.night);
+
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.uniform1i(gl.getUniformLocation(litProg, 'uShadowMap'), 1);
+
+    // Upload dynamic explosion / night flood lights (4 slots)
+    const ptPos = new Float32Array(16), ptCol = new Float32Array(12);
+    const activeLights = dynLights.slice(0, 4);
+    if (sky.night > 0.5 && activeLights.length < 4) {
+      activeLights.push({ pos:[-12, 16, 12], col:[1.0, 0.92, 0.72], intensity:12 });
+      if (activeLights.length < 4) activeLights.push({ pos:[12, 14, 12], col:[0.85, 0.92, 1.0], intensity:9 });
+    }
+    for (let i=0;i<activeLights.length;i++) {
+      const l = activeLights[i];
+      ptPos[i*4]=l.pos[0]; ptPos[i*4+1]=l.pos[1]; ptPos[i*4+2]=l.pos[2]; ptPos[i*4+3]=l.intensity;
+      ptCol[i*3]=l.col[0]; ptCol[i*3+1]=l.col[1]; ptCol[i*3+2]=l.col[2];
+    }
+    gl.uniform4fv(gl.getUniformLocation(litProg, 'uPtLightPos'), ptPos);
+    gl.uniform3fv(gl.getUniformLocation(litProg, 'uPtLightCol'), ptCol);
+
+    drawSceneObjects(litProg, false, true, true);
+
+    // ---- Pass 4: Crane cable, Blueprint wireframes & Clearance Line ----
+    const lineVerts = [];
+    if (mode === 'demo' && tool === 'ball') {
+      const ax = -15 + Math.cos(crane.jibYaw)*19, az = -6 + Math.sin(crane.jibYaw)*19;
+      lineVerts.push(ax, 24.6, az, crane.ballPos[0], crane.ballPos[1]+crane.ballR*0.8, crane.ballPos[2]);
+    }
+    drawLines(lineVerts, [0.1,0.12,0.16,1]);
+
+    if (clearanceY && levelPhase === 'demo') {
+      const cv = [];
+      cv.push(-11, clearanceY, -8,  11, clearanceY, -8,  11, clearanceY, -8,  11, clearanceY, 8,
+               11, clearanceY,  8, -11, clearanceY,  8, -11, clearanceY,  8, -11, clearanceY, -8);
+      drawLines(cv, [0.98, 0.65, 0.08, 0.85]);
+    }
+    if (blueprintZones.length && (levelPhase === 'build' || mode === 'build')) {
+      const bv = [];
+      for (const z of blueprintZones) drawWireBox(z.min, z.max, bv);
+      drawLines(bv, [0.22, 0.78, 1.0, 0.88]);
+    }
+
+    // ---- Pass 5: Lit Dust Plumes, Fireballs & Sparks ----
+    drawParticles();
+  }
+
+  // =========================================================================
+  // 10. POINTER RAYCASTING, CAMERA ORBIT & INTERACTIONS
+  // =========================================================================
+  function getRayFromClient(clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    const nx = ((clientX - r.left)/r.width)*2 - 1;
+    const ny = 1 - ((clientY - r.top)/r.height)*2;
+    const pNear = m4TransformPoint(cam.invVP, [nx, ny, -1]);
+    const pFar  = m4TransformPoint(cam.invVP, [nx, ny,  1]);
+    return { o: cam.pos.slice(), d: V3.norm(V3.sub(pFar, pNear)) };
+  }
+
+  function raycastScene(clientX, clientY) {
+    const { o, d } = getRayFromClient(clientX, clientY);
+    let best = null;
+    for (const b of blocks) {
+      if (b.dead) continue;
+      const h = raycastOBB(o, d, b);
+      if (h && (!best || h.t < best.t)) best = h;
+    }
+    if (!best && d[1] < -0.001) {
+      const t = -o[1] / d[1];
+      if (t > 0 && t < 160) {
+        best = { block: null, t, point: V3.add(o, V3.scale(d, t)), normal: [0,1,0] };
+      }
+    }
+    return { hit: best, rayO: o, rayD: d };
+  }
+
+  let isOrbiting = false, isToolDown = false, lastX = 0, lastY = 0;
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  canvas.addEventListener('pointerdown', e => {
+    sfx.unlock();
+    lastX = e.clientX; lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+
+    // Right-drag or Orbit toggle orbits the 3D camera
+    if (e.button === 2 || e.altKey || orbitClickMode) {
+      if (mode === 'build' && e.button === 2 && !e.altKey) {
+        const { hit } = raycastScene(e.clientX, e.clientY);
+        if (hit && hit.block) {
+          if (hit.block.isBuilt) cash += Math.round(MATS[hit.block.mat].cost * 0.75);
+          hit.block.dead = true;
+          wakeAbove(hit.block.pos, 9);
+          spawnParticles(hit.point, 'dust', 4, 0.7);
+          sfx.beep(420);
+          return;
+        }
+      }
+      isOrbiting = true;
+      return;
+    }
+
+    isToolDown = true;
+    const { hit, rayO, rayD } = raycastScene(e.clientX, e.clientY);
+
+    if (mode === 'build') {
+      if (!hit) return;
+      const sz = SHAPES[buildShape];
+      const px = Math.round((hit.point[0] + hit.normal[0]*sz[0]*0.5) * 2) * 0.5;
+      const py = Math.max(sz[1]*0.5, Math.round((hit.point[1] + hit.normal[1]*sz[1]*0.5) * 2) * 0.5);
+      const pz = Math.round((hit.point[2] + hit.normal[2]*sz[2]*0.5) * 2) * 0.5;
+      const cost = MATS[buildMat].cost;
+      if (currentLevel !== 'sandbox' && cash < cost) return;
+      if (currentLevel !== 'sandbox') cash -= cost;
+      const nb = createBlock3D(px, py, pz, sz[0], sz[1], sz[2], buildMat, { sleeping: true, isBuilt: true });
+      blocks.push(nb);
+      if (weldOn) autoWeldAll(1.0);
+      else nb.sleeping = false;
+      sfx.beep(buildMat==='steel'?620:320);
+      spawnParticles([px,py,pz], 'dust', 3, 0.55);
+      return;
+    }
+
+    // DEMO tools
+    if (tool === 'cannon') {
+      const target = hit ? hit.point : V3.add(rayO, V3.scale(rayD, 35));
+      const start = V3.add(cam.pos, [0, -1.0, 0]);
+      const dir = V3.norm(V3.sub(target, start));
+      projectiles.push({ pos: start, vel: V3.scale(dir, 46), life: 2.2 });
+      sfx.cannon();
+      shakeMag = Math.max(shakeMag, 0.25);
+      spawnParticles(V3.add(start, V3.scale(dir, 2.5)), 'fire', 5, 0.55);
+    } else if (tool === 'c4') {
+      if (!hit) return;
+      if (currentLevel !== 'sandbox' && cash < 100) return;
+      if (currentLevel !== 'sandbox') cash -= 100;
+      const loc = hit.block ? Quat.invRotVec(hit.block.q, V3.sub(hit.point, hit.block.pos)) : [0,0,0];
+      c4s.push({ block: hit.block, localPos: loc, pos: hit.point.slice() });
+      sfx.beep(980);
+      spawnParticles(hit.point, 'spark', 4, 0.5);
+      updateC4UI();
+    } else if (tool === 'ball') {
+      crane.dragging = true;
+      crane.swingTarget = hit ? [hit.point[0], Math.max(2, hit.point[1]), hit.point[2]] : V3.add(rayO, V3.scale(rayD, 25));
+      crane.targetYaw = Math.atan2(crane.swingTarget[2]+6, crane.swingTarget[0]+15);
+    } else if (tool === 'dozer') {
+      dozer.active = true;
+      if (hit) dozer.targetX = hit.point[0];
+    }
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (isOrbiting) {
+      cam.tYaw -= dx * 0.0075;
+      cam.tPitch = Math.max(0.05, Math.min(1.38, cam.tPitch + dy * 0.0065));
+      return;
+    }
+    const { hit } = raycastScene(e.clientX, e.clientY);
+    if (mode === 'build' && hit) {
+      const sz = SHAPES[buildShape];
+      hoverHit = {
+        placePos: [
+          Math.round((hit.point[0] + hit.normal[0]*sz[0]*0.5)*2)*0.5,
+          Math.max(sz[1]*0.5, Math.round((hit.point[1] + hit.normal[1]*sz[1]*0.5)*2)*0.5),
+          Math.round((hit.point[2] + hit.normal[2]*sz[2]*0.5)*2)*0.5,
+        ]
+      };
+    } else hoverHit = null;
+
+    if (isToolDown && mode === 'demo') {
+      if (tool === 'ball' && hit) {
+        crane.swingTarget = [hit.point[0], Math.max(2, hit.point[1]), hit.point[2]];
+        crane.targetYaw = Math.atan2(crane.swingTarget[2]+6, crane.swingTarget[0]+15);
+      } else if (tool === 'dozer' && hit) {
+        dozer.targetX = hit.point[0];
+      } else if (tool === 'hammer' && hit && hit.block) {
+        hit.block.sleeping = false;
+        damageBlock(hit.block, 38);
+        spawnParticles(hit.point, 'spark', 4, 0.7);
+        spawnParticles(hit.point, 'dust', 2, 0.5);
+        shakeMag = Math.max(shakeMag, 0.14);
+        sfx.hammer();
+      }
+    }
+  });
+
+  window.addEventListener('pointerup', () => { isOrbiting = false; isToolDown = false; crane.dragging = false; dozer.active = false; });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    cam.tDist = Math.max(10, Math.min(60, cam.tDist + e.deltaY * 0.025));
+  }, { passive: false });
+
+  // =========================================================================
+  // 11. UI CONTROLS, PROGRESS & LOOP
+  // =========================================================================
+  function detonateC4() {
+    if (!c4s.length) return;
+    sfx.unlock();
+    const list = c4s.slice(); const ep = levelEpoch;
+    c4s = []; updateC4UI();
+    list.forEach((c, idx) => {
+      setTimeout(() => {
+        if (ep !== levelEpoch) return;
+        const p = c.block && !c.block.dead ? V3.add(c.block.pos, Quat.rotVec(c.block.q, c.localPos)) : c.pos;
+        triggerExplosion3D(p, 11.5, 1.3);
+      }, idx * 180);
+    });
+  }
+
+  function updateC4UI() {
+    const n = c4s.length;
+    document.getElementById('c4DockCount').textContent = n;
+    document.getElementById('c4FloatCount').textContent = n;
+    document.getElementById('detonateBtn').disabled = n === 0;
+    document.getElementById('detonateFloat').classList.toggle('hidden', n === 0);
+  }
+
+  function setMode(m) {
+    mode = m;
+    const isDemo = mode === 'demo';
+    document.getElementById('demoDock').classList.toggle('hidden', !isDemo);
+    document.getElementById('buildDock').classList.toggle('hidden', isDemo);
+    document.getElementById('modeDemo').className = `px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${isDemo?'bg-amber-500 text-slate-950':'text-slate-300 hover:text-white'}`;
+    document.getElementById('modeBuild').className = `px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${!isDemo?'bg-emerald-500 text-slate-950':'text-slate-300 hover:text-white'}`;
+    document.getElementById('hintPill').textContent = isDemo
+      ? 'Left-click: Fire / Use Tool • Right-drag: Orbit Camera • Scroll: Zoom'
+      : 'Left-click any 3D face to build • Right-click block to erase • Alt+drag: Orbit';
+  }
+
+  function calcDemoPct() {
+    if (!initialOriginal || !clearanceY) return 0;
+    let gone = initialOriginal, high = 0;
+    for (const b of blocks) {
+      if (!b.isOriginal || b.dead) continue;
+      gone--;
+      if (b.pos[1] + b.half[1] > clearanceY) high++;
+    }
+    const rGone = gone / initialOriginal;
+    const rLow = 1 - Math.min(1, high / Math.max(1, initialOriginal * 0.65));
+    return Math.min(100, Math.max(0, Math.round(Math.max(rGone, rGone*0.5 + rLow*0.5) * 100)));
+  }
+
+  function calcBuildPct() {
+    if (!blueprintZones.length) return 0;
+    let tot = 0, cov = 0;
+    for (const z of blueprintZones) {
+      for (let x=z.min[0]+1; x<=z.max[0]-1; x+=2.2) {
+        for (let y=z.min[1]+1; y<=z.max[1]-0.5; y+=2.2) {
+          for (let zz=z.min[2]+1; zz<=z.max[2]-1; zz+=2.2) {
+            tot++;
+            if (blocks.some(b => !b.dead && Math.abs(b.pos[0]-x)<=b.half[0]+1.1 && Math.abs(b.pos[1]-y)<=b.half[1]+1.1 && Math.abs(b.pos[2]-zz)<=b.half[2]+1.1)) cov++;
+          }
+        }
+      }
+    }
+    return tot ? Math.round((cov/tot)*100) : 0;
+  }
+
+  function updateHUD() {
+    document.getElementById('cashText').textContent = currentLevel==='sandbox' ? '∞' : `$${cash.toLocaleString()}`;
+    document.getElementById('pcsText').textContent = blocks.length;
+    if (currentLevel === 'sandbox') {
+      document.getElementById('goalLabel').textContent = 'Mode';
+      document.getElementById('goalFill').style.width = '100%';
+      document.getElementById('goalPct').textContent = 'FREE';
+    } else if (levelPhase === 'build' || (mode === 'build' && blueprintZones.length)) {
+      const p = calcBuildPct();
+      document.getElementById('goalLabel').textContent = 'Built';
+      document.getElementById('goalFill').style.width = p+'%';
+      document.getElementById('goalFill').className = 'h-full bg-emerald-400 transition-all duration-200';
+      document.getElementById('goalPct').textContent = p+'%';
+    } else {
+      const p = calcDemoPct();
+      document.getElementById('goalLabel').textContent = 'Cleared';
+      document.getElementById('goalFill').style.width = p+'%';
+      document.getElementById('goalFill').className = 'h-full bg-amber-400 transition-all duration-200';
+      document.getElementById('goalPct').textContent = p+'%';
+    }
+  }
+
+  function checkVictory() {
+    if (contractDone || currentLevel === 'sandbox') return;
+    if (levelPhase === 'demo' && clearanceY && calcDemoPct() >= 76) {
+      contractDone = true; cash += 750; sfx.victory();
+      showVic('SITE DEMOLISHED!', 'Spectacular collapse! Ready for the next contract?', '+$750', calcDemoPct()+'%',
+        currentLevel === 'warehouse'
+          ? [{ l:'Start Build Phase', c:'bg-emerald-500 text-slate-950', f:()=>{ document.getElementById('victoryModal').classList.add('hidden'); contractDone=false; levelPhase='build'; clearanceY=0; setMode('build'); }},
+             { l:'Keep Smashing', c:'bg-white/10 text-white', f:()=>document.getElementById('victoryModal').classList.add('hidden') }]
+          : [{ l:'Next Contract →', c:'bg-amber-500 text-slate-950', f:()=>nextLvl() },
+             { l:'Keep Smashing', c:'bg-white/10 text-white', f:()=>document.getElementById('victoryModal').classList.add('hidden') }]);
+    } else if (levelPhase === 'build' && blueprintZones.length && calcBuildPct() >= 68) {
+      contractDone = true; cash += 950; sfx.victory();
+      showVic('BUILD APPROVED!', '3D Blueprint satisfied! Run a seismic stress test or move onward.', '+$950', calcBuildPct()+'%',
+        [{ l:'⚡ Stress Test', c:'bg-sky-600 text-white', f:()=>{ document.getElementById('victoryModal').classList.add('hidden'); quakeTime=3.2; stressTime=3.2; }},
+         { l:'Next Contract →', c:'bg-amber-500 text-slate-950', f:()=>nextLvl() }]);
+    }
+  }
+  function showVic(title, sub, earned, pct, btns) {
+    document.getElementById('vicTitle').textContent = title;
+    document.getElementById('vicSub').textContent = sub;
+    document.getElementById('vicCash').textContent = earned;
+    document.getElementById('vicPct').textContent = pct;
+    const box = document.getElementById('vicBtns'); box.innerHTML = '';
+    for (const b of btns) {
+      const el = document.createElement('button');
+      el.textContent = b.l; el.onclick = b.f;
+      el.className = `px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${b.c}`;
+      box.appendChild(el);
+    }
+    document.getElementById('victoryModal').classList.remove('hidden');
+  }
+  function nextLvl() {
+    const o = ['highrise','warehouse','viaduct','silos','buildpad','sandbox'];
+    loadLevel(o[(o.indexOf(currentLevel)+1)%o.length]);
+  }
+
+  // Wire UI Events
+  document.getElementById('levelSelect').onchange = e => { sfx.unlock(); loadLevel(e.target.value); };
+  document.getElementById('camSelect').onchange = e => setCameraPreset(e.target.value);
+  document.getElementById('modeDemo').onclick = () => { sfx.unlock(); setMode('demo'); };
+  document.getElementById('modeBuild').onclick = () => { sfx.unlock(); setMode('build'); };
+  document.getElementById('resetBtn').onclick = () => { sfx.unlock(); loadLevel(currentLevel); };
+  document.getElementById('detonateBtn').onclick = detonateC4;
+  document.getElementById('detonateFloat').onclick = detonateC4;
+  document.getElementById('quakeBtn').onclick = () => { sfx.unlock(); quakeTime = 2.8; sfx.explosion(0.6); };
+  document.getElementById('stressBtn').onclick = () => { sfx.unlock(); quakeTime = 3.2; stressTime = 3.2; sfx.explosion(0.5); };
+  document.getElementById('skyBtn').onclick = () => { skyIdx = (skyIdx+1)%SKY_PRESETS.length; document.getElementById('skyIcon').textContent = SKY_PRESETS[skyIdx].icon; };
+  document.getElementById('soundBtn').onclick = () => { sfx.enabled = !sfx.enabled; document.getElementById('soundIcon').textContent = sfx.enabled?'🔊':'🔇'; if(sfx.enabled) sfx.unlock(); };
+  document.getElementById('slowMoBtn').onclick = () => {
+    slowMoToggle = !slowMoToggle;
+    document.getElementById('slowMoLabel').textContent = slowMoToggle ? '0.28×' : '1×';
+    document.getElementById('slowMoBtn').className = `px-2 py-1 rounded-lg text-xs font-bold border cursor-pointer ${slowMoToggle?'border-sky-400 bg-sky-500/30 text-sky-200':'border-white/10 text-slate-200'}`;
+  };
+  document.getElementById('orbitHintBtn').onclick = () => {
+    orbitClickMode = !orbitClickMode;
+    document.getElementById('orbitHintBtn').className = `px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer shrink-0 ${orbitClickMode?'bg-sky-500 text-slate-950':'bg-white/5 hover:bg-white/15 text-slate-300'}`;
+    canvas.style.cursor = orbitClickMode ? 'grab' : 'crosshair';
+  };
+  document.getElementById('weldBtn').onclick = () => { weldOn = !weldOn; document.getElementById('weldBtn').textContent = `Weld: ${weldOn?'ON':'OFF'}`; };
+  document.getElementById('shapeSelect').onchange = e => { buildShape = e.target.value; };
+
+  document.querySelectorAll('[data-tool]').forEach(btn => {
+    btn.onclick = () => {
+      sfx.unlock(); orbitClickMode = false; canvas.style.cursor = 'crosshair';
+      document.getElementById('orbitHintBtn').className = 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer shrink-0';
+      tool = btn.dataset.tool;
+      document.querySelectorAll('[data-tool]').forEach(b => {
+        b.className = `px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all ${b.dataset.tool===tool?'bg-amber-500 text-slate-950 shadow':'bg-white/5 text-slate-200 hover:bg-white/15'}`;
+      });
+    };
+  });
+  document.querySelectorAll('[data-mat]').forEach(btn => {
+    btn.onclick = () => {
+      sfx.unlock(); buildMat = btn.dataset.mat;
+      document.querySelectorAll('[data-mat]').forEach(b => {
+        b.className = `px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer ${b.dataset.mat===buildMat?'bg-amber-500 text-slate-950':'bg-white/5 text-slate-200 hover:bg-white/15'}`;
+      });
+    };
+  });
+  document.querySelectorAll('[data-spawn]').forEach(btn => {
+    btn.onclick = () => {
+      const k = btn.dataset.spawn;
+      if (k==='clear') { clearSite(); return; }
+      if (k==='highrise') buildHighRise();
+      else if (k==='warehouse') buildWarehouse();
+      else if (k==='viaduct') buildViaduct();
+      else if (k==='silos') buildSilos();
+    };
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); detonateC4(); }
+    else if (e.key === 'r' || e.key === 'R') loadLevel(currentLevel);
+    else if (e.key === 't' || e.key === 'T') document.getElementById('slowMoBtn').click();
+  });
+
+  // Main Cinematic Game Loop
+  let lastT = 0, hudT = 0;
+  function loop(ts) {
+    const rawDt = Math.min(0.05, lastT ? (ts - lastT)/1000 : 1/60);
+    lastT = ts;
+
+    // Cinematic slow-motion blend
+    if (autoSlowMo > 0) autoSlowMo = Math.max(0, autoSlowMo - rawDt);
+    const inSlow = slowMoToggle || autoSlowMo > 0;
+    const timeScale = inSlow ? 0.28 : 1.0;
+    const dt = rawDt * timeScale;
+    simTime += dt;
+
+    // Letterbox bars engage smoothly during dramatic slow-mo!
+    document.getElementById('letterboxTop').style.height = inSlow ? '22px' : '0px';
+    document.getElementById('letterboxBot').style.height = inSlow ? '22px' : '0px';
+    document.getElementById('eventBadge').classList.toggle('hidden', !(inSlow || stressTime > 0));
+    document.getElementById('eventBadge').textContent = stressTime > 0 ? `SEISMIC TEST ${stressTime.toFixed(1)}s` : 'BULLET TIME';
+    if (stressTime > 0) stressTime = Math.max(0, stressTime - rawDt);
+
+    // Smooth damped camera
+    const cd = Math.min(1, rawDt * 6.5);
+    cam.yaw += (cam.tYaw - cam.yaw) * cd;
+    cam.pitch += (cam.tPitch - cam.pitch) * cd;
+    cam.dist += (cam.tDist - cam.dist) * cd;
+    cam.target = [
+      cam.target[0] + (cam.tTarget[0]-cam.target[0])*cd,
+      cam.target[1] + (cam.tTarget[1]-cam.target[1])*cd,
+      cam.target[2] + (cam.tTarget[2]-cam.target[2])*cd,
+    ];
+
+    // Step physics (2 substeps for crisp collisions)
+    stepPhysics(dt * 0.5);
+    stepPhysics(dt * 0.5);
+
+    // Update particles & dynamic explosion lights
+    for (const p of particles) {
+      p.life -= dt;
+      p.vel[1] -= p.grav * dt;
+      p.pos = V3.add(p.pos, V3.scale(p.vel, dt));
+      if (p.grow) p.size += p.grow * dt;
+      if (p.type === 'fire' && p.life/p.maxLife < 0.35) {
+        p.col = [0.22,0.20,0.20]; // fire cools into billowing dark smoke!
+      }
+    }
+    particles = particles.filter(p => p.life > 0);
+    for (const l of dynLights) { l.life -= rawDt; l.intensity *= 0.90; }
+    dynLights = dynLights.filter(l => l.life > 0);
+    if (shakeMag > 0) shakeMag = Math.max(0, shakeMag - rawDt * 2.4);
+    if (flashAlpha > 0) { flashAlpha = Math.max(0, flashAlpha - rawDt * 1.9); document.getElementById('blastFlash').style.opacity = flashAlpha.toFixed(2); }
+
+    renderFrame();
+
+    hudT += rawDt;
+    if (hudT > 0.14) { hudT = 0; updateHUD(); checkVictory(); }
+    requestAnimationFrame(loop);
+  }
+
+  // Launch!
+  loadLevel('highrise');
+  requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

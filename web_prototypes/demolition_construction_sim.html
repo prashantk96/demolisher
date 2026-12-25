@@ -1,0 +1,2889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BREACH & BUILD — Demolition & Construction Simulator</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+    canvas { display: block; touch-action: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .hazard-stripe {
+      background: repeating-linear-gradient(
+        -45deg,
+        #f59e0b,
+        #f59e0b 6px,
+        #1e293b 6px,
+        #1e293b 12px
+      );
+    }
+    .tool-btn {
+      transition: transform 120ms ease, background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+    }
+    .tool-btn:hover { transform: translateY(-1px); }
+    .tool-btn:active { transform: translateY(0px) scale(0.97); }
+    @keyframes pulse-ring {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+      50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+    }
+    .detonate-pulse { animation: pulse-ring 1.1s infinite; }
+    @keyframes pop-in {
+      0% { opacity: 0; transform: scale(0.92) translateY(8px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .pop-in { animation: pop-in 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <!-- Hazard accent line -->
+  <div class="h-1 w-full hazard-stripe shrink-0"></div>
+
+  <!-- Top HUD Bar -->
+  <header class="shrink-0 bg-[var(--card)] border-b border-[var(--border)] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span class="inline-flex items-center justify-center w-6 h-6 rounded bg-amber-500 text-slate-950 font-black text-xs shadow-sm">B</span>
+        <span class="font-extrabold tracking-tight text-sm hidden sm:inline">BREACH <span class="text-amber-500">&amp;</span> BUILD</span>
+      </div>
+
+      <select id="levelSelect" class="text-xs font-semibold rounded-md px-2 py-1 bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer max-w-[165px] sm:max-w-none">
+        <option value="warehouse">1. Old Warehouse (Demo→Build)</option>
+        <option value="tower">2. Glass Tower (Demo)</option>
+        <option value="bridge">3. Brick Viaduct (Demo)</option>
+        <option value="silos">4. Twin Silos (Demo)</option>
+        <option value="buildpad">5. Skyline Contract (Build)</option>
+        <option value="sandbox">Free Sandbox</option>
+      </select>
+    </div>
+
+    <!-- Live Contract Metrics -->
+    <div class="flex items-center gap-3 text-xs min-w-0">
+      <div class="flex items-center gap-1.5">
+        <span class="text-[var(--muted-foreground)] hidden md:inline">Budget</span>
+        <span id="cashDisplay" class="font-mono font-bold tabular-nums text-emerald-500">$2,500</span>
+      </div>
+
+      <div class="flex items-center gap-1.5 min-w-[100px] sm:min-w-[140px]">
+        <span id="goalLabel" class="text-[var(--muted-foreground)] whitespace-nowrap">Cleared</span>
+        <div class="flex-1 h-2 bg-[var(--background)] rounded-full overflow-hidden border border-[var(--border)] min-w-[44px]">
+          <div id="goalBar" class="h-full bg-amber-500 transition-all duration-200" style="width: 0%"></div>
+        </div>
+        <span id="goalPct" class="font-mono font-bold tabular-nums w-8 text-right">0%</span>
+      </div>
+
+      <div class="hidden lg:flex items-center gap-1 text-[var(--muted-foreground)]">
+        <span id="blockCount" class="font-mono font-semibold text-[var(--foreground)]">0</span>
+        <span>pcs</span>
+      </div>
+    </div>
+
+    <!-- Phase Toggle & Utility Controls -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div class="inline-flex rounded-md p-0.5 bg-[var(--background)] border border-[var(--border)]">
+        <button id="modeDemoBtn" class="px-2.5 py-1 text-xs font-bold rounded transition-colors cursor-pointer bg-amber-500 text-slate-950">DEMO</button>
+        <button id="modeBuildBtn" class="px-2.5 py-1 text-xs font-bold rounded transition-colors cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]">BUILD</button>
+      </div>
+
+      <button id="skyBtn" title="Cycle Sky Lighting (Day / Sunset / Night)" class="tool-btn px-2 py-1 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] hover:border-amber-500 cursor-pointer">
+        <span id="skyIcon">☀️</span>
+      </button>
+      <button id="soundBtn" title="Toggle Sound" class="tool-btn px-2 py-1 text-xs rounded-md bg-[var(--background)] border border-[var(--border)] hover:border-amber-500 cursor-pointer">
+        <span id="soundIcon">🔊</span>
+      </button>
+      <button id="resetBtn" title="Reset Site (R)" class="tool-btn px-2 py-1 text-xs font-semibold rounded-md bg-[var(--background)] border border-[var(--border)] hover:border-amber-500 cursor-pointer">
+        ↺
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Canvas Arena -->
+  <main class="relative flex-1 min-h-0 w-full overflow-hidden">
+    <canvas id="gameCanvas" class="w-full h-full"></canvas>
+
+    <!-- Subtle Contextual Hint Pill -->
+    <div id="hintBadge" class="pointer-events-none absolute top-2.5 left-3 px-2.5 py-1 rounded-md text-xs font-medium bg-slate-950/65 text-slate-100 backdrop-blur-sm border border-white/10 shadow">
+      Drag the Wrecking Ball or swing it through walls!
+    </div>
+
+    <!-- Floating Detonate C4 Button -->
+    <button id="floatingDetonate" class="hidden absolute top-2.5 right-3 px-3.5 py-2 rounded-lg text-xs font-black tracking-wide bg-red-600 hover:bg-red-500 text-white shadow-lg border border-red-300/60 cursor-pointer detonate-pulse">
+      💥 DETONATE (<span id="c4CountFloat">0</span>) [SPACE]
+    </button>
+
+    <!-- Stress Test Banner -->
+    <div id="stressBanner" class="hidden pointer-events-none absolute top-12 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full text-xs font-black tracking-wider bg-amber-500 text-slate-950 shadow-lg border border-amber-200">
+      STRESS TEST ACTIVE — <span id="stressTimer">3.0s</span>
+    </div>
+
+    <!-- Contract Complete Modal -->
+    <div id="victoryModal" class="hidden absolute inset-0 bg-slate-950/50 backdrop-blur-[2px] flex items-center justify-center p-4 z-30">
+      <div class="pop-in w-full max-w-sm rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden">
+        <div class="h-1.5 hazard-stripe"></div>
+        <div class="p-5 text-center space-y-3">
+          <div class="text-3xl" id="victoryEmoji">🏆</div>
+          <h2 id="victoryTitle" class="text-lg font-black tracking-tight">SITE CLEARED!</h2>
+          <p id="victorySubtitle" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+          <div class="grid grid-cols-2 gap-2 pt-1 text-xs">
+            <div class="rounded-lg p-2 bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">Earned</div>
+              <div id="victoryCash" class="font-mono font-bold text-emerald-500 text-sm">+$0</div>
+            </div>
+            <div class="rounded-lg p-2 bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">Result</div>
+              <div id="victoryScore" class="font-mono font-bold text-amber-500 text-sm">100%</div>
+            </div>
+          </div>
+          <div id="victoryActions" class="flex flex-wrap items-center justify-center gap-2 pt-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sandbox Quick Spawner Drawer (visible only in Sandbox) -->
+    <div id="sandboxBar" class="hidden absolute top-2.5 right-3 flex items-center gap-1 bg-slate-950/65 backdrop-blur-sm border border-white/10 rounded-lg p-1 text-xs text-slate-100">
+      <span class="px-1.5 text-slate-300 font-semibold hidden sm:inline">Spawn:</span>
+      <button data-spawn="house" class="px-2 py-1 rounded hover:bg-white/15 font-medium cursor-pointer">House</button>
+      <button data-spawn="tower" class="px-2 py-1 rounded hover:bg-white/15 font-medium cursor-pointer">Tower</button>
+      <button data-spawn="bridge" class="px-2 py-1 rounded hover:bg-white/15 font-medium cursor-pointer">Bridge</button>
+      <button data-spawn="pyramid" class="px-2 py-1 rounded hover:bg-white/15 font-medium cursor-pointer">Pyramid</button>
+      <button data-spawn="clear" class="px-2 py-1 rounded hover:bg-red-500/40 text-red-300 font-medium cursor-pointer">Clear</button>
+    </div>
+  </main>
+
+  <!-- Bottom Tool Dock -->
+  <footer class="shrink-0 bg-[var(--card)] border-t border-[var(--border)] px-3 py-2 z-20">
+    <!-- DEMO Toolbar -->
+    <div id="demoToolbar" class="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button data-tool="ball" class="tool-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-amber-500 text-slate-950 border-amber-400">
+          <span>⚫</span><span>Wrecking Ball</span>
+        </button>
+        <button data-tool="c4" class="tool-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500">
+          <span>💣</span><span>C4 Charge</span><span class="text-[11px] font-mono opacity-70">$100</span>
+        </button>
+        <button data-tool="hammer" class="tool-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500">
+          <span>🔨</span><span>Jackhammer</span>
+        </button>
+        <button data-tool="dozer" class="tool-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500">
+          <span>🚜</span><span>Bulldozer</span>
+        </button>
+        <button data-tool="magnet" class="tool-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500">
+          <span>🧲</span><span>Crane Grab</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="detonateBtn" class="tool-btn px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-red-600/90 hover:bg-red-500 text-white border-red-400/50 disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+          💥 Detonate (<span id="c4CountDock">0</span>)
+        </button>
+        <button id="quakeBtn" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500" title="Trigger Magnitude 7.0 Quake">
+          🌋 Quake
+        </button>
+        <button id="meteorBtn" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500" title="Drop Heavy Concrete Block from Sky">
+          🪨 Drop
+        </button>
+      </div>
+    </div>
+
+    <!-- BUILD Toolbar -->
+    <div id="buildToolbar" class="hidden flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button data-mat="concrete" class="tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-amber-500 text-slate-950 border-amber-400">
+          <span class="w-3 h-3 rounded-sm bg-slate-400 border border-slate-600 inline-block"></span><span>Concrete</span><span class="font-mono opacity-75">$60</span>
+        </button>
+        <button data-mat="brick" class="tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500">
+          <span class="w-3 h-3 rounded-sm bg-red-700 border border-red-900 inline-block"></span><span>Brick</span><span class="font-mono opacity-75">$40</span>
+        </button>
+        <button data-mat="steel" class="tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500">
+          <span class="w-3 h-3 rounded-sm bg-slate-600 border border-slate-800 inline-block"></span><span>Steel</span><span class="font-mono opacity-75">$95</span>
+        </button>
+        <button data-mat="glass" class="tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500">
+          <span class="w-3 h-3 rounded-sm bg-sky-300/80 border border-sky-500 inline-block"></span><span>Glass</span><span class="font-mono opacity-75">$35</span>
+        </button>
+        <button data-mat="wood" class="tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500">
+          <span class="w-3 h-3 rounded-sm bg-amber-700 border border-amber-900 inline-block"></span><span>Timber</span><span class="font-mono opacity-75">$25</span>
+        </button>
+        <button data-mat="tnt" class="tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-red-500">
+          <span class="w-3 h-3 rounded-sm bg-red-600 border border-yellow-400 inline-block"></span><span>TNT</span><span class="font-mono opacity-75">$120</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="inline-flex rounded-lg p-0.5 bg-[var(--background)] border border-[var(--border)]">
+          <button data-shape="block" class="px-2 py-1 text-xs font-bold rounded cursor-pointer bg-amber-500 text-slate-950" title="Square Block (1)">■ Block</button>
+          <button data-shape="beam" class="px-2 py-1 text-xs font-bold rounded cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="Horizontal Beam (2)">▬ Beam</button>
+          <button data-shape="pillar" class="px-2 py-1 text-xs font-bold rounded cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)]" title="Vertical Pillar (3)">▮ Pillar</button>
+        </div>
+
+        <button id="snapToggle" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-emerald-600/20 text-emerald-500 border-emerald-500/50">Snap</button>
+        <button id="weldToggle" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-emerald-600/20 text-emerald-500 border-emerald-500/50">Weld</button>
+        <button id="stressBtn" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer bg-sky-600 hover:bg-sky-500 text-white border-sky-400/50">
+          ⚡ Stress Test
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    'use strict';
+
+    // =========================================================================
+    // WORLD & CONSTANTS
+    // =========================================================================
+    const WORLD_W = 1200;
+    const WORLD_H = 680;
+    const GROUND_Y = 606;
+    const CRUSHER_X = 1095; // Right-side rubble shredder pit
+    const GRAVITY = 880;
+    const FIXED_DT = 1 / 60;
+    const SUBSTEPS = 2;
+    const SOLVER_ITERS = 10;
+
+    const MATERIALS = {
+      concrete: { label: 'Concrete', density: 2.3, hp: 220, friction: 0.68, restitution: 0.08, minDmg: 150, cost: 60, reward: 22, color: '#94a3b8', stroke: '#475569' },
+      brick:    { label: 'Brick',    density: 1.75, hp: 110, friction: 0.72, restitution: 0.06, minDmg: 95,  cost: 40, reward: 18, color: '#b44c3c', stroke: '#6d2a20' },
+      steel:    { label: 'Steel',    density: 3.1, hp: 460, friction: 0.48, restitution: 0.14, minDmg: 280, cost: 95, reward: 35, color: '#526071', stroke: '#2c3642' },
+      glass:    { label: 'Glass',    density: 0.85, hp: 32,  friction: 0.25, restitution: 0.12, minDmg: 35,  cost: 35, reward: 14, color: '#7dd3fc', stroke: '#0284c7' },
+      wood:     { label: 'Timber',   density: 0.9,  hp: 85,  friction: 0.62, restitution: 0.12, minDmg: 75,  cost: 25, reward: 12, color: '#b67d46', stroke: '#6c421e' },
+      tnt:      { label: 'TNT',      density: 1.2,  hp: 28,  friction: 0.65, restitution: 0.1,  minDmg: 32,  cost: 120, reward: 50, color: '#dc2626', stroke: '#7f1d1d' },
+    };
+
+    const SHAPES = {
+      block:  { w: 48, h: 48 },
+      beam:   { w: 120, h: 24 },
+      pillar: { w: 26, h: 96 },
+    };
+
+    const SKY_MODES = ['day', 'sunset', 'night'];
+
+    // =========================================================================
+    // PROCEDURAL WEB AUDIO ENGINE
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.noiseBuf = null;
+        this.lastImpactAt = 0;
+        this.lastHammerAt = 0;
+      }
+      unlock() {
+        if (!this.enabled) return;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+          const len = this.ctx.sampleRate * 1.5;
+          this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const d = this.noiseBuf.getChannelData(0);
+          for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      }
+      playImpact(material, intensity) {
+        if (!this.enabled || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        if (now - this.lastImpactAt < 0.032) return;
+        this.lastImpactAt = now;
+        const vol = Math.min(0.45, Math.max(0.03, intensity * 0.28));
+
+        if (material === 'glass') {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuf;
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = 'bandpass'; bp.frequency.value = 3400 + Math.random() * 1400; bp.Q.value = 2.2;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(vol * 0.9, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          src.connect(bp).connect(g).connect(this.ctx.destination);
+          src.start(now); src.stop(now + 0.18);
+          return;
+        }
+        if (material === 'steel') {
+          const osc = this.ctx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(220 + Math.random() * 90, now);
+          osc.frequency.exponentialRampToValueAtTime(95, now + 0.22);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(vol * 0.8, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(now); osc.stop(now + 0.25);
+        }
+        // Low thud
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        const baseFreq = material === 'wood' ? 140 : material === 'brick' ? 105 : 78;
+        osc.frequency.setValueAtTime(baseFreq + Math.random() * 25, now);
+        osc.frequency.exponentialRampToValueAtTime(32, now + 0.12);
+        const og = this.ctx.createGain();
+        og.gain.setValueAtTime(vol, now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.connect(og).connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.15);
+
+        // Filtered crunch noise
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = material === 'wood' ? 1200 : material === 'brick' ? 1500 : 750;
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(vol * 0.75, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        src.connect(lp).connect(ng).connect(this.ctx.destination);
+        src.start(now); src.stop(now + 0.13);
+      }
+      playShatter(material) {
+        if (!this.enabled || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const f = this.ctx.createBiquadFilter();
+        f.type = material === 'glass' ? 'highpass' : 'bandpass';
+        f.frequency.value = material === 'glass' ? 2800 : material === 'wood' ? 950 : 620;
+        f.Q.value = material === 'glass' ? 1 : 1.1;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(material === 'glass' ? 0.25 : 0.28, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + (material === 'glass' ? 0.28 : 0.24));
+        src.connect(f).connect(g).connect(this.ctx.destination);
+        src.start(now); src.stop(now + 0.3);
+        if (material === 'glass') {
+          for (let i = 0; i < 3; i++) {
+            const osc = this.ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(2200 + Math.random() * 2400, now + i * 0.03);
+            const gg = this.ctx.createGain();
+            gg.gain.setValueAtTime(0.05, now + i * 0.03);
+            gg.gain.exponentialRampToValueAtTime(0.001, now + i * 0.03 + 0.11);
+            osc.connect(gg).connect(this.ctx.destination);
+            osc.start(now + i * 0.03); osc.stop(now + i * 0.03 + 0.12);
+          }
+        }
+      }
+      playExplosion(power = 1) {
+        if (!this.enabled || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        // Sub-bass boom
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(22, now + 0.55);
+        const og = this.ctx.createGain();
+        og.gain.setValueAtTime(Math.min(0.65, 0.5 * power), now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+        osc.connect(og).connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.7);
+        // Roaring blast noise
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(1800, now);
+        lp.frequency.exponentialRampToValueAtTime(160, now + 0.75);
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(Math.min(0.55, 0.42 * power), now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+        src.connect(lp).connect(ng).connect(this.ctx.destination);
+        src.start(now); src.stop(now + 0.9);
+      }
+      playWeldSnap() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(680 + Math.random() * 220, now);
+        osc.frequency.exponentialRampToValueAtTime(190, now + 0.06);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.09, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.08);
+      }
+      playHammer() {
+        if (!this.enabled || !this.ctx || !this.noiseBuf) return;
+        const now = this.ctx.currentTime;
+        if (now - this.lastHammerAt < 0.075) return;
+        this.lastHammerAt = now;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(190 + Math.random() * 40, now);
+        osc.frequency.exponentialRampToValueAtTime(58, now + 0.055);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.14, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.065);
+      }
+      playBeep(pitch = 920) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(pitch, now);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.1, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.08);
+      }
+      playPlace(material) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'triangle';
+        const f = material === 'steel' ? 280 : material === 'glass' ? 520 : material === 'wood' ? 220 : 145;
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.55, now + 0.09);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.16, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(g).connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + 0.12);
+      }
+      playVictory() {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [392.0, 493.88, 587.33, 783.99];
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.09);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.14, now + i * 0.09);
+          g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.45);
+          osc.connect(g).connect(this.ctx.destination);
+          osc.start(now + i * 0.09); osc.stop(now + i * 0.09 + 0.5);
+        });
+      }
+    }
+    const sfx = new SoundEngine();
+
+    // =========================================================================
+    // PROCEDURAL TEXTURE PATTERNS (Offscreen Canvases)
+    // =========================================================================
+    function createPatterns() {
+      const pats = {};
+      // Concrete
+      const cc = document.createElement('canvas'); cc.width = 64; cc.height = 64;
+      const cg = cc.getContext('2d');
+      cg.fillStyle = '#9aa5b1'; cg.fillRect(0, 0, 64, 64);
+      for (let i = 0; i < 160; i++) {
+        cg.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(30,41,59,0.09)';
+        cg.fillRect(Math.random() * 64, Math.random() * 64, 2, 2);
+      }
+      cg.strokeStyle = 'rgba(51,65,85,0.18)'; cg.lineWidth = 1;
+      cg.beginPath(); cg.moveTo(0, 32); cg.lineTo(64, 32); cg.stroke();
+      pats.concrete = cc;
+
+      // Brick
+      const bc = document.createElement('canvas'); bc.width = 48; bc.height = 32;
+      const bg = bc.getContext('2d');
+      bg.fillStyle = '#d6cfc7'; bg.fillRect(0, 0, 48, 32); // mortar
+      const shades = ['#a84133', '#b84c3d', '#9c3a2d', '#c15544'];
+      for (let row = 0; row < 4; row++) {
+        const y = row * 8;
+        const off = (row % 2) * 12;
+        for (let col = -1; col < 3; col++) {
+          bg.fillStyle = shades[(row * 5 + col + 4) % shades.length];
+          bg.fillRect(col * 24 + off + 1, y + 1, 22, 6);
+        }
+      }
+      pats.brick = bc;
+
+      // Wood
+      const wc = document.createElement('canvas'); wc.width = 64; wc.height = 32;
+      const wg = wc.getContext('2d');
+      wg.fillStyle = '#b98249'; wg.fillRect(0, 0, 64, 32);
+      for (let y = 0; y < 32; y += 3) {
+        wg.fillStyle = y % 6 === 0 ? 'rgba(92,50,18,0.18)' : 'rgba(255,220,175,0.12)';
+        wg.fillRect(0, y, 64, 1.5);
+      }
+      pats.wood = wc;
+
+      return pats;
+    }
+    const TEX = createPatterns();
+
+    // =========================================================================
+    // 2D OBB RIGID BODY PHYSICS ENGINE (SAT + 2-point Manifold + Breakable Welds)
+    // =========================================================================
+    let nextId = 1;
+    function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+    function dot(ax, ay, bx, by) { return ax * bx + ay * by; }
+    function crossSV(s, ax, ay) { return { x: -s * ay, y: s * ax }; }
+    function crossVV(ax, ay, bx, by) { return ax * by - ay * bx; }
+
+    function createBlock(x, y, w, h, material, opts = {}) {
+      const m = MATERIALS[material] || MATERIALS.concrete;
+      const area = (w * h) / 1000;
+      const mass = Math.max(0.6, area * m.density);
+      const inertia = (mass * (w * w + h * h)) / 12;
+      // Deterministic procedural crack seed points
+      const cracks = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = (i * 1.07) + (Math.random() - 0.5) * 0.5;
+        cracks.push({
+          a: ang,
+          mid: 0.25 + Math.random() * 0.2,
+          bend: (Math.random() - 0.5) * 0.65,
+          len: 0.55 + Math.random() * 0.35
+        });
+      }
+      return {
+        id: nextId++,
+        x, y, w, h, hw: w / 2, hh: h / 2,
+        angle: opts.angle || 0,
+        vx: opts.vx || 0, vy: opts.vy || 0, omega: opts.omega || 0,
+        mass, invMass: 1 / mass,
+        inertia, invInertia: 1 / inertia,
+        friction: m.friction,
+        restitution: m.restitution,
+        hp: m.hp, maxHp: m.hp,
+        material,
+        sleeping: opts.sleeping !== undefined ? opts.sleeping : false,
+        sleepTimer: 0,
+        isOriginal: opts.isOriginal || false,
+        isBuilt: opts.isBuilt || false,
+        cracks,
+        flash: 0,
+        dead: false,
+      };
+    }
+
+    function getAxes(b) {
+      const c = Math.cos(b.angle), s = Math.sin(b.angle);
+      return { ux: c, uy: s, vx: -s, vy: c };
+    }
+
+    function getCorners(b) {
+      const c = Math.cos(b.angle), s = Math.sin(b.angle);
+      const wx = c * b.hw, wy = s * b.hw;
+      const hx = -s * b.hh, hy = c * b.hh;
+      return [
+        { x: b.x - wx - hx, y: b.y - wy - hy },
+        { x: b.x + wx - hx, y: b.y + wy - hy },
+        { x: b.x + wx + hx, y: b.y + wy + hy },
+        { x: b.x - wx + hx, y: b.y - wy + hy },
+      ];
+    }
+
+    function localToWorld(b, lx, ly) {
+      const c = Math.cos(b.angle), s = Math.sin(b.angle);
+      return { x: b.x + lx * c - ly * s, y: b.y + lx * s + ly * c };
+    }
+
+    function worldToLocal(b, wx, wy) {
+      const dx = wx - b.x, dy = wy - b.y;
+      const c = Math.cos(b.angle), s = Math.sin(b.angle);
+      return { x: dx * c + dy * s, y: -dx * s + dy * c };
+    }
+
+    function pointInBox(b, wx, wy, pad = 2) {
+      const p = worldToLocal(b, wx, wy);
+      return Math.abs(p.x) <= b.hw + pad && Math.abs(p.y) <= b.hh + pad;
+    }
+
+    // Clip segment [v1, v2] against line n.p >= offset
+    function clipSegment(v1, v2, nx, ny, offset) {
+      const out = [];
+      const d1 = nx * v1.x + ny * v1.y - offset;
+      const d2 = nx * v2.x + ny * v2.y - offset;
+      if (d1 <= 0) out.push(v1);
+      if (d2 <= 0) out.push(v2);
+      if (d1 * d2 < 0) {
+        const t = d1 / (d1 - d2);
+        out.push({ x: v1.x + t * (v2.x - v1.x), y: v1.y + t * (v2.y - v1.y) });
+      }
+      return out;
+    }
+
+    // SAT OBB vs OBB returning manifold {nx, ny, contacts:[{x,y,depth}]}
+    function collideOBB(a, b) {
+      const aa = getAxes(a), ba = getAxes(b);
+      const dx = b.x - a.x, dy = b.y - a.y;
+      // Quick bounding circle reject
+      const maxR = Math.hypot(a.hw, a.hh) + Math.hypot(b.hw, b.hh);
+      if (dx * dx + dy * dy > maxR * maxR) return null;
+
+      const axes = [
+        { x: aa.ux, y: aa.uy, owner: 0, idx: 0 },
+        { x: aa.vx, y: aa.vy, owner: 0, idx: 1 },
+        { x: ba.ux, y: ba.uy, owner: 1, idx: 0 },
+        { x: ba.vx, y: ba.vy, owner: 1, idx: 1 },
+      ];
+
+      let minPen = Infinity;
+      let best = null;
+      for (let i = 0; i < 4; i++) {
+        const ax = axes[i];
+        const rA = a.hw * Math.abs(dot(aa.ux, aa.uy, ax.x, ax.y)) + a.hh * Math.abs(dot(aa.vx, aa.vy, ax.x, ax.y));
+        const rB = b.hw * Math.abs(dot(ba.ux, ba.uy, ax.x, ax.y)) + b.hh * Math.abs(dot(ba.vx, ba.vy, ax.x, ax.y));
+        const dist = Math.abs(dot(dx, dy, ax.x, ax.y));
+        const pen = rA + rB - dist;
+        if (pen <= 0) return null;
+        // Slight bias to keep face selection stable
+        const bias = ax.owner === 0 ? 0.99 : 1.0;
+        if (pen * bias < minPen) {
+          minPen = pen;
+          best = ax;
+        }
+      }
+
+      // Normal points from A to B
+      let nx = best.x, ny = best.y;
+      if (dot(dx, dy, nx, ny) < 0) { nx = -nx; ny = -ny; }
+
+      // Choose reference & incident boxes
+      const ref = best.owner === 0 ? a : b;
+      const inc = best.owner === 0 ? b : a;
+      const refAxes = best.owner === 0 ? aa : ba;
+      const incAxes = best.owner === 0 ? ba : aa;
+      // refNormal points outward from ref toward inc
+      let rnx = best.owner === 0 ? nx : -nx;
+      let rny = best.owner === 0 ? ny : -ny;
+
+      let refExtent, sideExtent, sx, sy;
+      if (best.idx === 0) {
+        refExtent = ref.hw; sideExtent = ref.hh; sx = refAxes.vx; sy = refAxes.vy;
+      } else {
+        refExtent = ref.hh; sideExtent = ref.hw; sx = refAxes.ux; sy = refAxes.uy;
+      }
+
+      // Incident face: most anti-parallel face normal to refNormal
+      const incNormals = [
+        { nx: incAxes.ux, ny: incAxes.uy, ex: inc.hw, ey: inc.hh, tx: incAxes.vx, ty: incAxes.vy },
+        { nx: -incAxes.ux, ny: -incAxes.uy, ex: inc.hw, ey: inc.hh, tx: incAxes.vx, ty: incAxes.vy },
+        { nx: incAxes.vx, ny: incAxes.vy, ex: inc.hh, ey: inc.hw, tx: incAxes.ux, ty: incAxes.uy },
+        { nx: -incAxes.vx, ny: -incAxes.vy, ex: inc.hh, ey: inc.hw, tx: incAxes.ux, ty: incAxes.uy },
+      ];
+      let bestInc = incNormals[0], minDot = Infinity;
+      for (const f of incNormals) {
+        const d = dot(f.nx, f.ny, rnx, rny);
+        if (d < minDot) { minDot = d; bestInc = f; }
+      }
+      const fcx = inc.x + bestInc.nx * bestInc.ex;
+      const fcy = inc.y + bestInc.ny * bestInc.ex;
+      let p1 = { x: fcx + bestInc.tx * bestInc.ey, y: fcy + bestInc.ty * bestInc.ey };
+      let p2 = { x: fcx - bestInc.tx * bestInc.ey, y: fcy - bestInc.ty * bestInc.ey };
+
+      // Clip against ref side planes
+      const refSidePos = dot(ref.x, ref.y, sx, sy);
+      let pts = clipSegment(p1, p2, sx, sy, refSidePos + sideExtent);
+      if (pts.length < 2) return null;
+      pts = clipSegment(pts[0], pts[1], -sx, -sy, -refSidePos + sideExtent);
+      if (pts.length === 0) return null;
+
+      const refFaceOffset = dot(ref.x, ref.y, rnx, rny) + refExtent;
+      const contacts = [];
+      for (const p of pts) {
+        const depth = refFaceOffset - dot(p.x, p.y, rnx, rny);
+        if (depth >= -0.4) {
+          contacts.push({ x: p.x, y: p.y, depth: Math.max(0, depth) });
+        }
+      }
+      if (!contacts.length) return null;
+      return { a, b, nx, ny, contacts };
+    }
+
+    // Create weld constraint between two touching blocks
+    function createWeld(a, b, strength = 1.0) {
+      const mx = (a.x + b.x) * 0.5;
+      const my = (a.y + b.y) * 0.5;
+      const la = worldToLocal(a, mx, my);
+      const lb = worldToLocal(b, mx, my);
+      const baseMax = (MATERIALS[a.material].hp + MATERIALS[b.material].hp) * 0.5;
+      return {
+        a, b,
+        la, lb,
+        restAngle: b.angle - a.angle,
+        maxStretch: 9.5 + (baseMax > 200 ? 4 : 0),
+        maxAngle: 0.28,
+        strength: Math.min(2.2, (baseMax / 130) * strength),
+        dead: false,
+      };
+    }
+
+    function autoWeldBlock(target, allBlocks, strength = 1.0, maxDist = 4) {
+      let count = 0;
+      for (const other of allBlocks) {
+        if (other === target || other.dead) continue;
+        // Skip if already welded
+        if (welds.some(w => !w.dead && ((w.a === target && w.b === other) || (w.a === other && w.b === target)))) continue;
+        const m = collideOBB(target, other);
+        if (m) {
+          welds.push(createWeld(target, other, strength));
+          count++;
+        } else {
+          // Check slight proximity for snug placement
+          const dx = Math.abs(target.x - other.x);
+          const dy = Math.abs(target.y - other.y);
+          if (dx <= target.hw + other.hw + maxDist && dy <= target.hh + other.hh + maxDist) {
+            if ((dx < target.hw + other.hw - 2) || (dy < target.hh + other.hh - 2)) {
+              welds.push(createWeld(target, other, strength));
+              count++;
+            }
+          }
+        }
+      }
+      return count;
+    }
+
+    // =========================================================================
+    // GAME STATE
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let viewScale = 1, viewOffsetX = 0, viewOffsetY = 0;
+    let blocks = [];
+    let welds = [];
+    let c4s = []; // {id, block, lx, ly, x, y, timer, armed, blink}
+    let particles = [];
+    let shockwaves = [];
+    let floatingTexts = [];
+    let clouds = [];
+    for (let i = 0; i < 6; i++) {
+      clouds.push({ x: Math.random() * WORLD_W, y: 50 + Math.random() * 140, w: 90 + Math.random() * 110, speed: 6 + Math.random() * 10 });
+    }
+
+    let currentLevelId = 'warehouse';
+    let mode = 'demo'; // 'demo' | 'build'
+    let demoTool = 'ball'; // 'ball' | 'c4' | 'hammer' | 'dozer' | 'magnet'
+    let buildMat = 'concrete';
+    let buildShape = 'block';
+    let snapEnabled = true;
+    let weldEnabled = true;
+    let skyIdx = 0; // 0 day, 1 sunset, 2 night
+    let cash = 2500;
+    let levelPhase = 'demo'; // 'demo' | 'build'
+    let initialDemoBlocks = 0;
+    let contractCompleted = false;
+    let levelEpoch = 0;
+    let blueprintZones = []; // {x, y, w, h, label}
+    let clearanceLineY = null;
+    let stressTime = 0;
+    let quakeTime = 0;
+    let shakeMag = 0;
+    let hitStop = 0;
+    let frameTime = 0;
+
+    // Wrecking ball & crane state
+    const crane = {
+      trolleyX: 165,
+      targetX: 165,
+      ropeLen: 295,
+      ball: { x: 165, y: 370, vx: 0, vy: 0, r: 28, mass: 26, trail: [] },
+      dragging: false,
+      dragStartX: 0, dragStartY: 0,
+    };
+
+    // Bulldozer state
+    const dozer = {
+      x: 110, y: GROUND_Y,
+      targetX: 110,
+      vx: 0,
+      dir: 1,
+      active: false,
+      treadOffset: 0,
+      exhaustTimer: 0,
+    };
+
+    // Magnet grapple state
+    const magnet = {
+      grabbed: null,
+      offsetX: 0, offsetY: 0,
+    };
+
+    // Pointer state
+    const pointer = { x: 600, y: 300, down: false, rightDown: false, prevX: 600, prevY: 300 };
+
+    // UI Elements
+    const $ = id => document.getElementById(id);
+    const levelSelect = $('levelSelect');
+    const cashDisplay = $('cashDisplay');
+    const goalLabel = $('goalLabel');
+    const goalBar = $('goalBar');
+    const goalPct = $('goalPct');
+    const blockCount = $('blockCount');
+    const modeDemoBtn = $('modeDemoBtn');
+    const modeBuildBtn = $('modeBuildBtn');
+    const demoToolbar = $('demoToolbar');
+    const buildToolbar = $('buildToolbar');
+    const sandboxBar = $('sandboxBar');
+    const hintBadge = $('hintBadge');
+    const detonateBtn = $('detonateBtn');
+    const floatingDetonate = $('floatingDetonate');
+    const c4CountDock = $('c4CountDock');
+    const c4CountFloat = $('c4CountFloat');
+    const victoryModal = $('victoryModal');
+    const stressBanner = $('stressBanner');
+    const stressTimer = $('stressTimer');
+
+    // =========================================================================
+    // CANVAS SIZING & COORDINATE TRANSFORMS
+    // =========================================================================
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const scaleX = rect.width / WORLD_W;
+      const scaleY = rect.height / WORLD_H;
+      viewScale = Math.min(scaleX, scaleY);
+      // Anchor ground cleanly near bottom while centering horizontally
+      viewOffsetX = (rect.width - WORLD_W * viewScale) * 0.5;
+      viewOffsetY = (rect.height - WORLD_H * viewScale);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
+
+    function screenToWorld(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      return {
+        x: (sx - viewOffsetX) / viewScale,
+        y: (sy - viewOffsetY) / viewScale,
+      };
+    }
+
+    // =========================================================================
+    // PARTICLES, SHOCKWAVES & FLOATING TEXT
+    // =========================================================================
+    function spawnText(x, y, text, color = '#fbbf24', size = 14) {
+      floatingTexts.push({ x, y, text, color, size, vy: -52, life: 1.0, maxLife: 1.0 });
+    }
+
+    function spawnDebris(x, y, material, count = 8, speed = 260) {
+      const m = MATERIALS[material] || MATERIALS.concrete;
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = speed * (0.25 + Math.random() * 0.9);
+        const s = material === 'glass' ? (4 + Math.random() * 7) : (5 + Math.random() * 9);
+        particles.push({
+          type: 'chunk',
+          material,
+          x: x + (Math.random() - 0.5) * 20,
+          y: y + (Math.random() - 0.5) * 20,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 90,
+          size: s,
+          angle: Math.random() * Math.PI * 2,
+          omega: (Math.random() - 0.5) * 14,
+          color: material === 'glass'
+            ? (Math.random() > 0.4 ? '#bae6fd' : '#38bdf8')
+            : material === 'brick'
+            ? (Math.random() > 0.5 ? '#b44c3c' : '#8e3528')
+            : material === 'wood'
+            ? (Math.random() > 0.5 ? '#b67d46' : '#8a592d')
+            : m.color,
+          life: 0.9 + Math.random() * 0.9,
+          maxLife: 1.8,
+          gravity: 1,
+        });
+      }
+    }
+
+    function spawnDust(x, y, count = 6, scale = 1, tint = 'rgba(218,214,205,0.65)') {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (20 + Math.random() * 80) * scale;
+        particles.push({
+          type: 'dust',
+          x: x + (Math.random() - 0.5) * 24 * scale,
+          y: y + (Math.random() - 0.5) * 18 * scale,
+          vx: Math.cos(ang) * spd,
+          vy: -20 - Math.random() * 55 * scale,
+          size: (12 + Math.random() * 18) * scale,
+          grow: 24 * scale,
+          color: tint,
+          life: 0.65 + Math.random() * 0.7,
+          maxLife: 1.35,
+          gravity: -0.05,
+        });
+      }
+    }
+
+    function spawnSparks(x, y, count = 6, color = '#fde047') {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 120 + Math.random() * 240;
+        particles.push({
+          type: 'spark',
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 60,
+          size: 2.5 + Math.random() * 2.5,
+          color,
+          life: 0.25 + Math.random() * 0.3,
+          maxLife: 0.55,
+          gravity: 0.7,
+        });
+      }
+    }
+
+    function spawnFireball(x, y, power = 1) {
+      shockwaves.push({ x, y, r: 8, maxR: 165 * power, life: 0.35, maxLife: 0.35 });
+      for (let i = 0; i < Math.round(22 * power); i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (40 + Math.random() * 210) * power;
+        particles.push({
+          type: 'fire',
+          x: x + (Math.random() - 0.5) * 16,
+          y: y + (Math.random() - 0.5) * 16,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 80,
+          size: (14 + Math.random() * 24) * power,
+          grow: 36 * power,
+          color: Math.random() > 0.45 ? '#fb923c' : Math.random() > 0.5 ? '#fde047' : '#ef4444',
+          life: 0.35 + Math.random() * 0.35,
+          maxLife: 0.7,
+          gravity: -0.22,
+        });
+      }
+      spawnDust(x, y, Math.round(14 * power), 1.3 * power, 'rgba(65,65,70,0.65)');
+      spawnSparks(x, y, Math.round(16 * power), '#fef08a');
+    }
+
+    // =========================================================================
+    // DAMAGE, EXPLOSIONS & WAKING
+    // =========================================================================
+    function wakeRegion(x, y, radius = 140) {
+      const r2 = radius * radius;
+      for (const b of blocks) {
+        if (b.dead) continue;
+        const dx = b.x - x, dy = b.y - y;
+        if (dx * dx + dy * dy <= r2 || (b.y < y + 40 && Math.abs(dx) < Math.max(220, radius * 1.4))) {
+          b.sleeping = false;
+          b.sleepTimer = 0;
+        }
+      }
+    }
+
+    function damageBlock(b, amount, impactX = b.x, impactY = b.y) {
+      if (b.dead) return;
+      b.hp -= amount;
+      b.flash = 1;
+      if (b.hp <= 0) {
+        destroyBlock(b, impactX, impactY);
+      }
+    }
+
+    function destroyBlock(b, impactX = b.x, impactY = b.y) {
+      if (b.dead) return;
+      b.dead = true;
+      // Remove attached welds & wake neighbors
+      for (const w of welds) {
+        if (!w.dead && (w.a === b || w.b === b)) {
+          w.dead = true;
+          w.a.sleeping = false; w.b.sleeping = false;
+        }
+      }
+      wakeRegion(b.x, b.y, Math.max(b.w, b.h) + 120);
+      // Detach any C4 stuck to it
+      for (const c of c4s) {
+        if (c.block === b) {
+          const wp = localToWorld(b, c.lx, c.ly);
+          c.x = wp.x; c.y = wp.y; c.block = null;
+        }
+      }
+      if (magnet.grabbed === b) magnet.grabbed = null;
+
+      sfx.playShatter(b.material);
+      spawnDebris(b.x, b.y, b.material, b.material === 'glass' ? 14 : 10, b.material === 'glass' ? 280 : 230);
+      if (b.material === 'concrete' || b.material === 'brick') {
+        spawnDust(b.x, b.y, 4, 0.75);
+      } else if (b.material === 'steel') {
+        spawnSparks(b.x, b.y, 10, '#fde047');
+      }
+
+      if (b.isOriginal) {
+        const reward = MATERIALS[b.material].reward;
+        cash += reward;
+        spawnText(b.x, b.y - 12, `+$${reward}`, '#34d399', 13);
+      }
+
+      // Chain-react TNT barrels!
+      if (b.material === 'tnt') {
+        const ep = levelEpoch;
+        setTimeout(() => { if (ep === levelEpoch) triggerExplosion(b.x, b.y, 185, 1.15); }, 55);
+      }
+    }
+
+    function triggerExplosion(x, y, radius = 190, power = 1.0) {
+      sfx.playExplosion(power);
+      spawnFireball(x, y, power);
+      shakeMag = Math.max(shakeMag, 16 * power);
+      hitStop = Math.max(hitStop, 0.035);
+
+      // Copy list so chain destroys don't disturb iteration
+      const snapshot = blocks.slice();
+      for (const b of snapshot) {
+        if (b.dead) continue;
+        const dx = b.x - x, dy = b.y - y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < radius) {
+          b.sleeping = false;
+          b.sleepTimer = 0;
+          const falloff = 1 - dist / radius;
+          const nx = dist > 1 ? dx / dist : (Math.random() - 0.5);
+          const ny = dist > 1 ? dy / dist : -1;
+          const impulse = (1450 * power * (0.35 + falloff * falloff * 1.15));
+          b.vx += nx * impulse * Math.min(2.2, b.invMass * 1.8);
+          b.vy += (ny * impulse - 240 * falloff * power) * Math.min(2.2, b.invMass * 1.8);
+          b.omega += (Math.random() - 0.5) * 10 * falloff * power;
+
+          // Break nearby welds dramatically
+          for (const w of welds) {
+            if (!w.dead && (w.a === b || w.b === b)) {
+              const mx = (w.a.x + w.b.x) * 0.5;
+              const my = (w.a.y + w.b.y) * 0.5;
+              if (Math.hypot(mx - x, my - y) < radius * 0.85) {
+                w.dead = true;
+                spawnSparks(mx, my, 4, '#fde047');
+              }
+            }
+          }
+
+          const dmg = 260 * power * (falloff * falloff + 0.15 * falloff);
+          damageBlock(b, dmg, x, y);
+        }
+      }
+      // Kick wrecking ball too if close
+      const bdx = crane.ball.x - x, bdy = crane.ball.y - y;
+      const bdist = Math.hypot(bdx, bdy);
+      if (bdist < radius && bdist > 1) {
+        const bf = (1 - bdist / radius) * 520 * power;
+        crane.ball.vx += (bdx / bdist) * bf;
+        crane.ball.vy += (bdy / bdist) * bf;
+      }
+    }
+
+    // =========================================================================
+    // PHYSICS STEP
+    // =========================================================================
+    function stepPhysics(dt) {
+      // Quake effect
+      if (quakeTime > 0) {
+        quakeTime -= dt;
+        const q = Math.min(1, quakeTime) * 6;
+        shakeMag = Math.max(shakeMag, q);
+        for (const b of blocks) {
+          if (b.dead) continue;
+          b.sleeping = false; b.sleepTimer = 0;
+          b.vx += Math.sin(frameTime * 38 + b.y * 0.02) * 380 * dt * q;
+          if (Math.abs(b.y + b.hh - GROUND_Y) < 18) {
+            b.vy -= Math.abs(Math.sin(frameTime * 27)) * 120 * dt;
+          }
+        }
+      }
+
+      // 1. Apply gravity & integrate velocities
+      for (const b of blocks) {
+        if (b.dead || b.sleeping) continue;
+        b.vy += GRAVITY * dt;
+        b.vx *= 0.996;
+        b.vy *= 0.998;
+        b.omega *= 0.985;
+        if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 5);
+      }
+
+      // 2. Active Bulldozer pushing
+      if (mode === 'demo' && demoTool === 'dozer') {
+        if (dozer.active) {
+          const desired = clamp(dozer.targetX, 60, WORLD_W - 140);
+          const diff = desired - dozer.x;
+          dozer.vx = clamp(diff * 4.5, -270, 270);
+          if (Math.abs(dozer.vx) > 10) dozer.dir = dozer.vx > 0 ? 1 : -1;
+        } else {
+          dozer.vx *= 0.85;
+        }
+        dozer.x = clamp(dozer.x + dozer.vx * dt, 55, WORLD_W - 135);
+        dozer.treadOffset += dozer.vx * dt;
+        dozer.exhaustTimer -= dt;
+        if (Math.abs(dozer.vx) > 25 && dozer.exhaustTimer <= 0) {
+          dozer.exhaustTimer = 0.09;
+          spawnDust(dozer.x - dozer.dir * 26, GROUND_Y - 58, 1, 0.35, 'rgba(90,95,105,0.45)');
+        }
+        // Blade collision box
+        const bladeX = dozer.x + dozer.dir * 52;
+        const bladeY = GROUND_Y - 26;
+        for (const b of blocks) {
+          if (b.dead) continue;
+          if (Math.abs(b.x - bladeX) < b.hw + 22 && Math.abs(b.y - bladeY) < b.hh + 34) {
+            b.sleeping = false; b.sleepTimer = 0;
+            const push = Math.max(160, Math.abs(dozer.vx) * 1.45) * dozer.dir;
+            b.vx = b.vx * 0.4 + push * 0.6;
+            b.vy = Math.min(b.vy, -30 - Math.random() * 45);
+            b.omega += dozer.dir * (1.2 + Math.random() * 1.2) * dt * 8;
+            if (Math.abs(dozer.vx) > 90) {
+              damageBlock(b, 260 * dt, bladeX, b.y);
+              if (Math.random() < 0.25) spawnSparks(bladeX, b.y, 1, '#fbbf24');
+              sfx.playImpact(b.material, 0.35);
+            }
+          }
+        }
+      }
+
+      // 3. Wrecking Ball pendulum physics (visible in demo mode with ball tool)
+      if (mode === 'demo' && demoTool === 'ball') {
+        const ball = crane.ball;
+        crane.trolleyX += (crane.targetX - crane.trolleyX) * Math.min(1, dt * 8);
+        const anchorX = crane.trolleyX;
+        const anchorY = 66;
+
+        if (crane.dragging) {
+          // Spring ball toward pointer so player can sling or smash directly!
+          const dx = pointer.x - ball.x;
+          const dy = pointer.y - ball.y;
+          ball.vx = clamp(dx * 14, -900, 900);
+          ball.vy = clamp(dy * 14, -900, 900);
+          crane.targetX = clamp(pointer.x, 85, WORLD_W - 110);
+          crane.ropeLen = clamp(Math.hypot(pointer.x - anchorX, pointer.y - anchorY), 110, 525);
+        } else {
+          ball.vy += GRAVITY * 0.92 * dt;
+          ball.vx *= 0.996;
+          ball.vy *= 0.996;
+        }
+        ball.x += ball.vx * dt;
+        ball.y += ball.vy * dt;
+
+        // Rope constraint when not freely dragging out
+        if (!crane.dragging) {
+          const rx = ball.x - anchorX;
+          const ry = ball.y - anchorY;
+          const dist = Math.hypot(rx, ry);
+          if (dist > crane.ropeLen) {
+            const nx = rx / dist, ny = ry / dist;
+            ball.x = anchorX + nx * crane.ropeLen;
+            ball.y = anchorY + ny * crane.ropeLen;
+            const vr = dot(ball.vx, ball.vy, nx, ny);
+            if (vr > 0) {
+              ball.vx -= vr * nx;
+              ball.vy -= vr * ny;
+            }
+          }
+        }
+        // Keep above ground & inside walls
+        if (ball.y + ball.r > GROUND_Y) {
+          ball.y = GROUND_Y - ball.r;
+          if (Math.abs(ball.vy) > 90) {
+            spawnDust(ball.x, GROUND_Y, 4, 0.7);
+            sfx.playImpact('concrete', Math.min(1, Math.abs(ball.vy) / 500));
+            shakeMag = Math.max(shakeMag, Math.min(8, Math.abs(ball.vy) / 80));
+          }
+          ball.vy *= -0.35;
+          ball.vx *= 0.88;
+        }
+        ball.x = clamp(ball.x, ball.r, WORLD_W - ball.r);
+
+        // Motion trail
+        if (frameTime % 0.02 < dt) {
+          ball.trail.push({ x: ball.x, y: ball.y });
+          if (ball.trail.length > 10) ball.trail.shift();
+        }
+
+        // Wrecking ball vs blocks!
+        for (const b of blocks) {
+          if (b.dead) continue;
+          const l = worldToLocal(b, ball.x, ball.y);
+          const cx = clamp(l.x, -b.hw, b.hw);
+          const cy = clamp(l.y, -b.hh, b.hh);
+          const dx = l.x - cx, dy = l.y - cy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < ball.r * ball.r) {
+            const dist = Math.sqrt(d2) || 0.001;
+            const pen = ball.r - dist;
+            const lnx = dx / dist, lny = dy / dist;
+            const c = Math.cos(b.angle), s = Math.sin(b.angle);
+            // World normal pointing from block to ball
+            const wnx = lnx * c - lny * s;
+            const wny = lnx * s + lny * c;
+            const wp = localToWorld(b, cx, cy);
+
+            b.sleeping = false; b.sleepTimer = 0;
+            // Wake neighbors above/around so collapsed section immediately falls
+            wakeRegion(b.x, b.y, 130);
+
+            const rbx = wp.x - b.x, rby = wp.y - b.y;
+            const vbx = b.vx - b.omega * rby;
+            const vby = b.vy + b.omega * rbx;
+            const rvx = ball.vx - vbx, rvy = ball.vy - vby;
+            const vn = dot(rvx, rvy, wnx, wny);
+
+            // Positional separation
+            b.x -= wnx * pen * 0.72;
+            b.y -= wny * pen * 0.72;
+            ball.x += wnx * pen * 0.28;
+            ball.y += wny * pen * 0.28;
+
+            if (vn < 0) {
+              const impactSpd = -vn;
+              const rn = crossVV(rbx, rby, wnx, wny);
+              const invMassSum = (1 / ball.mass) + b.invMass + rn * rn * b.invInertia;
+              const j = -(1 + 0.35) * vn / invMassSum;
+              // Ball hits block hard
+              b.vx -= j * wnx * b.invMass * 1.15;
+              b.vy -= j * wny * b.invMass * 1.15;
+              b.omega -= rn * j * b.invInertia * 1.15;
+              ball.vx += j * wnx * (1 / ball.mass) * 0.65;
+              ball.vy += j * wny * (1 / ball.mass) * 0.65;
+
+              if (impactSpd > 65) {
+                sfx.playImpact(b.material, Math.min(1, impactSpd / 480));
+                spawnSparks(wp.x, wp.y, Math.min(8, Math.floor(impactSpd / 90)), '#fde047');
+                if (impactSpd > 140) shakeMag = Math.max(shakeMag, Math.min(12, impactSpd / 75));
+                const dmg = Math.max(0, (impactSpd - 60) * 0.58);
+                if (dmg > 0) damageBlock(b, dmg, wp.x, wp.y);
+              }
+            }
+          }
+        }
+      }
+
+      // 4. Magnet grapple pulling a block
+      if (mode === 'demo' && demoTool === 'magnet' && magnet.grabbed && !magnet.grabbed.dead) {
+        const g = magnet.grabbed;
+        g.sleeping = false; g.sleepTimer = 0;
+        const tx = pointer.x + magnet.offsetX;
+        const ty = pointer.y + magnet.offsetY;
+        g.vx = clamp((tx - g.x) * 14, -900, 900);
+        g.vy = clamp((ty - g.y) * 14, -900, 900);
+        g.omega *= 0.85;
+      }
+
+      // 5. Gather manifolds (OBB vs OBB)
+      const manifolds = [];
+      for (let i = 0; i < blocks.length; i++) {
+        const a = blocks[i];
+        if (a.dead) continue;
+        for (let j = i + 1; j < blocks.length; j++) {
+          const b = blocks[j];
+          if (b.dead) continue;
+          if (a.sleeping && b.sleeping) continue;
+          const m = collideOBB(a, b);
+          if (m) manifolds.push(m);
+        }
+      }
+
+      // 6. Sequential impulse solver (welds + block contacts + ground/walls)
+      for (let iter = 0; iter < SOLVER_ITERS; iter++) {
+        // Solve weld constraints
+        for (const w of welds) {
+          if (w.dead || w.a.dead || w.b.dead) { w.dead = true; continue; }
+          if (w.a.sleeping && w.b.sleeping) continue;
+          const a = w.a, b = w.b;
+          const pa = localToWorld(a, w.la.x, w.la.y);
+          const pb = localToWorld(b, w.lb.x, w.lb.y);
+          const ex = pb.x - pa.x, ey = pb.y - pa.y;
+          const errDist = Math.hypot(ex, ey);
+          const angDiff = Math.atan2(Math.sin((b.angle - a.angle) - w.restAngle), Math.cos((b.angle - a.angle) - w.restAngle));
+
+          if (iter === 0 && (errDist > w.maxStretch || Math.abs(angDiff) > w.maxAngle)) {
+            w.dead = true;
+            a.sleeping = false; b.sleeping = false;
+            spawnSparks((pa.x + pb.x) * 0.5, (pa.y + pb.y) * 0.5, 4, '#fbbf24');
+            sfx.playWeldSnap();
+            continue;
+          }
+
+          const rax = pa.x - a.x, ray = pa.y - a.y;
+          const rbx = pb.x - b.x, rby = pb.y - b.y;
+          const vax = a.vx - a.omega * ray, vay = a.vy + a.omega * rax;
+          const vbx = b.vx - b.omega * rby, vby = b.vy + b.omega * rbx;
+          const rvx = vbx - vax, rvy = vby - vay;
+
+          const invM = a.invMass + b.invMass;
+          const bias = 0.25 / dt;
+          const softness = 0.08;
+          const jx = (-(rvx + bias * ex) / (invM + softness)) * 0.65;
+          const jy = (-(rvy + bias * ey) / (invM + softness)) * 0.65;
+
+          const maxJ = 340 * w.strength;
+          const cj = Math.hypot(jx, jy);
+          const scale = cj > maxJ ? maxJ / cj : 1;
+          const fx = jx * scale, fy = jy * scale;
+
+          a.vx -= fx * a.invMass; a.vy -= fy * a.invMass;
+          a.omega -= crossVV(rax, ray, fx, fy) * a.invInertia * 0.4;
+          b.vx += fx * b.invMass; b.vy += fy * b.invMass;
+          b.omega += crossVV(rbx, rby, fx, fy) * b.invInertia * 0.4;
+
+          // Gentle angular weld resistance
+          const invI = a.invInertia + b.invInertia;
+          const ja = (-(b.omega - a.omega + angDiff * 14) / (invI + 0.01)) * 0.5;
+          const cja = clamp(ja, -18000 * w.strength, 18000 * w.strength);
+          a.omega -= cja * a.invInertia;
+          b.omega += cja * b.invInertia;
+        }
+
+        // Solve OBB vs OBB manifolds
+        for (const m of manifolds) {
+          const { a, b, nx, ny, contacts } = m;
+          const invN = 1 / contacts.length;
+          for (const c of contacts) {
+            const rax = c.x - a.x, ray = c.y - a.y;
+            const rbx = c.x - b.x, rby = c.y - b.y;
+            const vax = a.vx - a.omega * ray, vay = a.vy + a.omega * rax;
+            const vbx = b.vx - b.omega * rby, vby = b.vy + b.omega * rbx;
+            const rvx = vbx - vax, rvy = vby - vay;
+            const vn = dot(rvx, rvy, nx, ny);
+
+            // Wake sleeping partner on hard hit
+            if (iter === 0 && (Math.abs(vn) > 28 || c.depth > 3.2)) {
+              if (a.sleeping) { a.sleeping = false; a.sleepTimer = 0; }
+              if (b.sleeping) { b.sleeping = false; b.sleepTimer = 0; }
+            }
+            if (vn > 0) continue;
+
+            const raCrossN = crossVV(rax, ray, nx, ny);
+            const rbCrossN = crossVV(rbx, rby, nx, ny);
+            const invMassSum = a.invMass + b.invMass + raCrossN * raCrossN * a.invInertia + rbCrossN * rbCrossN * b.invInertia;
+            const e = Math.abs(vn) > 55 ? Math.min(a.restitution, b.restitution) : 0;
+            let j = -(1 + e) * vn / invMassSum;
+            j *= invN;
+            if (j < 0) j = 0;
+
+            const ix = j * nx, iy = j * ny;
+            if (!a.sleeping) {
+              a.vx -= ix * a.invMass; a.vy -= iy * a.invMass;
+              a.omega -= crossVV(rax, ray, ix, iy) * a.invInertia;
+            }
+            if (!b.sleeping) {
+              b.vx += ix * b.invMass; b.vy += iy * b.invMass;
+              b.omega += crossVV(rbx, rby, ix, iy) * b.invInertia;
+            }
+
+            // Record peak impact on first iteration for realistic collapse damage
+            if (iter === 0 && -vn > 95) {
+              const dmgImp = (-vn) * Math.min(a.mass, b.mass) * 0.52;
+              if (dmgImp > MATERIALS[a.material].minDmg) {
+                damageBlock(a, (dmgImp - MATERIALS[a.material].minDmg) * 0.28, c.x, c.y);
+                sfx.playImpact(a.material, Math.min(1, -vn / 420));
+              }
+              if (dmgImp > MATERIALS[b.material].minDmg) {
+                damageBlock(b, (dmgImp - MATERIALS[b.material].minDmg) * 0.28, c.x, c.y);
+              }
+            }
+
+            // Coulomb friction
+            const tx = -ny, ty = nx;
+            const vt = dot(rvx, rvy, tx, ty);
+            const raCrossT = crossVV(rax, ray, tx, ty);
+            const rbCrossT = crossVV(rbx, rby, tx, ty);
+            const invMassT = a.invMass + b.invMass + raCrossT * raCrossT * a.invInertia + rbCrossT * rbCrossT * b.invInertia;
+            let jt = -vt / invMassT * invN;
+            const mu = Math.sqrt(a.friction * b.friction);
+            jt = clamp(jt, -j * mu, j * mu);
+            const fx = jt * tx, fy = jt * ty;
+            if (!a.sleeping) {
+              a.vx -= fx * a.invMass; a.vy -= fy * a.invMass;
+              a.omega -= crossVV(rax, ray, fx, fy) * a.invInertia;
+            }
+            if (!b.sleeping) {
+              b.vx += fx * b.invMass; b.vy += fy * b.invMass;
+              b.omega += crossVV(rbx, rby, fx, fy) * b.invInertia;
+            }
+          }
+        }
+
+        // Solve ground & side wall contacts
+        for (const b of blocks) {
+          if (b.dead || b.sleeping) continue;
+          const corners = getCorners(b);
+          const groundHits = corners.filter(p => p.y > GROUND_Y);
+          if (groundHits.length) {
+            const invN = 1 / groundHits.length;
+            for (const p of groundHits) {
+              const rx = p.x - b.x, ry = p.y - b.y;
+              const vpx = b.vx - b.omega * ry;
+              const vpy = b.vy + b.omega * rx;
+              if (vpy > 0) {
+                const rCrossN = rx; // cross((rx,ry), (0,1)) = rx
+                const invMassSum = b.invMass + rCrossN * rCrossN * b.invInertia;
+                const e = vpy > 95 ? b.restitution : 0;
+                const j = Math.max(0, -(1 + e) * vpy / invMassSum) * invN;
+                b.vy -= j * b.invMass;
+                b.omega -= rCrossN * j * b.invInertia;
+
+                // Impact damage hitting concrete pad
+                if (iter === 0 && vpy > 145) {
+                  const imp = vpy * Math.sqrt(b.mass) * 0.65;
+                  if (imp > MATERIALS[b.material].minDmg) {
+                    damageBlock(b, (imp - MATERIALS[b.material].minDmg) * 0.42, p.x, GROUND_Y);
+                    sfx.playImpact(b.material, Math.min(1, vpy / 460));
+                    if (vpy > 220) spawnDust(p.x, GROUND_Y - 2, 3, 0.55);
+                  }
+                }
+                // Ground friction
+                const rCrossT = -ry; // cross((rx,ry),(1,0)) = -ry
+                const invMT = b.invMass + rCrossT * rCrossT * b.invInertia;
+                const jt = clamp(-vpx / invMT * invN, -j * (b.friction + 0.15), j * (b.friction + 0.15));
+                b.vx += jt * b.invMass;
+                b.omega += rCrossT * jt * b.invInertia;
+              }
+            }
+          }
+          // Left wall
+          for (const p of corners) {
+            if (p.x < 4) {
+              b.x += (4 - p.x) * 0.5;
+              if (b.vx < 0) b.vx *= -0.25;
+            }
+            if (p.x > WORLD_W - 4 && p.y < GROUND_Y - 40) {
+              b.x -= (p.x - (WORLD_W - 4)) * 0.5;
+              if (b.vx > 0) b.vx *= -0.25;
+            }
+          }
+        }
+      }
+
+      // 7. Integrate positions & positional correction
+      for (const b of blocks) {
+        if (b.dead || b.sleeping) continue;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.angle += b.omega * dt;
+
+        // Ground positional correction
+        const corners = getCorners(b);
+        let maxPenY = 0;
+        for (const p of corners) {
+          if (p.y > GROUND_Y) maxPenY = Math.max(maxPenY, p.y - GROUND_Y);
+        }
+        if (maxPenY > 0.2) b.y -= Math.min(maxPenY - 0.15, 16) * 0.65;
+
+        // Sleep check
+        const spd2 = b.vx * b.vx + b.vy * b.vy;
+        if (spd2 < 140 && Math.abs(b.omega) < 0.22 && !quakeTime && !stressTime) {
+          b.sleepTimer += dt;
+          if (b.sleepTimer > 0.65) {
+            b.sleeping = true;
+            b.vx = 0; b.vy = 0; b.omega = 0;
+          }
+        } else {
+          b.sleepTimer = 0;
+        }
+      }
+
+      for (const m of manifolds) {
+        const { a, b, nx, ny, contacts } = m;
+        if (a.sleeping && b.sleeping) continue;
+        let maxDepth = 0;
+        for (const c of contacts) if (c.depth > maxDepth) maxDepth = c.depth;
+        const slop = 0.35;
+        const corr = Math.max(maxDepth - slop, 0) * 0.42;
+        if (corr > 0) {
+          const invM = (a.sleeping ? 0 : a.invMass) + (b.sleeping ? 0 : b.invMass);
+          if (invM > 0) {
+            const cx = (corr / invM) * nx;
+            const cy = (corr / invM) * ny;
+            if (!a.sleeping) { a.x -= cx * a.invMass; a.y -= cy * a.invMass; }
+            if (!b.sleeping) { b.x += cx * b.invMass; b.y += cy * b.invMass; }
+          }
+        }
+      }
+
+      // 8. Right-side Rubble Crusher Pit!
+      for (const b of blocks) {
+        if (b.dead) continue;
+        if (b.x > CRUSHER_X && b.y > GROUND_Y - 85) {
+          destroyBlock(b, b.x, b.y);
+          cash += 15;
+          spawnText(CRUSHER_X + 25, GROUND_Y - 58, 'CRUSHED +$15', '#f59e0b', 12);
+        }
+      }
+
+      // Cleanup dead blocks & welds
+      blocks = blocks.filter(b => !b.dead);
+      welds = welds.filter(w => !w.dead && !w.a.dead && !w.b.dead);
+    }
+
+    // =========================================================================
+    // LEVELS / CONTRACTS / BLUEPRINTS
+    // =========================================================================
+    function addStackBlock(x, groundOffset, w, h, mat, opts = {}) {
+      const b = createBlock(x, GROUND_Y - groundOffset - h / 2, w, h, mat, { sleeping: true, isOriginal: true, ...opts });
+      blocks.push(b);
+      return b;
+    }
+
+    function autoWeldAll(strength = 1.0) {
+      for (let i = 0; i < blocks.length; i++) {
+        for (let j = i + 1; j < blocks.length; j++) {
+          const a = blocks[i], b = blocks[j];
+          const dx = Math.abs(a.x - b.x);
+          const dy = Math.abs(a.y - b.y);
+          if (dx <= a.hw + b.hw + 2.5 && dy <= a.hh + b.hh + 2.5) {
+            if ((dx < a.hw + b.hw - 2) || (dy < a.hh + b.hh - 2)) {
+              welds.push(createWeld(a, b, strength));
+            }
+          }
+        }
+      }
+    }
+
+    function buildWarehouse() {
+      const cx = 610;
+      // 3 bays of brick walls with timber roof beams & glass skylights
+      const bay = 110;
+      for (let c = -1.5; c <= 1.5; c += 1) {
+        const px = cx + c * bay;
+        addStackBlock(px, 0, 26, 84, 'brick');
+        addStackBlock(px, 84, 26, 84, 'brick');
+      }
+      // First floor beams & crates
+      for (let c = -1; c <= 1; c++) {
+        const bx = cx + c * bay;
+        addStackBlock(bx, 168, bay, 22, 'wood');
+        addStackBlock(bx - 22, 0, 36, 36, 'wood');
+        if (c === 0) addStackBlock(bx + 24, 0, 34, 42, 'tnt');
+        else addStackBlock(bx + 22, 0, 42, 42, 'glass');
+      }
+      // Second floor gable walls & roof
+      addStackBlock(cx - bay, 190, 26, 66, 'brick');
+      addStackBlock(cx, 190, 26, 66, 'concrete');
+      addStackBlock(cx + bay, 190, 26, 66, 'brick');
+      addStackBlock(cx - bay * 0.5, 256, bay + 20, 20, 'steel');
+      addStackBlock(cx + bay * 0.5, 256, bay + 20, 20, 'steel');
+      addStackBlock(cx - 55, 276, 48, 38, 'glass');
+      addStackBlock(cx, 276, 48, 38, 'concrete');
+      addStackBlock(cx + 55, 276, 48, 38, 'glass');
+      addStackBlock(cx, 314, 175, 18, 'wood');
+      autoWeldAll(0.75);
+      clearanceLineY = GROUND_Y - 125;
+      blueprintZones = [
+        { x: 460, y: GROUND_Y - 96, w: 300, h: 96, label: 'Ground Floor' },
+        { x: 500, y: GROUND_Y - 192, w: 220, h: 96, label: 'Upper Depot' },
+      ];
+    }
+
+    function buildGlassTower() {
+      const cx = 610;
+      const floors = 5;
+      const fh = 76;
+      const slabH = 18;
+      const span = 128;
+      for (let f = 0; f < floors; f++) {
+        const y0 = f * (fh + slabH);
+        // Steel perimeter columns + core concrete column
+        addStackBlock(cx - span, y0, 22, fh, 'steel');
+        addStackBlock(cx, y0, 24, fh, f < 2 ? 'concrete' : 'steel');
+        addStackBlock(cx + span, y0, 22, fh, 'steel');
+        // Glass curtain walls between columns
+        addStackBlock(cx - span * 0.5, y0 + 8, 64, fh - 16, 'glass');
+        addStackBlock(cx + span * 0.5, y0 + 8, 64, fh - 16, 'glass');
+        // Floor slab
+        addStackBlock(cx - span * 0.52, y0 + fh, span + 18, slabH, 'concrete');
+        addStackBlock(cx + span * 0.52, y0 + fh, span + 18, slabH, 'concrete');
+      }
+      // Rooftop penthouse + spire
+      const top = floors * (fh + slabH);
+      addStackBlock(cx - 48, top, 24, 52, 'concrete');
+      addStackBlock(cx + 48, top, 24, 52, 'concrete');
+      addStackBlock(cx, top + 52, 128, 18, 'steel');
+      addStackBlock(cx, top + 70, 22, 60, 'steel');
+      autoWeldAll(1.0);
+      clearanceLineY = GROUND_Y - 140;
+      blueprintZones = [];
+    }
+
+    function buildBridge() {
+      const cx = 605;
+      const piers = [-210, -70, 70, 210];
+      for (const px of piers) {
+        addStackBlock(cx + px, 0, 32, 92, 'concrete');
+        addStackBlock(cx + px, 92, 32, 92, 'brick');
+      }
+      // Cross deck spans
+      for (let i = 0; i < 3; i++) {
+        const mx = cx + (piers[i] + piers[i + 1]) * 0.5;
+        addStackBlock(mx, 184, 152, 24, 'steel');
+        addStackBlock(mx, 208, 132, 16, 'concrete');
+      }
+      // Parapets & vehicles/crates on top
+      addStackBlock(cx - 140, 224, 52, 28, 'brick');
+      addStackBlock(cx, 224, 38, 42, 'tnt');
+      addStackBlock(cx + 140, 224, 52, 28, 'brick');
+      // Center arch accent
+      addStackBlock(cx - 140, 252, 32, 54, 'wood');
+      addStackBlock(cx + 140, 252, 32, 54, 'wood');
+      addStackBlock(cx, 266, 310, 18, 'wood');
+      addStackBlock(cx - 50, 284, 48, 36, 'glass');
+      addStackBlock(cx + 50, 284, 48, 36, 'glass');
+      autoWeldAll(0.88);
+      clearanceLineY = GROUND_Y - 120;
+      blueprintZones = [];
+    }
+
+    function buildSilos() {
+      const leftX = 490, rightX = 720;
+      for (const sx of [leftX, rightX]) {
+        for (let r = 0; r < 6; r++) {
+          const y0 = r * 62;
+          addStackBlock(sx - 44, y0, 30, 62, r < 2 ? 'concrete' : 'brick');
+          addStackBlock(sx + 44, y0, 30, 62, r < 2 ? 'concrete' : 'brick');
+          if (r === 2 || r === 5) {
+            addStackBlock(sx, y0 + 62, 124, 16, 'steel');
+          }
+        }
+        // Silo dome cap
+        addStackBlock(sx, 372, 126, 20, 'concrete');
+        addStackBlock(sx, 392, 74, 32, 'steel');
+      }
+      // Catwalk bridge + explosive barrels between silos
+      addStackBlock(605, 0, 42, 46, 'tnt');
+      addStackBlock(605, 46, 42, 46, 'tnt');
+      addStackBlock(605, 210, 146, 20, 'steel');
+      addStackBlock(605, 230, 48, 42, 'glass');
+      addStackBlock(605, 365, 140, 16, 'wood');
+      autoWeldAll(0.92);
+      clearanceLineY = GROUND_Y - 135;
+      blueprintZones = [];
+    }
+
+    function buildPyramid() {
+      const cx = 610;
+      const rows = 6;
+      const size = 46;
+      for (let r = 0; r < rows; r++) {
+        const count = rows - r;
+        const startX = cx - (count - 1) * (size + 4) * 0.5;
+        for (let c = 0; c < count; c++) {
+          const mat = (r === 0) ? 'concrete' : (r === 1 || r === 2) ? 'brick' : (r === 3) ? 'wood' : (r === 4) ? 'glass' : 'tnt';
+          addStackBlock(startX + c * (size + 4), r * size, size, size, mat);
+        }
+      }
+      autoWeldAll(0.45);
+    }
+
+    function buildSimpleHouse() {
+      const cx = 610;
+      addStackBlock(cx - 88, 0, 26, 86, 'brick');
+      addStackBlock(cx + 88, 0, 26, 86, 'brick');
+      addStackBlock(cx - 32, 0, 48, 48, 'glass');
+      addStackBlock(cx + 32, 0, 48, 48, 'wood');
+      addStackBlock(cx, 86, 210, 22, 'wood');
+      addStackBlock(cx - 72, 108, 24, 72, 'wood');
+      addStackBlock(cx + 72, 108, 24, 72, 'wood');
+      addStackBlock(cx, 108, 52, 46, 'glass');
+      addStackBlock(cx, 180, 185, 22, 'concrete');
+      addStackBlock(cx, 202, 105, 32, 'brick');
+      autoWeldAll(0.7);
+    }
+
+    function clearWorld() {
+      levelEpoch++;
+      blocks = []; welds = []; c4s = []; particles = []; shockwaves = []; floatingTexts = [];
+      magnet.grabbed = null;
+      contractCompleted = false;
+      stressTime = 0;
+      quakeTime = 0;
+      victoryModal.classList.add('hidden');
+      stressBanner.classList.add('hidden');
+      crane.ball.x = 165; crane.ball.y = 365; crane.ball.vx = 0; crane.ball.vy = 0;
+      crane.trolleyX = 165; crane.targetX = 165; crane.ropeLen = 295; crane.ball.trail = [];
+      dozer.x = 110; dozer.vx = 0; dozer.active = false;
+    }
+
+    function loadLevel(id) {
+      currentLevelId = id;
+      levelSelect.value = id;
+      clearWorld();
+      sandboxBar.classList.toggle('hidden', id !== 'sandbox');
+
+      if (id === 'warehouse') {
+        cash = 2200;
+        levelPhase = 'demo';
+        buildWarehouse();
+        setMode('demo');
+      } else if (id === 'tower') {
+        cash = 2800;
+        levelPhase = 'demo';
+        buildGlassTower();
+        setMode('demo');
+      } else if (id === 'bridge') {
+        cash = 2500;
+        levelPhase = 'demo';
+        buildBridge();
+        setMode('demo');
+      } else if (id === 'silos') {
+        cash = 2600;
+        levelPhase = 'demo';
+        buildSilos();
+        setMode('demo');
+      } else if (id === 'buildpad') {
+        cash = 2600;
+        levelPhase = 'build';
+        clearanceLineY = null;
+        blueprintZones = [
+          { x: 460, y: GROUND_Y - 120, w: 300, h: 120, label: 'Base Structure' },
+          { x: 500, y: GROUND_Y - 240, w: 220, h: 120, label: 'Upper Floors' },
+          { x: 550, y: GROUND_Y - 330, w: 120, h: 90, label: 'Crown' },
+        ];
+        setMode('build');
+      } else if (id === 'sandbox') {
+        cash = 999999;
+        levelPhase = 'sandbox';
+        clearanceLineY = null;
+        blueprintZones = [];
+        buildSimpleHouse();
+        setMode('demo');
+      }
+      initialDemoBlocks = blocks.filter(b => b.isOriginal).length;
+      updateC4UI();
+      updateHUD();
+    }
+
+    // =========================================================================
+    // PROGRESS, GOALS & CONTRACT COMPLETION
+    // =========================================================================
+    function calcDemoProgress() {
+      if (initialDemoBlocks === 0 || !clearanceLineY) return 0;
+      let cleared = initialDemoBlocks;
+      let stillHigh = 0;
+      for (const b of blocks) {
+        if (!b.isOriginal || b.dead) continue;
+        cleared--;
+        if (b.y - b.hh < clearanceLineY) stillHigh++;
+      }
+      const destroyedRatio = cleared / initialDemoBlocks;
+      const heightRatio = 1 - Math.min(1, stillHigh / Math.max(1, initialDemoBlocks * 0.55));
+      return clamp(Math.round(Math.max(destroyedRatio, destroyedRatio * 0.55 + heightRatio * 0.45) * 100), 0, 100);
+    }
+
+    function calcBuildProgress() {
+      if (!blueprintZones.length) return 0;
+      let totalArea = 0, coveredArea = 0;
+      for (const z of blueprintZones) {
+        // Sample grid inside zone for super fast, accurate coverage
+        const cols = Math.max(3, Math.round(z.w / 28));
+        const rows = Math.max(2, Math.round(z.h / 28));
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const px = z.x + ((c + 0.5) / cols) * z.w;
+            const py = z.y + ((r + 0.5) / rows) * z.h;
+            totalArea++;
+            if (blocks.some(b => !b.dead && pointInBox(b, px, py, 6))) {
+              coveredArea++;
+            }
+          }
+        }
+      }
+      return clamp(Math.round((coveredArea / Math.max(1, totalArea)) * 100), 0, 100);
+    }
+
+    function checkContractVictory() {
+      if (contractCompleted || currentLevelId === 'sandbox') return;
+      if (levelPhase === 'demo' && clearanceLineY) {
+        const pct = calcDemoProgress();
+        if (pct >= 78) {
+          contractCompleted = true;
+          const bonus = 500;
+          cash += bonus;
+          sfx.playVictory();
+          showVictory(
+            'SITE CLEARED!',
+            currentLevelId === 'warehouse'
+              ? 'Great demolition! Ready to construct the new Depot on the cleared pad?'
+              : 'Structure demolished below the grade clearance line!',
+            `+$${bonus}`,
+            `${pct}%`,
+            currentLevelId === 'warehouse'
+              ? [
+                  { label: '🏗 Start Build Phase', cls: 'bg-amber-500 hover:bg-amber-400 text-slate-950', action: () => { victoryModal.classList.add('hidden'); contractCompleted = false; levelPhase = 'build'; clearanceLineY = null; setMode('build'); } },
+                  { label: 'Keep Smashing', cls: 'bg-[var(--background)] border border-[var(--border)]', action: () => victoryModal.classList.add('hidden') }
+                ]
+              : [
+                  { label: 'Next Contract →', cls: 'bg-amber-500 hover:bg-amber-400 text-slate-950', action: () => nextContract() },
+                  { label: 'Keep Smashing', cls: 'bg-[var(--background)] border border-[var(--border)]', action: () => victoryModal.classList.add('hidden') }
+                ]
+          );
+        }
+      } else if (levelPhase === 'build' && blueprintZones.length) {
+        const pct = calcBuildProgress();
+        if (pct >= 75) {
+          contractCompleted = true;
+          const bonus = 850;
+          cash += bonus;
+          sfx.playVictory();
+          showVictory(
+            'BUILD APPROVED!',
+            'Blueprint coverage met! Run a Stress Test to check durability, or move to the next site.',
+            `+$${bonus}`,
+            `${pct}%`,
+            [
+              { label: '⚡ Stress Test', cls: 'bg-sky-600 hover:bg-sky-500 text-white', action: () => { victoryModal.classList.add('hidden'); startStressTest(); } },
+              { label: 'Next Contract →', cls: 'bg-amber-500 hover:bg-amber-400 text-slate-950', action: () => nextContract() },
+              { label: 'Keep Building', cls: 'bg-[var(--background)] border border-[var(--border)]', action: () => victoryModal.classList.add('hidden') },
+            ]
+          );
+        }
+      }
+    }
+
+    function nextContract() {
+      const order = ['warehouse', 'tower', 'bridge', 'silos', 'buildpad', 'sandbox'];
+      const i = order.indexOf(currentLevelId);
+      loadLevel(order[(i + 1) % order.length]);
+    }
+
+    function showVictory(title, subtitle, earned, score, actions) {
+      $('victoryTitle').textContent = title;
+      $('victorySubtitle').textContent = subtitle;
+      $('victoryCash').textContent = earned;
+      $('victoryScore').textContent = score;
+      const box = $('victoryActions');
+      box.innerHTML = '';
+      for (const act of actions) {
+        const btn = document.createElement('button');
+        btn.textContent = act.label;
+        btn.className = `px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${act.cls}`;
+        btn.onclick = act.action;
+        box.appendChild(btn);
+      }
+      victoryModal.classList.remove('hidden');
+    }
+
+    function startStressTest() {
+      if (stressTime > 0) return;
+      stressTime = 3.0;
+      quakeTime = 3.0;
+      stressBanner.classList.remove('hidden');
+      sfx.playImpact('steel', 0.9);
+      spawnText(WORLD_W * 0.5, 160, 'SEISMIC STRESS TEST!', '#f59e0b', 20);
+    }
+
+    // =========================================================================
+    // UI & MODE SWITCHING
+    // =========================================================================
+    function setMode(m) {
+      mode = m;
+      const isDemo = mode === 'demo';
+      demoToolbar.classList.toggle('hidden', !isDemo);
+      buildToolbar.classList.toggle('hidden', isDemo);
+      modeDemoBtn.className = `px-2.5 py-1 text-xs font-bold rounded transition-colors cursor-pointer ${isDemo ? 'bg-amber-500 text-slate-950' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+      modeBuildBtn.className = `px-2.5 py-1 text-xs font-bold rounded transition-colors cursor-pointer ${!isDemo ? 'bg-emerald-500 text-slate-950' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`;
+      updateHint();
+      updateC4UI();
+    }
+
+    function updateHint() {
+      if (mode === 'demo') {
+        const hints = {
+          ball: 'Drag & swing the Wrecking Ball straight through structures!',
+          c4: 'Click any block to plant C4 • Press Space or Detonate to blast!',
+          hammer: 'Hold click on any wall or pillar to break it surgically.',
+          dozer: 'Click & drag horizontally along the ground to plow rubble right into the Crusher!',
+          magnet: 'Click & grab loose blocks, swing, and fling them!',
+        };
+        hintBadge.textContent = hints[demoTool];
+      } else {
+        hintBadge.textContent = `Click to place ${MATERIALS[buildMat].label} ${buildShape} • Right-click to remove • Weld: ${weldEnabled ? 'ON' : 'OFF'}`;
+      }
+    }
+
+    function updateC4UI() {
+      const n = c4s.length;
+      c4CountDock.textContent = n;
+      c4CountFloat.textContent = n;
+      detonateBtn.disabled = n === 0;
+      floatingDetonate.classList.toggle('hidden', n === 0);
+    }
+
+    function updateHUD() {
+      cashDisplay.textContent = currentLevelId === 'sandbox' ? '∞' : `$${cash.toLocaleString()}`;
+      blockCount.textContent = blocks.length;
+      if (currentLevelId === 'sandbox') {
+        goalLabel.textContent = 'Sandbox';
+        goalBar.style.width = '100%';
+        goalBar.className = 'h-full bg-sky-500 transition-all duration-200';
+        goalPct.textContent = 'FREE';
+      } else if (levelPhase === 'build' || (mode === 'build' && blueprintZones.length)) {
+        const pct = calcBuildProgress();
+        goalLabel.textContent = 'Blueprint';
+        goalBar.style.width = `${pct}%`;
+        goalBar.className = 'h-full bg-emerald-500 transition-all duration-200';
+        goalPct.textContent = `${pct}%`;
+      } else {
+        const pct = calcDemoProgress();
+        goalLabel.textContent = 'Cleared';
+        goalBar.style.width = `${pct}%`;
+        goalBar.className = 'h-full bg-amber-500 transition-all duration-200';
+        goalPct.textContent = `${pct}%`;
+      }
+    }
+
+    // Wire toolbar events
+    modeDemoBtn.onclick = () => { sfx.unlock(); setMode('demo'); };
+    modeBuildBtn.onclick = () => { sfx.unlock(); setMode('build'); };
+    levelSelect.onchange = () => { sfx.unlock(); loadLevel(levelSelect.value); };
+    $('resetBtn').onclick = () => { sfx.unlock(); loadLevel(currentLevelId); };
+    $('skyBtn').onclick = () => {
+      skyIdx = (skyIdx + 1) % SKY_MODES.length;
+      $('skyIcon').textContent = skyIdx === 0 ? '☀️' : skyIdx === 1 ? '🌇' : '🌙';
+    };
+    $('soundBtn').onclick = () => {
+      sfx.enabled = !sfx.enabled;
+      $('soundIcon').textContent = sfx.enabled ? '🔊' : '🔇';
+      if (sfx.enabled) sfx.unlock();
+    };
+
+    document.querySelectorAll('[data-tool]').forEach(btn => {
+      btn.onclick = () => {
+        sfx.unlock();
+        demoTool = btn.dataset.tool;
+        document.querySelectorAll('[data-tool]').forEach(b => {
+          const active = b.dataset.tool === demoTool;
+          b.className = `tool-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+            active
+              ? 'bg-amber-500 text-slate-950 border-amber-400'
+              : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500'
+          }`;
+        });
+        updateHint();
+      };
+    });
+
+    document.querySelectorAll('[data-mat]').forEach(btn => {
+      btn.onclick = () => {
+        sfx.unlock();
+        buildMat = btn.dataset.mat;
+        document.querySelectorAll('[data-mat]').forEach(b => {
+          const active = b.dataset.mat === buildMat;
+          b.className = `tool-btn flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+            active
+              ? 'bg-amber-500 text-slate-950 border-amber-400'
+              : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-amber-500'
+          }`;
+        });
+        updateHint();
+      };
+    });
+
+    document.querySelectorAll('[data-shape]').forEach(btn => {
+      btn.onclick = () => {
+        sfx.unlock();
+        buildShape = btn.dataset.shape;
+        document.querySelectorAll('[data-shape]').forEach(b => {
+          const active = b.dataset.shape === buildShape;
+          b.className = `px-2 py-1 text-xs font-bold rounded cursor-pointer ${
+            active ? 'bg-amber-500 text-slate-950' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+          }`;
+        });
+        updateHint();
+      };
+    });
+
+    $('snapToggle').onclick = () => {
+      snapEnabled = !snapEnabled;
+      $('snapToggle').className = `tool-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+        snapEnabled ? 'bg-emerald-600/20 text-emerald-500 border-emerald-500/50' : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
+      }`;
+    };
+    $('weldToggle').onclick = () => {
+      weldEnabled = !weldEnabled;
+      $('weldToggle').className = `tool-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+        weldEnabled ? 'bg-emerald-600/20 text-emerald-500 border-emerald-500/50' : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
+      }`;
+      updateHint();
+    };
+    $('stressBtn').onclick = () => { sfx.unlock(); startStressTest(); };
+
+    function detonateAllC4() {
+      if (!c4s.length) return;
+      sfx.unlock();
+      const queue = c4s.slice();
+      const ep = levelEpoch;
+      c4s = [];
+      updateC4UI();
+      queue.forEach((c, idx) => {
+        setTimeout(() => {
+          if (ep !== levelEpoch) return;
+          const pos = c.block && !c.block.dead ? localToWorld(c.block, c.lx, c.ly) : { x: c.x, y: c.y };
+          triggerExplosion(pos.x, pos.y, 200, 1.25);
+        }, idx * 145);
+      });
+    }
+    detonateBtn.onclick = detonateAllC4;
+    floatingDetonate.onclick = detonateAllC4;
+
+    $('quakeBtn').onclick = () => {
+      sfx.unlock();
+      quakeTime = 2.6;
+      sfx.playExplosion(0.65);
+      spawnText(WORLD_W * 0.5, 160, 'EARTHQUAKE!', '#ef4444', 20);
+    };
+
+    $('meteorBtn').onclick = () => {
+      sfx.unlock();
+      const dropX = 430 + Math.random() * 360;
+      const b = createBlock(dropX, 45, 76, 56, 'concrete', { vy: 220, sleeping: false, omega: (Math.random() - 0.5) * 4 });
+      b.mass = 24; b.invMass = 1 / 24; b.hp = 600; b.maxHp = 600;
+      blocks.push(b);
+      sfx.playPlace('concrete');
+    };
+
+    // Sandbox spawners
+    document.querySelectorAll('[data-spawn]').forEach(btn => {
+      btn.onclick = () => {
+        sfx.unlock();
+        const k = btn.dataset.spawn;
+        if (k === 'clear') { blocks = []; welds = []; c4s = []; return; }
+        if (k === 'house') buildSimpleHouse();
+        else if (k === 'tower') buildGlassTower();
+        else if (k === 'bridge') buildBridge();
+        else if (k === 'pyramid') buildPyramid();
+        sfx.playPlace('concrete');
+      };
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space') { e.preventDefault(); detonateAllC4(); }
+      else if (e.key === 'r' || e.key === 'R') loadLevel(currentLevelId);
+      else if (e.key === '1' && mode === 'build') document.querySelector('[data-shape="block"]').click();
+      else if (e.key === '2' && mode === 'build') document.querySelector('[data-shape="beam"]').click();
+      else if (e.key === '3' && mode === 'build') document.querySelector('[data-shape="pillar"]').click();
+    });
+
+    // =========================================================================
+    // POINTER INTERACTIONS
+    // =========================================================================
+    function getSnapPos(wx, wy, w, h) {
+      if (!snapEnabled) return { x: wx, y: Math.min(wy, GROUND_Y - h / 2) };
+      const g = 16;
+      const x = Math.round(wx / g) * g;
+      // Snap bottom cleanly to ground when close
+      let y = Math.round(wy / g) * g;
+      if (GROUND_Y - (y + h / 2) < 18) y = GROUND_Y - h / 2;
+      y = Math.min(y, GROUND_Y - h / 2);
+      return { x, y };
+    }
+
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    canvas.addEventListener('pointerdown', e => {
+      sfx.unlock();
+      const pt = screenToWorld(e.clientX, e.clientY);
+      pointer.x = pt.x; pointer.y = pt.y;
+      pointer.prevX = pt.x; pointer.prevY = pt.y;
+      pointer.down = e.button === 0;
+      pointer.rightDown = e.button === 2;
+      canvas.setPointerCapture(e.pointerId);
+
+      // Right click in Build mode removes block
+      if (mode === 'build' && e.button === 2) {
+        for (let i = blocks.length - 1; i >= 0; i--) {
+          const b = blocks[i];
+          if (pointInBox(b, pt.x, pt.y, 4)) {
+            if (b.isBuilt) cash += Math.round(MATERIALS[b.material].cost * 0.75);
+            spawnDust(b.x, b.y, 4, 0.5);
+            b.dead = true;
+            wakeRegion(b.x, b.y, 120);
+            sfx.playPlace(b.material);
+            break;
+          }
+        }
+        return;
+      }
+
+      if (mode === 'build' && e.button === 0) {
+        const sh = SHAPES[buildShape];
+        const pos = getSnapPos(pt.x, pt.y, sh.w, sh.h);
+        if (pos.x < 30 || pos.x > CRUSHER_X - 35 || pos.y < 70) return;
+        const cost = MATERIALS[buildMat].cost;
+        if (currentLevelId !== 'sandbox' && cash < cost) {
+          spawnText(pos.x, pos.y - 20, 'LOW BUDGET!', '#ef4444', 13);
+          return;
+        }
+        // Check overlap so player doesn't stack inside solid block
+        const temp = { x: pos.x, y: pos.y, hw: sh.w / 2 - 3, hh: sh.h / 2 - 3, angle: 0 };
+        const overlaps = blocks.some(b => !b.dead && Math.abs(b.x - temp.x) < b.hw + temp.hw && Math.abs(b.y - temp.y) < b.hh + temp.hh);
+        if (overlaps) return;
+
+        if (currentLevelId !== 'sandbox') cash -= cost;
+        const nb = createBlock(pos.x, pos.y, sh.w, sh.h, buildMat, { sleeping: true, isBuilt: true });
+        blocks.push(nb);
+        if (weldEnabled) {
+          const wc = autoWeldBlock(nb, blocks, 1.15, 6);
+          if (wc > 0) spawnSparks(pos.x, pos.y, 4, '#38bdf8');
+        } else {
+          nb.sleeping = false;
+        }
+        sfx.playPlace(buildMat);
+        spawnDust(pos.x, pos.y + sh.h / 2, 3, 0.45);
+        return;
+      }
+
+      // DEMO MODE pointerdown
+      if (mode === 'demo' && e.button === 0) {
+        if (demoTool === 'ball') {
+          crane.dragging = true;
+          crane.targetX = clamp(pt.x, 85, WORLD_W - 110);
+        } else if (demoTool === 'c4') {
+          if (currentLevelId !== 'sandbox' && cash < 100) {
+            spawnText(pt.x, pt.y - 16, 'NEED $100!', '#ef4444', 13);
+            return;
+          }
+          // Attach to clicked block or ground
+          let host = null;
+          for (let i = blocks.length - 1; i >= 0; i--) {
+            if (pointInBox(blocks[i], pt.x, pt.y, 6)) { host = blocks[i]; break; }
+          }
+          if (currentLevelId !== 'sandbox') cash -= 100;
+          const loc = host ? worldToLocal(host, pt.x, pt.y) : { x: 0, y: 0 };
+          c4s.push({ block: host, lx: loc.x, ly: loc.y, x: pt.x, y: Math.min(pt.y, GROUND_Y - 6), beepTimer: 0.1 });
+          sfx.playBeep(980);
+          spawnSparks(pt.x, pt.y, 4, '#ef4444');
+          updateC4UI();
+        } else if (demoTool === 'dozer') {
+          dozer.active = true;
+          dozer.targetX = pt.x;
+        } else if (demoTool === 'magnet') {
+          for (let i = blocks.length - 1; i >= 0; i--) {
+            const b = blocks[i];
+            if (pointInBox(b, pt.x, pt.y, 12)) {
+              magnet.grabbed = b;
+              magnet.offsetX = b.x - pt.x;
+              magnet.offsetY = b.y - pt.y;
+              b.sleeping = false;
+              sfx.playBeep(540);
+              break;
+            }
+          }
+        }
+      }
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      const pt = screenToWorld(e.clientX, e.clientY);
+      pointer.prevX = pointer.x; pointer.prevY = pointer.y;
+      pointer.x = pt.x; pointer.y = pt.y;
+      if (mode === 'demo' && demoTool === 'dozer' && dozer.active) {
+        dozer.targetX = pt.x;
+      }
+    });
+
+    function releasePointer() {
+      pointer.down = false;
+      pointer.rightDown = false;
+      crane.dragging = false;
+      dozer.active = false;
+      magnet.grabbed = null;
+    }
+    window.addEventListener('pointerup', releasePointer);
+    window.addEventListener('pointercancel', releasePointer);
+
+    // Continuous Jackhammer drilling when holding click
+    function updateHammer(dt) {
+      if (mode !== 'demo' || demoTool !== 'hammer' || !pointer.down) return;
+      let hit = false;
+      for (let i = blocks.length - 1; i >= 0; i--) {
+        const b = blocks[i];
+        if (b.dead) continue;
+        if (pointInBox(b, pointer.x, pointer.y, 18)) {
+          hit = true;
+          b.sleeping = false; b.sleepTimer = 0;
+          b.vx += (Math.random() - 0.5) * 90;
+          b.vy -= 25;
+          b.omega += (Math.random() - 0.5) * 1.4;
+          damageBlock(b, 260 * dt, pointer.x, pointer.y);
+          if (Math.random() < 0.65) spawnDebris(pointer.x, pointer.y, b.material, 1, 160);
+          if (Math.random() < 0.4) spawnSparks(pointer.x, pointer.y, 2, '#fde047');
+          wakeRegion(b.x, b.y, 95);
+          shakeMag = Math.max(shakeMag, 3.2);
+          sfx.playHammer();
+          break;
+        }
+      }
+      if (!hit && pointer.y > GROUND_Y - 12) {
+        spawnDust(pointer.x, GROUND_Y, 1, 0.35);
+      }
+    }
+
+    // =========================================================================
+    // RENDERING
+    // =========================================================================
+    function drawSkyAndBackdrop() {
+      const sky = SKY_MODES[skyIdx];
+      const g = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+      if (sky === 'day') {
+        g.addColorStop(0, '#3886c9');
+        g.addColorStop(0.58, '#8ec5e8');
+        g.addColorStop(1, '#dceef9');
+      } else if (sky === 'sunset') {
+        g.addColorStop(0, '#2c2559');
+        g.addColorStop(0.45, '#b64f5e');
+        g.addColorStop(0.82, '#f59e56');
+        g.addColorStop(1, '#fde3a7');
+      } else {
+        g.addColorStop(0, '#0b1426');
+        g.addColorStop(0.65, '#192a46');
+        g.addColorStop(1, '#263a59');
+      }
+      ctx.fillStyle = g;
+      ctx.fillRect(-400, -400, WORLD_W + 800, WORLD_H + 800);
+
+      // Sun / Moon
+      const sunX = 950, sunY = sky === 'sunset' ? 320 : 120;
+      const sg = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, sky === 'night' ? 90 : 130);
+      if (sky === 'night') {
+        sg.addColorStop(0, 'rgba(241,245,249,0.95)');
+        sg.addColorStop(0.3, 'rgba(186,230,253,0.28)');
+        sg.addColorStop(1, 'rgba(186,230,253,0)');
+      } else if (sky === 'sunset') {
+        sg.addColorStop(0, 'rgba(255,247,205,0.95)');
+        sg.addColorStop(0.4, 'rgba(251,146,60,0.45)');
+        sg.addColorStop(1, 'rgba(251,146,60,0)');
+      } else {
+        sg.addColorStop(0, 'rgba(255,253,230,0.95)');
+        sg.addColorStop(0.35, 'rgba(254,240,138,0.35)');
+        sg.addColorStop(1, 'rgba(254,240,138,0)');
+      }
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(sunX, sunY, 130, 0, Math.PI * 2); ctx.fill();
+
+      // Night stars
+      if (sky === 'night') {
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        for (let i = 0; i < 42; i++) {
+          const sx = (i * 197 + 41) % WORLD_W;
+          const sy = (i * 89 + 23) % 290;
+          const twinkle = 0.5 + 0.5 * Math.sin(frameTime * 2 + i);
+          ctx.globalAlpha = twinkle * 0.8;
+          ctx.fillRect(sx, sy, 2, 2);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Drifting clouds
+      ctx.fillStyle = sky === 'day' ? 'rgba(255,255,255,0.75)' : sky === 'sunset' ? 'rgba(255,214,175,0.45)' : 'rgba(148,163,184,0.16)';
+      for (const c of clouds) {
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y, c.w * 0.5, 18, 0, 0, Math.PI * 2);
+        ctx.ellipse(c.x - c.w * 0.25, c.y + 4, c.w * 0.3, 14, 0, 0, Math.PI * 2);
+        ctx.ellipse(c.x + c.w * 0.25, c.y + 6, c.w * 0.28, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Distant skyline silhouettes (industrial depth)
+      const silhouetteCol = sky === 'day' ? 'rgba(100,130,160,0.34)' : sky === 'sunset' ? 'rgba(54,28,60,0.52)' : 'rgba(10,18,32,0.82)';
+      ctx.fillStyle = silhouetteCol;
+      const bldgs = [
+        [20, 120, 72], [100, 195, 58], [166, 95, 86], [260, 160, 62],
+        [340, 105, 95], [760, 150, 68], [840, 225, 64], [912, 135, 88],
+        [1015, 175, 70], [1095, 110, 90]
+      ];
+      for (const [bx, bh, bw] of bldgs) {
+        ctx.fillRect(bx, GROUND_Y - bh, bw, bh);
+        if (sky === 'night') {
+          ctx.fillStyle = 'rgba(253,224,71,0.35)';
+          for (let wy = GROUND_Y - bh + 12; wy < GROUND_Y - 16; wy += 18) {
+            for (let wx = bx + 10; wx < bx + bw - 12; wx += 14) {
+              if (((wx * 3 + wy * 7) % 11) > 4) ctx.fillRect(wx, wy, 5, 8);
+            }
+          }
+          ctx.fillStyle = silhouetteCol;
+        }
+      }
+
+      // Background construction gantry rail (holds the wrecking crane trolley!)
+      ctx.strokeStyle = sky === 'night' ? '#334155' : 'rgba(51,65,85,0.65)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, 56); ctx.lineTo(WORLD_W, 56);
+      ctx.moveTo(0, 68); ctx.lineTo(WORLD_W, 68);
+      ctx.stroke();
+      ctx.lineWidth = 1.5;
+      for (let x = 0; x < WORLD_W; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x, 56); ctx.lineTo(x + 14, 68);
+        ctx.lineTo(x + 28, 56);
+        ctx.stroke();
+      }
+      // Left crane tower mast
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(14, 56, 12, GROUND_Y - 56);
+      ctx.fillRect(36, 56, 12, GROUND_Y - 56);
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 2;
+      for (let y = 60; y < GROUND_Y; y += 36) {
+        ctx.beginPath();
+        ctx.moveTo(20, y); ctx.lineTo(42, y + 36);
+        ctx.moveTo(42, y); ctx.lineTo(20, y + 36);
+        ctx.stroke();
+      }
+
+      // Site floodlights in Night mode
+      if (sky === 'night') {
+        const lg = ctx.createRadialGradient(600, GROUND_Y - 260, 20, 600, GROUND_Y - 120, 420);
+        lg.addColorStop(0, 'rgba(254,249,195,0.20)');
+        lg.addColorStop(1, 'rgba(254,249,195,0)');
+        ctx.fillStyle = lg;
+        ctx.fillRect(140, 60, 920, GROUND_Y - 60);
+      }
+    }
+
+    function drawGroundAndSite() {
+      // Earth subsurface
+      ctx.fillStyle = '#3b332b';
+      ctx.fillRect(-400, GROUND_Y, WORLD_W + 800, 400);
+
+      // Asphalt / dirt layer
+      const gg = ctx.createLinearGradient(0, GROUND_Y, 0, GROUND_Y + 26);
+      gg.addColorStop(0, '#57534e');
+      gg.addColorStop(1, '#292524');
+      ctx.fillStyle = gg;
+      ctx.fillRect(-400, GROUND_Y, WORLD_W + 800, 28);
+
+      // Concrete foundation pad in center
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(320, GROUND_Y, 580, 14);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(320, GROUND_Y + 12, 580, 4);
+
+      // Subtle ruler ticks on foundation pad
+      ctx.strokeStyle = 'rgba(30,41,59,0.25)';
+      ctx.lineWidth = 1;
+      for (let x = 336; x < 900; x += 32) {
+        ctx.beginPath(); ctx.moveTo(x, GROUND_Y); ctx.lineTo(x, GROUND_Y + 6); ctx.stroke();
+      }
+
+      // Safety cones & barricade
+      for (const cx of [285, 925]) {
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, GROUND_Y);
+        ctx.lineTo(cx - 3, GROUND_Y - 22);
+        ctx.lineTo(cx + 3, GROUND_Y - 22);
+        ctx.lineTo(cx + 10, GROUND_Y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(cx - 5.5, GROUND_Y - 12, 11, 4);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(cx - 13, GROUND_Y - 3, 26, 3);
+      }
+
+      // Right-side Rubble Crusher Pit
+      ctx.save();
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(CRUSHER_X - 4, GROUND_Y - 52, 95, 56);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(CRUSHER_X - 6, GROUND_Y - 56, 99, 6);
+      // Spinning saw gears
+      for (let i = 0; i < 2; i++) {
+        const gx = CRUSHER_X + 24 + i * 38;
+        const gy = GROUND_Y - 24;
+        ctx.save();
+        ctx.translate(gx, gy);
+        ctx.rotate(frameTime * (i === 0 ? 3.5 : -3.5));
+        ctx.fillStyle = '#64748b';
+        ctx.beginPath();
+        for (let t = 0; t < 8; t++) {
+          const a = (t / 8) * Math.PI * 2;
+          ctx.lineTo(Math.cos(a) * 16, Math.sin(a) * 16);
+          ctx.lineTo(Math.cos(a + 0.25) * 10, Math.sin(a + 0.25) * 10);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('CRUSHER', CRUSHER_X + 44, GROUND_Y - 62);
+      ctx.restore();
+
+      // Demo clearance grade line
+      if (clearanceLineY && levelPhase === 'demo') {
+        ctx.save();
+        ctx.setLineDash([10, 8]);
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(310, clearanceLineY);
+        ctx.lineTo(920, clearanceLineY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(15,23,42,0.75)';
+        ctx.fillRect(312, clearanceLineY - 20, 128, 17);
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('CLEAR BELOW LINE', 318, clearanceLineY - 8);
+        ctx.restore();
+      }
+
+      // Build Blueprint ghost overlays
+      if (blueprintZones.length && (levelPhase === 'build' || mode === 'build')) {
+        ctx.save();
+        for (const z of blueprintZones) {
+          ctx.fillStyle = 'rgba(14, 165, 233, 0.12)';
+          ctx.fillRect(z.x, z.y, z.w, z.h);
+          ctx.setLineDash([8, 6]);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(z.x, z.y, z.w, z.h);
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(z.label.toUpperCase(), z.x + 8, z.y + 16);
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawBlock(b) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.angle);
+
+      const hw = b.hw, hh = b.hh;
+      const m = MATERIALS[b.material];
+
+      if (b.material === 'concrete' || b.material === 'brick' || b.material === 'wood') {
+        const pat = ctx.createPattern(TEX[b.material], 'repeat');
+        ctx.fillStyle = pat || m.color;
+        ctx.fillRect(-hw, -hh, b.w, b.h);
+        // Subtle bevel shading
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(-hw, -hh, b.w, 3);
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        ctx.fillRect(-hw, hh - 3, b.w, 3);
+        if (b.material === 'concrete' && b.w >= 40 && b.h >= 40) {
+          ctx.fillStyle = 'rgba(51,65,85,0.45)';
+          ctx.beginPath();
+          ctx.arc(-hw + 8, -hh + 8, 2, 0, Math.PI * 2);
+          ctx.arc(hw - 8, -hh + 8, 2, 0, Math.PI * 2);
+          ctx.arc(-hw + 8, hh - 8, 2, 0, Math.PI * 2);
+          ctx.arc(hw - 8, hh - 8, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (b.material === 'steel') {
+        const sg = ctx.createLinearGradient(0, -hh, 0, hh);
+        sg.addColorStop(0, '#6b7a8c');
+        sg.addColorStop(0.5, '#475569');
+        sg.addColorStop(1, '#334155');
+        ctx.fillStyle = sg;
+        ctx.fillRect(-hw, -hh, b.w, b.h);
+        // I-beam recessed web
+        if (b.w > b.h * 1.6) {
+          ctx.fillStyle = 'rgba(15,23,42,0.32)';
+          ctx.fillRect(-hw + 4, -hh + 5, b.w - 8, b.h - 10);
+        } else if (b.h > b.w * 1.6) {
+          ctx.fillStyle = 'rgba(15,23,42,0.32)';
+          ctx.fillRect(-hw + 5, -hh + 4, b.w - 10, b.h - 8);
+        }
+        // Corner rivets
+        ctx.fillStyle = '#cbd5e1';
+        for (const [rx, ry] of [[-hw+5,-hh+5],[hw-5,-hh+5],[-hw+5,hh-5],[hw-5,hh-5]]) {
+          ctx.beginPath(); ctx.arc(rx, ry, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (b.material === 'glass') {
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.56)';
+        ctx.fillRect(-hw, -hh, b.w, b.h);
+        // Specular diagonal glint
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
+        ctx.beginPath();
+        ctx.moveTo(-hw + 4, -hh + 2);
+        ctx.lineTo(-hw + 16, -hh + 2);
+        ctx.lineTo(-hw + 2, hh - 2);
+        ctx.lineTo(-hw + 2, hh - 14);
+        ctx.closePath();
+        ctx.fill();
+      } else if (b.material === 'tnt') {
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(-hw, -hh, b.w, b.h);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-hw, -8, b.w, 16);
+        ctx.fillStyle = '#1e293b';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('TNT', 0, 1);
+      }
+
+      // Impact hit flash
+      if (b.flash > 0.05) {
+        ctx.fillStyle = `rgba(255,255,255,${b.flash * 0.35})`;
+        ctx.fillRect(-hw, -hh, b.w, b.h);
+      }
+
+      // Progressive crack overlays
+      const dmgRatio = 1 - b.hp / b.maxHp;
+      if (dmgRatio > 0.18) {
+        const lines = Math.min(b.cracks.length, Math.ceil(dmgRatio * 6));
+        ctx.strokeStyle = b.material === 'glass' ? 'rgba(255,255,255,0.85)' : 'rgba(15,23,42,0.78)';
+        ctx.lineWidth = dmgRatio > 0.6 ? 1.8 : 1.1;
+        for (let i = 0; i < lines; i++) {
+          const cr = b.cracks[i];
+          const mx = Math.cos(cr.a) * cr.mid * hw;
+          const my = Math.sin(cr.a) * cr.mid * hh;
+          const ex = Math.cos(cr.a + cr.bend) * cr.len * hw;
+          const ey = Math.sin(cr.a + cr.bend) * cr.len * hh;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(mx, my);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
+      }
+
+      // Crisp border outline
+      ctx.strokeStyle = m.stroke;
+      ctx.lineWidth = b.material === 'glass' ? 2 : 1.5;
+      ctx.strokeRect(-hw, -hh, b.w, b.h);
+
+      ctx.restore();
+    }
+
+    function drawWelds() {
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+      ctx.strokeStyle = 'rgba(30, 41, 59, 0.65)';
+      ctx.lineWidth = 1;
+      for (const w of welds) {
+        if (w.dead) continue;
+        const pa = localToWorld(w.a, w.la.x, w.la.y);
+        ctx.beginPath();
+        ctx.arc(pa.x, pa.y, 2.5, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+    }
+
+    function drawC4s() {
+      for (const c of c4s) {
+        const pos = c.block && !c.block.dead ? localToWorld(c.block, c.lx, c.ly) : { x: c.x, y: c.y };
+        ctx.save();
+        ctx.translate(pos.x, pos.y);
+        if (c.block) ctx.rotate(c.block.angle);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-10, -7, 20, 14);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-6, -7, 3, 14);
+        ctx.fillRect(3, -7, 3, 14);
+        // Blinking LED
+        const on = Math.sin(frameTime * 14 + pos.x) > 0;
+        ctx.fillStyle = on ? '#ff2a2a' : '#7f1d1d';
+        ctx.beginPath(); ctx.arc(0, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+        if (on) {
+          ctx.fillStyle = 'rgba(239,68,68,0.35)';
+          ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawTools() {
+      // 1. Wrecking Ball & Crane Trolley
+      if (mode === 'demo' && demoTool === 'ball') {
+        const ball = crane.ball;
+        // Trolley carriage
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        ctx.fillRect(crane.trolleyX - 24, 54, 48, 18);
+        ctx.strokeRect(crane.trolleyX - 24, 54, 48, 18);
+        // Trail
+        for (let i = 0; i < ball.trail.length; i++) {
+          const t = ball.trail[i];
+          const a = (i / ball.trail.length) * 0.22;
+          ctx.fillStyle = `rgba(30,41,59,${a})`;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, ball.r * (0.45 + 0.5 * i / ball.trail.length), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Steel cable
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(crane.trolleyX, 72);
+        ctx.lineTo(ball.x, ball.y - ball.r + 4);
+        ctx.stroke();
+
+        // Heavy cast iron wrecking ball
+        const bg = ctx.createRadialGradient(ball.x - 9, ball.y - 10, 4, ball.x, ball.y, ball.r);
+        bg.addColorStop(0, '#64748b');
+        bg.addColorStop(0.55, '#1e293b');
+        bg.addColorStop(1, '#090d16');
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+        // Caution ring stripe
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r - 4, 0.3, Math.PI - 0.3); ctx.stroke();
+        // Top shackle
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(ball.x, ball.y - ball.r, 6, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // 2. Bulldozer
+      if (mode === 'demo' && demoTool === 'dozer') {
+        ctx.save();
+        ctx.translate(dozer.x, GROUND_Y);
+        ctx.scale(dozer.dir, 1);
+        // Tracks
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.roundRect(-42, -20, 74, 20, 9);
+        ctx.fill();
+        ctx.fillStyle = '#64748b';
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.arc(-30 + i * 17, -10, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Body chassis
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-34, -44, 62, 26);
+        ctx.strokeRect(-34, -44, 62, 26);
+        // Cab
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-26, -68, 32, 26);
+        ctx.strokeRect(-26, -68, 32, 26);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(-18, -63, 20, 14);
+        // Exhaust stack
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-30, -64, 5, 22);
+        // Hydraulic arm & heavy angled blade
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(24, -22, 22, 8);
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(46, -42);
+        ctx.quadraticCurveTo(60, -20, 50, -2);
+        ctx.lineTo(42, -2);
+        ctx.quadraticCurveTo(48, -20, 40, -42);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Magnet grapple beam
+      if (mode === 'demo' && demoTool === 'magnet') {
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(pointer.x, 60);
+        ctx.lineTo(pointer.x, pointer.y - 16);
+        ctx.stroke();
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(pointer.x - 16, pointer.y - 16, 32, 12);
+        ctx.fillStyle = magnet.grabbed ? '#38bdf8' : '#ef4444';
+        ctx.fillRect(pointer.x - 16, pointer.y - 4, 32, 6);
+        if (magnet.grabbed) {
+          ctx.strokeStyle = 'rgba(56,189,248,0.65)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pointer.x, pointer.y + 8, 22 + Math.sin(frameTime * 18) * 3, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // 4. Jackhammer reticle
+      if (mode === 'demo' && demoTool === 'hammer') {
+        const vib = pointer.down ? (Math.random() - 0.5) * 4 : 0;
+        ctx.save();
+        ctx.translate(pointer.x + vib, pointer.y + vib);
+        ctx.strokeStyle = pointer.down ? '#ef4444' : '#f59e0b';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-19, 0); ctx.lineTo(-6, 0);
+        ctx.moveTo(6, 0); ctx.lineTo(19, 0);
+        ctx.moveTo(0, -19); ctx.lineTo(0, -6);
+        ctx.moveTo(0, 6); ctx.lineTo(0, 19);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5. Build ghost preview
+      if (mode === 'build') {
+        const sh = SHAPES[buildShape];
+        const pos = getSnapPos(pointer.x, pointer.y, sh.w, sh.h);
+        if (pos.x >= 30 && pos.x <= CRUSHER_X - 35 && pos.y >= 70) {
+          const valid = (currentLevelId === 'sandbox' || cash >= MATERIALS[buildMat].cost) &&
+            !blocks.some(b => !b.dead && Math.abs(b.x - pos.x) < b.hw + sh.w / 2 - 3 && Math.abs(b.y - pos.y) < b.hh + sh.h / 2 - 3);
+          if (snapEnabled) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 6]);
+            ctx.beginPath();
+            ctx.moveTo(pos.x, 72); ctx.lineTo(pos.x, GROUND_Y);
+            ctx.moveTo(40, pos.y); ctx.lineTo(CRUSHER_X - 20, pos.y);
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.save();
+          ctx.translate(pos.x, pos.y);
+          ctx.fillStyle = valid ? 'rgba(16, 185, 129, 0.28)' : 'rgba(239, 68, 68, 0.28)';
+          ctx.strokeStyle = valid ? '#10b981' : '#ef4444';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.fillRect(-sh.w / 2, -sh.h / 2, sh.w, sh.h);
+          ctx.strokeRect(-sh.w / 2, -sh.h / 2, sh.w, sh.h);
+          ctx.restore();
+        }
+      }
+    }
+
+    function drawEffects() {
+      // Shockwaves
+      for (const s of shockwaves) {
+        const t = 1 - s.life / s.maxLife;
+        ctx.strokeStyle = `rgba(255, 244, 214, ${(1 - t) * 0.75})`;
+        ctx.lineWidth = (1 - t) * 10 + 1;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r + t * s.maxR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Particles
+      for (const p of particles) {
+        const alpha = clamp(p.life / p.maxLife, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (p.type === 'chunk') {
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size * 0.5, -p.size * 0.35, p.size, p.size * 0.7);
+        } else if (p.type === 'spark') {
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+      // Floating cash/event popups
+      for (const ft of floatingTexts) {
+        ctx.save();
+        ctx.globalAlpha = clamp(ft.life / ft.maxLife, 0, 1);
+        ctx.font = `900 ${ft.size}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(15,23,42,0.85)';
+        ctx.lineWidth = 3;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+    }
+
+    function updateEffects(dt) {
+      for (const c of clouds) {
+        c.x += c.speed * dt;
+        if (c.x - c.w > WORLD_W) c.x = -c.w;
+      }
+      for (const s of shockwaves) s.life -= dt;
+      shockwaves = shockwaves.filter(s => s.life > 0);
+
+      for (const p of particles) {
+        p.life -= dt;
+        p.vy += GRAVITY * (p.gravity || 0) * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.grow) p.size += p.grow * dt;
+        if (p.type === 'chunk') {
+          p.angle += p.omega * dt;
+          if (p.y > GROUND_Y - 2) {
+            p.y = GROUND_Y - 2;
+            p.vy *= -0.35;
+            p.vx *= 0.72;
+            p.omega *= 0.6;
+          }
+        }
+      }
+      particles = particles.filter(p => p.life > 0);
+
+      for (const ft of floatingTexts) {
+        ft.life -= dt;
+        ft.y += ft.vy * dt;
+        ft.vy *= 0.94;
+      }
+      floatingTexts = floatingTexts.filter(ft => ft.life > 0);
+
+      if (shakeMag > 0) shakeMag = Math.max(0, shakeMag - dt * 32);
+    }
+
+    // =========================================================================
+    // MAIN LOOP
+    // =========================================================================
+    let lastTs = 0, accumulator = 0, hudTimer = 0;
+
+    function loop(ts) {
+      const rawDt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : FIXED_DT);
+      lastTs = ts;
+      frameTime += rawDt;
+
+      if (hitStop > 0) {
+        hitStop -= rawDt;
+      } else {
+        accumulator += rawDt;
+        while (accumulator >= FIXED_DT) {
+          updateHammer(FIXED_DT);
+          const subDt = FIXED_DT / SUBSTEPS;
+          for (let s = 0; s < SUBSTEPS; s++) stepPhysics(subDt);
+          updateEffects(FIXED_DT);
+          accumulator -= FIXED_DT;
+        }
+      }
+
+      // Stress test countdown
+      if (stressTime > 0) {
+        stressTime -= rawDt;
+        stressTimer.textContent = `${Math.max(0, stressTime).toFixed(1)}s`;
+        if (stressTime <= 0) {
+          stressBanner.classList.add('hidden');
+          const pct = calcBuildProgress();
+          spawnText(WORLD_W * 0.5, 190, pct >= 55 ? 'STRUCTURE PASSED!' : 'REINFORCE & RETRY!', pct >= 55 ? '#10b981' : '#f59e0b', 20);
+        }
+      }
+
+      // Render
+      const rect = canvas.getBoundingClientRect();
+      ctx.save();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      const sx = shakeMag > 0 ? (Math.random() - 0.5) * shakeMag * 1.4 : 0;
+      const sy = shakeMag > 0 ? (Math.random() - 0.5) * shakeMag * 1.4 : 0;
+      ctx.translate(viewOffsetX + sx, viewOffsetY + sy);
+      ctx.scale(viewScale, viewScale);
+
+      drawSkyAndBackdrop();
+      drawGroundAndSite();
+      for (const b of blocks) drawBlock(b);
+      drawWelds();
+      drawC4s();
+      drawTools();
+      drawEffects();
+      ctx.restore();
+
+      hudTimer += rawDt;
+      if (hudTimer > 0.14) {
+        hudTimer = 0;
+        updateHUD();
+        checkContractVictory();
+      }
+      requestAnimationFrame(loop);
+    }
+
+    // Boot!
+    resizeCanvas();
+    loadLevel('warehouse');
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

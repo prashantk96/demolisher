@@ -1,0 +1,217 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import '../controllers/empire_controller.dart';
+import '../core/theme.dart';
+import '../models/machine_model.dart';
+
+class GarageScreen extends StatefulWidget {
+  const GarageScreen({super.key});
+
+  @override
+  State<GarageScreen> createState() => _GarageScreenState();
+}
+
+class _GarageScreenState extends State<GarageScreen> {
+  MachineType _inspected = MachineType.excavator;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Get.find<EmpireController>();
+    final spec = MachineCatalog.byType(_inspected);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Machinery Garage & Dealership', style: TextStyle(fontWeight: FontWeight.w800)),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Center(
+              child: Obx(() => Text(
+                '\$${c.progress.cash}',
+                style: const TextStyle(fontWeight: FontWeight.w900, color: EmpireColors.success),
+              )),
+            ),
+          ),
+        ],
+      ),
+      body: Row(
+        children: [
+          // Left list: 12 heavy machines
+          SizedBox(
+            width: 260,
+            child: Obx(() {
+              final p = c.progress;
+              return ListView.builder(
+                padding: const EdgeInsets.all(10),
+                itemCount: MachineCatalog.all.length,
+                itemBuilder: (_, i) {
+                  final m = MachineCatalog.all[i];
+                  final owned = p.isMachineUnlocked(m.type);
+                  final active = p.selectedMachine == m.type;
+                  final sel = m.type == _inspected;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: InkWell(
+                      onTap: () => setState(() => _inspected = m.type),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: sel ? EmpireColors.surfaceElevated : EmpireColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: sel ? EmpireColors.accent : EmpireColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(m.shortName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                                  Text(m.role, style: const TextStyle(fontSize: 10, color: EmpireColors.textSecondary)),
+                                ],
+                              ),
+                            ),
+                            if (active)
+                              const Text('ACTIVE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: EmpireColors.accent))
+                            else if (owned)
+                              const Text('OWNED', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: EmpireColors.success))
+                            else
+                              Text('\$${m.unlockCost}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: EmpireColors.textSecondary)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              );
+            }),
+          ),
+          const VerticalDivider(width: 1, color: EmpireColors.border),
+
+          // Right detail & upgrades
+          Expanded(
+            child: Obx(() {
+              final owned = c.progress.isMachineUnlocked(_inspected);
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(spec.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                              const SizedBox(height: 4),
+                              Text('${spec.strengths}  •  Weakness: ${spec.weaknesses}', style: const TextStyle(fontSize: 11, color: EmpireColors.textSecondary)),
+                              if (!spec.isPlayableInArena)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    'Fleet unit (visual/economic progression slot — playable arena rig coming in later phase).',
+                                    style: TextStyle(fontSize: 10, color: EmpireColors.accent),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (!owned)
+                          ElevatedButton(
+                            onPressed: c.progress.cash >= spec.unlockCost
+                                ? () => c.buyMachine(_inspected)
+                                : null,
+                            child: Text('BUY \$${spec.unlockCost}'),
+                          )
+                        else if (c.progress.selectedMachine != _inspected && spec.isPlayableInArena)
+                          ElevatedButton(
+                            onPressed: () => c.selectMachine(_inspected),
+                            child: const Text('EQUIP'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    if (_inspected == MachineType.excavator) ...[
+                      const Text('EXCAVATOR ATTACHMENT', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: EmpireColors.accent)),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: ExcavatorAttachment.values.map((att) {
+                          final sel = c.progress.selectedAttachment == att;
+                          return ChoiceChip(
+                            label: Text(att.name.toUpperCase()),
+                            selected: sel,
+                            selectedColor: EmpireColors.accent,
+                            onSelected: (_) => c.selectAttachment(att),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    const Text('COMPONENT UPGRADES', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: EmpireColors.accent)),
+                    const SizedBox(height: 8),
+                    GridView.count(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      childAspectRatio: 3.1,
+                      children: UpgradeCategory.values.map((cat) {
+                        final lvl = c.progress.upgradeLevel(_inspected, cat);
+                        final maxed = lvl >= UpgradeStatHelper.maxLevel;
+                        final cost = UpgradeStatHelper.costForNextLevel(cat, lvl);
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: EmpireColors.surface,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: EmpireColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(UpgradeStatHelper.label(cat), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                    const SizedBox(height: 4),
+                                    LinearProgressIndicator(
+                                      value: lvl / UpgradeStatHelper.maxLevel,
+                                      minHeight: 5,
+                                      backgroundColor: EmpireColors.surfaceElevated,
+                                      color: EmpireColors.accent,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              ElevatedButton(
+                                onPressed: (owned && !maxed && c.progress.cash >= cost)
+                                    ? () => c.buyUpgrade(_inspected, cat)
+                                    : null,
+                                style: ElevatedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                ),
+                                child: Text(maxed ? 'MAX' : '\$$cost', style: const TextStyle(fontSize: 11)),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+}
