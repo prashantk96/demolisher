@@ -1702,16 +1702,16 @@
       if (Math.abs(ctrl.turn) > 0.01) player.yaw += ctrl.turn * 2.2 * cfg.speedMult * dt;
       const moveMag = Math.min(1, Math.abs(ctrl.fwd));
       if (moveMag > 0.01) {
-        const spd = ctrl.fwd * 7.8 * cfg.speedMult;
+        const spd = ctrl.fwd * 5.6 * cfg.speedMult;
         player.pos[0] = clamp(player.pos[0] + Math.sin(player.yaw) * spd * dt, -20, 20);
         player.pos[2] = clamp(player.pos[2] + Math.cos(player.yaw) * spd * dt, -10, 21);
-        player.walkPhase += Math.abs(spd) * dt * 1.45;
+        player.walkPhase += Math.abs(spd) * dt * 1.38;
         player.moving = true;
       } else {
         player.moving = false;
       }
       const targetAmt = player.moving ? moveMag : 0;
-      player.moveAmt = (player.moveAmt || 0) + (targetAmt - (player.moveAmt || 0)) * Math.min(1, dt * 10);
+      player.moveAmt = (player.moveAmt || 0) + (targetAmt - (player.moveAmt || 0)) * Math.min(1, dt * 8.5);
       // Pick closest parked tool station within interaction radius
       let bestSt = null, bestD = Infinity;
       for (const st of stationList()) {
@@ -2894,15 +2894,16 @@
     const drawHuman = (basePos, yaw, anim, opts) => {
       const { moveAmt=0, walkPh=0, fl=0, ch=0, breathe=0, headYaw=0, prop=null, phase=0, isHero=false } = anim;
       const wq = qYaw(yaw);
-      const bob = moveAmt > 0.01 ? Math.abs(Math.sin(walkPh)) * 0.055 * moveAmt : 0;
-      const sway = moveAmt > 0.01 ? Math.sin(walkPh) * 0.028 * moveAmt : Math.sin(simTime * 1.4 + phase) * 0.012;
-      const jump = ch > 0.05 ? Math.abs(Math.sin(simTime * 9.0 + phase)) * 0.28 * ch : 0;
-      const duck = fl * 0.30;
-      const rootP = [basePos[0], basePos[1] + bob + jump, basePos[2]];
-      const hipY = 0.91 - duck * 0.55;
-      const twist = moveAmt > 0.01 ? Math.sin(walkPh) * 0.12 * moveAmt : 0;
-      const pelvisQ = Quat.mul(wq, qYaw(twist * -0.5));
-      const torsoQ  = Quat.mul(wq, Quat.mul(qYaw(twist * 0.85), qRotX(moveAmt * 0.06 + fl * 0.22)));
+      // Grounded human gait: zero jumping! Pelvis dips slightly at full stride split so stance foot stays on y=0.
+      const walkDip = moveAmt > 0.01 ? (0.5 - 0.5 * Math.cos(walkPh * 2.0)) * 0.044 * moveAmt : 0;
+      const sway = moveAmt > 0.01 ? Math.sin(walkPh) * 0.022 * moveAmt : Math.sin(simTime * 1.15 + phase) * 0.008;
+      const duck = fl * 0.28;
+      const rootP = [basePos[0], basePos[1], basePos[2]];
+      // Exact grounded height: 0.935 - 0.02(hip) - 0.43(thigh) - 0.41(calf) - 0.075(boot sole) = 0.000!
+      const hipY = 0.935 - walkDip - duck * 0.52;
+      const twist = moveAmt > 0.01 ? Math.sin(walkPh) * 0.11 * moveAmt : 0;
+      const pelvisQ = Quat.mul(wq, qYaw(twist * -0.45));
+      const torsoQ  = Quat.mul(wq, Quat.mul(qYaw(twist * 0.90), qRotX(moveAmt * 0.055 + fl * 0.22)));
       const pelvisP = xfPt(rootP, wq, [sway, hipY, 0]);
       const pantCol = opts.pants || [0.16, 0.16, 0.18];
       const bootCol = [0.44, 0.30, 0.19];
@@ -2911,10 +2912,11 @@
       // Articulated legs: Hip -> Thigh (+ cargo pocket) -> Knee -> Calf -> Tan-Brown Lugged Boot
       for (const side of [-1, 1]) {
         const lp = walkPh + (side === 1 ? Math.PI : 0);
-        const swing = Math.sin(lp) * 0.54 * moveAmt;
-        const kneeBend = moveAmt > 0.01 ? Math.max(0, Math.cos(lp - 0.5)) * 0.68 * moveAmt : (fl * 0.72 + (ch > 0.1 ? 0.18 : 0));
+        const swing = Math.sin(lp) * 0.46 * moveAmt;
+        const liftKnee = Math.max(0, Math.cos(lp - 0.55)) * 0.58 * moveAmt;
+        const kneeBend = moveAmt > 0.01 ? liftKnee : (fl * 0.68);
         const hipP = xfPt(pelvisP, pelvisQ, [side * 0.115, -0.02, 0]);
-        const thighQ = Quat.mul(pelvisQ, qRotX(-swing - fl * 0.36));
+        const thighQ = Quat.mul(pelvisQ, qRotX(-swing - fl * 0.34));
         const kneeP = xfPt(hipP, thighQ, [0, -0.43, 0]);
         const calfQ = Quat.mul(thighQ, qRotX(kneeBend));
         const ankleP = xfPt(kneeP, calfQ, [0, -0.41, 0]);
@@ -2923,8 +2925,9 @@
         drawB(xfPt(hipP, thighQ, [side * 0.095, -0.22, 0.0]), thighQ, [0.045, 0.18, 0.13], [0.13,0.13,0.15], 0.88, 0.02);
         drawG(sphereGeo, kneeP, thighQ, [0.14, 0.14, 0.15], [0.14,0.14,0.16], 0.80, 0.02, null, 1, 0,0,0,1,0,0,1);
         drawG(capsuleGeo, xfPt(kneeP, calfQ, [0, -0.205, 0]), calfQ, [0.145, 0.45, 0.155], pantCol, 0.86, 0.02, null, 1, 0,0,0,1,0,0,1);
-        // Sculpted tan-brown lugged lace-up work boot
-        const bootQ = Quat.mul(wq, qRotX(-swing * 0.18));
+        // Sculpted tan-brown lugged lace-up work boot with natural heel-strike / toe-off pitch
+        const footPitch = moveAmt > 0.01 ? (-Math.sin(lp) * 0.16 + liftKnee * 0.18) : 0;
+        const bootQ = Quat.mul(wq, qRotX(footPitch));
         drawB(xfPt(ankleP, bootQ, [0, -0.015, 0.055]), bootQ, [0.125, 0.105, 0.25], bootCol, 0.72, 0.06);
         drawB(xfPt(ankleP, bootQ, [0, -0.06, 0.058]), bootQ, [0.132, 0.032, 0.265], [0.14,0.12,0.10], 0.90, 0.04);
       }
@@ -3040,7 +3043,7 @@
         : Math.sin(simTime * 0.85) * 0.18;
       drawHuman(
         player.pos, player.yaw,
-        { moveAmt: player.moveAmt || (player.moving ? 1 : 0), walkPh: player.walkPhase * 5.0, fl: clamp(crewFlinch,0,1)*0.6, ch: clamp(crewCheer,0,1), breathe: Math.sin(simTime*2.4)*0.018, headYaw: lookYaw, isHero: true },
+        { moveAmt: player.moveAmt || 0, walkPh: player.walkPhase, fl: clamp(crewFlinch,0,1)*0.35, ch: 0, breathe: Math.sin(simTime*2.1)*0.012, headYaw: lookYaw, isHero: true },
         { hat:[0.98,0.78,0.10], vest:[0.98,0.44,0.08], vestBack:[0.84,0.96,0.14], shirt:[0.18,0.19,0.21], pants:[0.16,0.16,0.18], skin:[0.79,0.59,0.44], hair:[0.14,0.10,0.08] }
       );
     }
@@ -3242,9 +3245,11 @@
     if (fpvMode && mode === 'demo') {
       fovDeg = 66;
       if (tool === 'onFoot') {
-        const eye = [player.pos[0], 1.78 + (player.moving ? Math.abs(Math.sin(player.walkPhase*5))*0.05 : 0), player.pos[2]];
+        const mv = player.moveAmt || 0;
+        const headDip = mv > 0.01 ? (0.5 - 0.5 * Math.cos(player.walkPhase * 2.0)) * 0.028 * mv : 0;
+        const eye = [player.pos[0], 1.78 - headDip, player.pos[2]];
         cam.pos = [eye[0] + sx*0.18, eye[1] + sy*0.18, eye[2]];
-        camTargetPt = [player.pos[0] + Math.sin(player.yaw)*12, 1.95, player.pos[2] + Math.cos(player.yaw)*12];
+        camTargetPt = [player.pos[0] + Math.sin(player.yaw)*12, 1.95 - headDip * 0.4, player.pos[2] + Math.cos(player.yaw)*12];
         fovDeg = 66;
       } else if (tool === 'jcb') {
         const cQ = qYaw(excavator.cabYaw);
