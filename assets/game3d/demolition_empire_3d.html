@@ -154,6 +154,47 @@
       border-color: rgba(254,215,170,0.85); color: #0f172a;
     }
     .cbtn.smash.held { background: #ef4444; color: #fff; }
+    /* Interactive Guided Tooltip Demo ("How to Finish a Level") */
+    #tourBackdrop {
+      display: none; position: fixed; inset: 0; z-index: 40;
+      background: rgba(5, 8, 14, 0.28); pointer-events: auto;
+    }
+    #tourBackdrop.show { display: block; }
+    #tourRing {
+      display: none; position: fixed; z-index: 41; pointer-events: none;
+      border-radius: 14px; border: 2.5px solid #fbbf24;
+      box-shadow: 0 0 0 9999px rgba(5, 8, 14, 0.36), 0 0 22px rgba(251, 191, 36, 0.85);
+      transition: left 280ms cubic-bezier(0.22,1,0.36,1), top 280ms cubic-bezier(0.22,1,0.36,1),
+                  width 280ms cubic-bezier(0.22,1,0.36,1), height 280ms cubic-bezier(0.22,1,0.36,1);
+      animation: tourPulse 1.3s ease-in-out infinite;
+    }
+    #tourRing.show { display: block; }
+    @keyframes tourPulse {
+      0%,100% { border-color: #fbbf24; }
+      50% { border-color: #fde68a; }
+    }
+    #tourCard {
+      display: none; position: fixed; z-index: 42;
+      width: min(336px, calc(100vw - 24px));
+      padding: 13px 14px; border-radius: 14px;
+      background: rgba(11, 15, 24, 0.96);
+      border: 1.5px solid rgba(251, 191, 36, 0.78);
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72);
+      transition: left 260ms cubic-bezier(0.22,1,0.36,1), top 260ms cubic-bezier(0.22,1,0.36,1);
+    }
+    #tourCard.show { display: block; }
+    #tourStepTag {
+      font-size: 9.5px; font-weight: 900; letter-spacing: 0.9px; color: #fbbf24;
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;
+    }
+    #tourTitle { font-size: 14px; font-weight: 900; color: #f8fafc; margin-bottom: 4px; }
+    #tourBody { font-size: 11.5px; line-height: 1.38; color: #cbd5e1; margin-bottom: 10px; }
+    #tourBody b { color: #fde68a; }
+    #tourDots { display: flex; gap: 4px; align-items: center; }
+    .tdot { width: 6px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.22); }
+    .tdot.on { width: 16px; background: #fbbf24; }
+    .tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .tour-btns { display: flex; gap: 5px; }
     #errOverlay {
       display: none; position: fixed; inset: 0; background: #0b0f18;
       align-items: center; justify-content: center; text-align: center; padding: 24px; z-index: 99;
@@ -177,6 +218,24 @@
   <div id="fpvCross"></div>
   <div id="popupLayer"></div>
 
+  <div id="tourBackdrop"></div>
+  <div id="tourRing"></div>
+  <div id="tourCard" role="dialog" aria-live="polite">
+    <div id="tourStepTag">
+      <span id="tourStepText">STEP 1/6 • HOW TO FINISH</span>
+      <button class="btn" id="tourSkipTop" style="padding:2px 7px;font-size:9.5px;">Skip</button>
+    </div>
+    <div id="tourTitle">Watch Your Target %</div>
+    <div id="tourBody"></div>
+    <div class="tour-actions">
+      <div id="tourDots"></div>
+      <div class="tour-btns">
+        <button class="btn" id="tourPrevBtn" style="padding:5px 9px;font-size:10.5px;">◀ Back</button>
+        <button class="btn active" id="tourNextBtn" style="padding:5px 11px;font-size:10.5px;">Next ›</button>
+      </div>
+    </div>
+  </div>
+
   <div id="topBadge" class="glass hidden">
     <span id="worldTag" style="color:#f59e0b">SUBURB</span>
     <span style="color:#64748b">•</span>
@@ -196,6 +255,7 @@
     <button class="btn glass" id="camBtn" title="Cycle 3D Camera Angle">🎥 Hero</button>
     <button class="btn glass" id="orbitBtn" title="Toggle 1-Finger Orbit">🧭 Orbit</button>
     <button class="btn glass" id="slowBtn" title="Bullet Time Slow-Mo">⏱ 1×</button>
+    <button class="btn glass" id="guideBtn" title="How to Finish Level Demo">? Guide</button>
   </div>
 
   <div id="bottomBar" class="glass">
@@ -1784,6 +1844,9 @@
       updateAdUI();
       sendHud();
     },
+    startTour: () => startTour(true),
+    startTourIfFirst: () => startTour(false),
+    stopTour: () => stopTour(false),
   };
 
   // =========================================================================
@@ -2877,6 +2940,163 @@
       }
     }
     requestAnimationFrame(loop);
+  }
+
+  // =========================================================================
+  // INTERACTIVE SPOTLIGHT TOOLTIP DEMO ("HOW TO FINISH A LEVEL")
+  // =========================================================================
+  let tourActive = false, tourIdx = 0;
+  function tourDoneFlag() {
+    try { return window.localStorage && window.localStorage.getItem('de_tour_done_v1') === '1'; } catch (_) { return false; }
+  }
+  function saveTourDone() {
+    try { if (window.localStorage) window.localStorage.setItem('de_tour_done_v1', '1'); } catch (_) {}
+  }
+  function getTourSteps() {
+    const tgt = cfg.targetPct || 84;
+    const autoWin = Math.min(100, tgt + 14);
+    return [
+      {
+        title: '1. Watch Your Target %',
+        body: `Your progress bar sits at the <b>top-left</b>. Demolish past <b>${tgt}%</b> to unlock the green <b>FINISH</b> button — or push to <b>${autoWin}%</b> for an automatic win!`,
+        rect: () => ({ left: 10, top: 8, width: Math.min(260, window.innerWidth * 0.42), height: 34 }),
+        side: 'bottom',
+        onShow: () => {
+          fpvMode = false; updateFpvUI();
+          const p = CAM_PRESETS[0];
+          cam.tYaw = p.yaw; cam.tPitch = p.pitch; cam.tDist = p.dist; cam.tTarget = [0, 5.2, 0];
+        },
+      },
+      {
+        title: '2. Hit Base Columns & TNT',
+        body: `Strike the <b>ground-floor columns</b> and the <b>red TNT drum inside</b> first — weakening the base lets gravity collapse the whole tower.`,
+        rect: () => {
+          const cx = window.innerWidth * 0.5, cy = window.innerHeight * 0.54;
+          return { left: cx - 108, top: cy - 62, width: 216, height: 124 };
+        },
+        side: 'right',
+        onShow: () => {
+          fpvMode = false; updateFpvUI();
+          cam.tYaw = 0.25; cam.tPitch = 0.14; cam.tDist = 19; cam.tTarget = [0, 2.8, 0];
+          spawnPopup([0, 3.2, 2.8], 'HIT BASE + TNT!', '#fbbf24', 15);
+        },
+      },
+      {
+        title: '3. Grab the JCB & Drive FPV',
+        body: `Tap <b>🦾 JCB</b> (or <b>🔨 Breaker</b>) to jump inside the parked excavator cab. Drive with <b>▲/◀/▶</b>, raise the boom, reach out, and hold <b>SMASH</b>!`,
+        el: () => document.querySelector('[data-tool="jcb"]'),
+        side: 'top',
+        onShow: () => {
+          fpvMode = false; updateFpvUI();
+          cam.tYaw = -0.52; cam.tPitch = 0.22; cam.tDist = 12.5; cam.tTarget = [excavator.pos[0], 2.2, excavator.pos[2]];
+          excavator.strikeT = 0.55;
+          spawnPopup([excavator.pos[0], 3.8, excavator.pos[2]], 'DRIVE ME!', '#fbbf24', 14);
+        },
+      },
+      {
+        title: '4. Chain C4 & Combos',
+        body: `Plant <b>💣 C4</b> on 2–3 lower supports, then tap <b>Blast</b> to fire them together! Rapid collapses build <b>CHAIN ×N</b> combos.`,
+        el: () => document.getElementById('detonateBtn'),
+        side: 'top',
+        onShow: () => {
+          fpvMode = false; updateFpvUI();
+          const p = CAM_PRESETS[0];
+          cam.tYaw = p.yaw; cam.tPitch = p.pitch; cam.tDist = p.dist; cam.tTarget = [0, 5.2, 0];
+        },
+      },
+      {
+        title: '5. Ad-Only Super Gear & Fuel',
+        body: `Tough level? Watch a quick optional ad to unlock <b>📺 2× C4</b>, <b>📺 Quake 7.5</b>, rent the <b>Crane/Dozer</b>, or grab <b>+50% Fuel</b> when low.`,
+        el: () => document.getElementById('quakeBtn'),
+        side: 'top',
+        onShow: () => {},
+      },
+      {
+        title: '6. Finish & Upgrade Fleet',
+        body: `Once you pass <b>${tgt}%</b>, tap the green <b>FINISH</b> button up top-right — earn up to <b>3 stars</b>, recycle rubble, and upgrade your JCB in the <b>Garage</b>!`,
+        rect: () => ({ left: Math.max(12, window.innerWidth - 220), top: 8, width: 132, height: 34 }),
+        side: 'bottom',
+        onShow: () => {
+          fpvMode = false; updateFpvUI();
+          const p = CAM_PRESETS[0];
+          cam.tYaw = p.yaw; cam.tPitch = p.pitch; cam.tDist = p.dist; cam.tTarget = [0, 5.2, 0];
+        },
+      },
+    ];
+  }
+  function positionTourCard(r, side) {
+    const pad = 6;
+    const vw = window.innerWidth || 960, vh = window.innerHeight || 540;
+    const ring = document.getElementById('tourRing');
+    ring.style.left = Math.max(2, r.left - pad) + 'px';
+    ring.style.top = Math.max(2, r.top - pad) + 'px';
+    ring.style.width = Math.max(24, r.width + pad * 2) + 'px';
+    ring.style.height = Math.max(24, r.height + pad * 2) + 'px';
+
+    const card = document.getElementById('tourCard');
+    const cw = Math.min(336, vw - 24), ch = 152;
+    let cx = r.left + r.width * 0.5 - cw * 0.5;
+    let cy = r.top + r.height + 14;
+    if (side === 'top') cy = r.top - ch - 16;
+    else if (side === 'right') { cx = r.left + r.width + 16; cy = r.top + r.height * 0.5 - ch * 0.5; }
+    cx = clamp(cx, 12, Math.max(12, vw - cw - 12));
+    cy = clamp(cy, 52, Math.max(52, vh - ch - 14));
+    card.style.left = cx + 'px';
+    card.style.top = cy + 'px';
+  }
+  function renderTourStep() {
+    if (!tourActive) return;
+    const steps = getTourSteps();
+    const s = steps[tourIdx] || steps[0];
+    if (s.onShow) s.onShow();
+    document.getElementById('tourStepText').textContent = `STEP ${tourIdx + 1}/${steps.length} • HOW TO FINISH`;
+    document.getElementById('tourTitle').textContent = s.title;
+    document.getElementById('tourBody').innerHTML = s.body;
+    document.getElementById('tourPrevBtn').disabled = tourIdx === 0;
+    document.getElementById('tourNextBtn').textContent = tourIdx === steps.length - 1 ? "Let's Demolish!" : 'Next ›';
+    const dots = document.getElementById('tourDots');
+    dots.innerHTML = steps.map((_, i) => `<span class="tdot${i === tourIdx ? ' on' : ''}"></span>`).join('');
+    let rect = s.rect ? s.rect() : null;
+    if (!rect && s.el) {
+      const node = s.el();
+      if (node && node.getBoundingClientRect) {
+        const b = node.getBoundingClientRect();
+        if (b.width > 0 && b.height > 0) rect = { left: b.left, top: b.top, width: b.width, height: b.height };
+      }
+    }
+    if (!rect) rect = { left: (window.innerWidth || 960) * 0.5 - 60, top: (window.innerHeight || 540) - 60, width: 120, height: 42 };
+    positionTourCard(rect, s.side);
+  }
+  function startTour(force=true) {
+    if (!force && (tourDoneFlag() || cfg.isSandbox)) return false;
+    tourActive = true; tourIdx = 0; userInteracted = true;
+    setMode('demo');
+    document.getElementById('tourBackdrop').classList.add('show');
+    document.getElementById('tourRing').classList.add('show');
+    document.getElementById('tourCard').classList.add('show');
+    renderTourStep();
+    return true;
+  }
+  function stopTour(markDone=true) {
+    tourActive = false;
+    if (markDone) saveTourDone();
+    document.getElementById('tourBackdrop').classList.remove('show');
+    document.getElementById('tourRing').classList.remove('show');
+    document.getElementById('tourCard').classList.remove('show');
+    const p = CAM_PRESETS[0];
+    cam.tYaw = p.yaw; cam.tPitch = p.pitch; cam.tDist = p.dist; cam.tTarget = [0, 5.2, 0];
+  }
+  document.getElementById('guideBtn').onclick = () => { sfx.unlock(); startTour(true); };
+  document.getElementById('tourSkipTop').onclick = () => stopTour(true);
+  document.getElementById('tourBackdrop').onclick = () => {};
+  document.getElementById('tourPrevBtn').onclick = () => { if (tourIdx > 0) { tourIdx--; renderTourStep(); } };
+  document.getElementById('tourNextBtn').onclick = () => {
+    const total = getTourSteps().length;
+    if (tourIdx < total - 1) { tourIdx++; renderTourStep(); }
+    else stopTour(true);
+  };
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', () => { if (tourActive) renderTourStep(); });
   }
 
   // Standalone boot + Flutter ready handshake

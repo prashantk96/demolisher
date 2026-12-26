@@ -240,7 +240,11 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
 
   void _setPaused(bool p) {
     setState(() => _paused = p);
-    _webCtrl?.runJavaScript('window.EmpireEngine && window.EmpireEngine.setPaused($p);');
+    _webCtrl?.runJavaScript(
+      p
+          ? 'window.EmpireEngine && (window.EmpireEngine.stopTour(), window.EmpireEngine.setPaused(true));'
+          : 'window.EmpireEngine && window.EmpireEngine.setPaused(false);',
+    );
     if (_game2D != null) _game2D!.paused = p;
   }
 
@@ -444,6 +448,18 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                       ),
                       icon: const Icon(Icons.headset_mic_rounded, size: 17, color: EmpireColors.accentBright),
                     ),
+                    if (!_use2D) ...[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        onPressed: () {
+                          setState(() => _showBriefing = false);
+                          _webCtrl?.runJavaScript('window.EmpireEngine && window.EmpireEngine.startTour();');
+                        },
+                        tooltip: 'How to Finish (Guide)',
+                        style: IconButton.styleFrom(backgroundColor: const Color(0xCC0B0F18)),
+                        icon: const Icon(Icons.help_outline_rounded, size: 17, color: EmpireColors.accentBright),
+                      ),
+                    ],
                     const SizedBox(width: 4),
                     IconButton(
                       onPressed: () => _setPaused(true),
@@ -507,7 +523,12 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                         SizedBox(
                           width: double.infinity,
                           child: ElevatedButton.icon(
-                            onPressed: () => setState(() => _showBriefing = false),
+                            onPressed: () {
+                              setState(() => _showBriefing = false);
+                              if (!_use2D) {
+                                _webCtrl?.runJavaScript('window.EmpireEngine && window.EmpireEngine.startTourIfFirst();');
+                              }
+                            },
                             style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 8)),
                             icon: const Icon(Icons.check_rounded, size: 16),
                             label: const Text('COPY THAT — START DEMO', style: TextStyle(fontSize: 11)),
