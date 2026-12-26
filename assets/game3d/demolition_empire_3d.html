@@ -89,25 +89,22 @@
       position: fixed; bottom: 60px; left: 10px; z-index: 13;
       display: flex; gap: 4px;
     }
-    /* FPV Cockpit Frame & Diegetic Instrument Overlay (slim & unobstructed for max visibility) */
+    /* Ultra-clean unobstructed FPV corner reticle brackets (maximum windshield clarity!) */
     #fpvOverlay {
       pointer-events: none; position: fixed; inset: 0; z-index: 7; display: none;
     }
     #fpvOverlay.show { display: block; }
     #fpvOverlay .strut {
-      position: absolute; background: linear-gradient(90deg, rgba(14,18,26,0.62), rgba(34,42,56,0.48) 50%, rgba(14,18,26,0.62));
-      box-shadow: 0 0 10px rgba(0,0,0,0.42);
+      position: absolute; width: 28px; height: 28px; background: none; box-shadow: none;
+      border-color: rgba(251,191,36,0.45); border-style: solid; border-width: 0;
     }
-    #fpvOverlay .strut-l { top: 0; bottom: 0; left: 0; width: 8px; border-right: 1px solid rgba(251,191,36,0.32); }
-    #fpvOverlay .strut-r { top: 0; bottom: 0; right: 0; width: 8px; border-left: 1px solid rgba(251,191,36,0.32); }
-    #fpvOverlay .strut-t { top: 0; left: 0; right: 0; height: 7px; border-bottom: 1px solid rgba(245,158,11,0.35); }
+    #fpvOverlay .strut-l { top: 56px; left: 12px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 6px; }
+    #fpvOverlay .strut-r { top: 56px; right: 12px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 6px; }
+    #fpvOverlay .strut-t { bottom: 60px; left: 12px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 6px; }
     #fpvOverlay .dash {
-      position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
-      width: min(460px, 68vw); height: 14px;
-      background: linear-gradient(180deg, rgba(16,20,28,0.68), rgba(8,10,15,0.82));
-      border-top: 1.5px solid rgba(245,158,11,0.45);
-      border-left: 1px solid rgba(255,255,255,0.1); border-right: 1px solid rgba(255,255,255,0.1);
-      border-radius: 12px 12px 0 0;
+      position: absolute; bottom: 60px; right: 12px; width: 28px; height: 28px;
+      background: none; border-bottom: 2px solid rgba(251,191,36,0.45); border-right: 2px solid rgba(251,191,36,0.45);
+      border-bottom-right-radius: 6px; transform: none;
     }
     #worldLabels { pointer-events: none; position: fixed; inset: 0; overflow: hidden; z-index: 6; }
     .wlbl {
@@ -344,16 +341,8 @@
   </div>
 
   <div id="bottomBar" class="glass">
-    <!-- Demo Tools: Walk + FREE trio (JCB, Crane, Breaker) FIRST, then AD-UNLOCK tools -->
+    <!-- Action Utilities only (tool selection buttons removed — walk to parked machines outside the site!) -->
     <div id="demoTools" style="display:flex;align-items:center;gap:5px;">
-      <button class="btn active" data-tool="onFoot" id="toolWalkBtn">🚶 Walk</button>
-      <button class="btn" data-tool="jcb" id="toolJcbBtn">🦾 JCB</button>
-      <button class="btn" data-tool="ball" id="toolBallBtn">⚫ Crane</button>
-      <button class="btn" data-tool="breaker" id="toolBreakerBtn">🔨 Breaker</button>
-      <div class="sep"></div>
-      <button class="btn" data-tool="cannon" id="toolCannonBtn">📺 Cannon</button>
-      <button class="btn" data-tool="dozer" id="toolDozerBtn">📺 Dozer</button>
-      <button class="btn" data-tool="c4" id="toolC4Btn">📺 C4</button>
       <button class="btn danger" id="detonateBtn" disabled>Blast (<span id="c4N">0</span>)</button>
       <button class="btn" id="superC4Btn">📺 2× C4</button>
       <button class="btn" id="quakeBtn">📺 Quake</button>
@@ -1156,6 +1145,50 @@
       g.strokeStyle='rgba(25,28,32,0.32)'; g.lineWidth=3; g.strokeRect(6,6,S-12,S-12);
       g.fillStyle='rgba(30,30,32,0.14)'; for(let i=18;i<90;i+=12) g.fillRect(156,i,78,5);
     });
+    // Hydraulic Breaker yellow casing with Demolition Empire crown logo + 3 diagonal stripes (from ref sheet)
+    o.breaker = make(256, (g,S) => {
+      g.fillStyle='#e8b228'; g.fillRect(0,0,S,S);
+      for(let i=0;i<700;i++){ g.fillStyle=Math.random()>0.5?'rgba(255,245,200,0.07)':'rgba(40,32,16,0.10)'; g.fillRect(Math.random()*S,Math.random()*S,3,2); }
+      // Crown emblem
+      g.fillStyle='#1d2126';
+      g.beginPath(); g.moveTo(86,98); g.lineTo(74,56); g.lineTo(106,74); g.lineTo(128,42); g.lineTo(150,74); g.lineTo(182,56); g.lineTo(170,98); g.closePath(); g.fill();
+      g.fillRect(88,104,80,10);
+      g.font='900 22px sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+      g.fillText('DEMOLITION',128,136); g.fillText('EMPIRE',128,160);
+      // 3 diagonal black stripes
+      for(let k=0;k<3;k++){ const x=66+k*32; g.beginPath(); g.moveTo(x,226); g.lineTo(x+16,226); g.lineTo(x+38,186); g.lineTo(x+22,186); g.closePath(); g.fill(); }
+      g.strokeStyle='rgba(26,28,32,0.55)'; g.lineWidth=8; g.strokeRect(4,4,S-8,S-8);
+    });
+    // Stylized Orange Demolition Charge Prop texture (burnt orange + diagonal chevrons + charcoal center band + white crown)
+    o.c4prop = make(256, (g,S) => {
+      g.fillStyle='#d96226'; g.fillRect(0,0,S,S);
+      for(let i=0;i<900;i++){ g.fillStyle=Math.random()>0.5?'rgba(255,215,170,0.08)':'rgba(35,18,8,0.14)'; g.fillRect(Math.random()*S,Math.random()*S,3,2); }
+      // Top & bottom diagonal black chevrons
+      g.fillStyle='#1f2226';
+      for(let x=-S;x<S*2;x+=32){
+        g.beginPath(); g.moveTo(x,40); g.lineTo(x+14,40); g.lineTo(x+28,74); g.lineTo(x+14,74); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(x,182); g.lineTo(x+14,182); g.lineTo(x+28,216); g.lineTo(x+14,216); g.closePath(); g.fill();
+      }
+      // Charcoal center band
+      g.fillStyle='#26292d'; g.fillRect(0,68,S,120);
+      // White crown logo
+      g.fillStyle='#e5e1d8';
+      g.beginPath(); g.moveTo(96,138); g.lineTo(84,100); g.lineTo(110,118); g.lineTo(128,88); g.lineTo(146,118); g.lineTo(172,100); g.lineTo(160,138); g.closePath(); g.fill();
+      g.fillRect(98,144,60,9); g.fillRect(108,158,40,7);
+      // Heavy iron clamp straps left/right
+      g.fillStyle='#2f3236'; g.fillRect(26,0,28,S); g.fillRect(S-54,0,28,S);
+      g.strokeStyle='rgba(18,20,22,0.5)'; g.lineWidth=3; g.strokeRect(26,0,28,S); g.strokeRect(S-54,0,28,S);
+    });
+    // Weathered industrial yellow + bold charcoal diagonal stripes (Cannon barrel & bumpers)
+    o.cannonStripe = make(256, (g,S) => {
+      g.fillStyle='#e3ad24'; g.fillRect(0,0,S,S);
+      for(let i=0;i<800;i++){ g.fillStyle=Math.random()>0.5?'rgba(255,245,200,0.06)':'rgba(30,24,14,0.12)'; g.fillRect(Math.random()*S,Math.random()*S,3,2); }
+      g.fillStyle='#24272b';
+      for(let x=-S;x<S*2;x+=68){
+        g.beginPath(); g.moveTo(x,0); g.lineTo(x+28,0); g.lineTo(x+28-S*0.6,S); g.lineTo(x-S*0.6,S); g.closePath(); g.fill();
+      }
+      g.strokeStyle='rgba(30,32,36,0.45)'; g.lineWidth=4; g.strokeRect(2,2,S-4,S-4);
+    });
     return o;
   }
   const TEX = mkTexSet();
@@ -1309,6 +1342,8 @@
   const CANNON_SPAWN = { pos:[2.0, 0, 14.0], yaw: Math.atan2(-2.0, -14.0) };
   const C4_SPAWN = { pos:[6.8, 0, 14.0] };
   const DOZER_SPAWN = { pos:[11.6, 0, 12.6], yaw: Math.atan2(-12.6, -11.6) };
+  const CRANE_BASE = [-15.0, 0, -6.0];
+  const CRANE_TIP_R = 17.6, CRANE_TIP_Y = 18.4;
   const CRANE_PAD = [-14.6, 0, -1.6];
 
   const dozer = { pos:DOZER_SPAWN.pos.slice(), yaw:DOZER_SPAWN.yaw, vel:0, bladeY:0, targetX:0, active:false, trackPhase:0 };
@@ -1840,9 +1875,9 @@
     // 5. Wrecking ball crane (cab controls + drag swing!)
     if (mode==='demo' && tool==='ball') {
       if (Math.abs(ctrl.slew) > 0.01) crane.targetYaw -= ctrl.slew * 1.1 * cfg.speedMult * dt;
-      if (Math.abs(ctrl.cable) > 0.01) crane.cableLen = clamp(crane.cableLen - ctrl.cable * 9.0 * dt, 7.0, 22.0);
+      if (Math.abs(ctrl.cable) > 0.01) crane.cableLen = clamp(crane.cableLen - ctrl.cable * 9.0 * dt, 5.5, 17.5);
       crane.jibYaw += (crane.targetYaw - crane.jibYaw)*Math.min(1,dt*3.5);
-      const anc=[-15+Math.cos(crane.jibYaw)*19, 24.5, -6+Math.sin(crane.jibYaw)*19];
+      const anc=[CRANE_BASE[0]+Math.cos(crane.jibYaw)*CRANE_TIP_R, CRANE_TIP_Y, CRANE_BASE[2]+Math.sin(crane.jibYaw)*CRANE_TIP_R];
       if (crane.dragging && crane.swingTarget) {
         const df=V3.sub(crane.swingTarget, crane.ballPos);
         crane.ballVel=[clamp(df[0]*8.5,-28,28), clamp(df[1]*8.5,-24,24), clamp(df[2]*8.5,-28,28)];
@@ -2097,7 +2132,9 @@
     nearStation = null;
 
     // Reset all parked tools cleanly OUTSIDE the site perimeter & spawn player ON FOOT behind them!
-    crane.ballPos=[-11,10,5]; crane.ballVel=[0,0,0]; crane.dragging=false; crane.cableLen=14.5; crane.jibYaw=0.35; crane.targetYaw=0.35;
+    crane.jibYaw=0.35; crane.targetYaw=0.35; crane.cableLen=9.6;
+    crane.ballPos=[CRANE_BASE[0]+Math.cos(0.35)*CRANE_TIP_R, CRANE_TIP_Y-9.6, CRANE_BASE[2]+Math.sin(0.35)*CRANE_TIP_R];
+    crane.ballVel=[0,0,0]; crane.dragging=false;
     dozer.pos=DOZER_SPAWN.pos.slice(); dozer.yaw=DOZER_SPAWN.yaw; dozer.vel=0; dozer.bladeY=0; dozer.active=false; dozer.trackPhase=0;
     excavator.pos=JCB_SPAWN.pos.slice(); excavator.bodyYaw=JCB_SPAWN.yaw; excavator.cabYaw=JCB_SPAWN.yaw; excavator.targetCabYaw=JCB_SPAWN.yaw;
     excavator.boomA=0.62; excavator.stickA=-1.12; excavator.bucketA=-0.45; excavator.strikeT=0; excavator.smashing=false; excavator.trackPhase=0;
@@ -2272,50 +2309,85 @@
     }
 
     // =====================================================================
-    // 2. AAA LATTICE TOWER CRANE (Open truss mast, cab, counter-jib, stays)
+    // 2. DEMOLITION CRAWLER CRANE (Matched to Turnaround Sheet — Grounded Tracks & Angled Lattice Boom!)
     // =====================================================================
-    const cBase = [-15, 0, -6];
+    const cBase = CRANE_BASE;
     const jq = qYaw(-crane.jibYaw);
-    // Heavy concrete ballast pad + steel collar
-    drawB([cBase[0],0.6,cBase[2]], Quat.id(), [4.8,1.2,4.8], [0.62,0.64,0.68], 0.86, 0.05, TEX.concrete, 0.8, 0,0,0,1,0,2.4);
-    drawB([cBase[0],1.3,cBase[2]], Quat.id(), [2.6,0.5,2.6], [0.22,0.24,0.28], 0.42, 0.82, TEX.steel, 0.8);
-    // Stacked lattice mast truss segments
-    const mastSegs = isLow ? 4 : 7;
-    const mastH = 24.0, segH = mastH / mastSegs;
-    for (let i=0; i<mastSegs; i++) {
-      drawG(trussGeo, [cBase[0], 1.55 + (i+0.5)*segH, cBase[2]], Quat.id(), [1.65, segH, 1.65], [0.95,0.66,0.08], 0.38, 0.65, TEX.paint, 0.7, 0,0,0,1,0,0.8,1);
+    {
+      // Wide dark-charcoal crawler undercarriage flush at y = 0.0!
+      for (const sz of [-1.85, 1.85]) {
+        drawB(xfPt(cBase, Quat.id(), [0, 0.56, sz]), Quat.id(), [6.4, 0.72, 1.15], [0.22,0.24,0.27], 0.54, 0.66, TEX.steel, 1.4);
+        drawB(xfPt(cBase, Quat.id(), [0, 0.07, sz]), Quat.id(), [6.6, 0.14, 1.24], [0.18,0.20,0.23], 0.72, 0.46, TEX.steel, 2.0);
+        drawB(xfPt(cBase, Quat.id(), [0, 1.05, sz]), Quat.id(), [6.6, 0.14, 1.24], [0.20,0.22,0.25], 0.68, 0.54, TEX.steel, 2.0);
+        const wq = qRotX(Math.PI * 0.5);
+        for (const sx of [-3.15, 3.15]) {
+          drawG(cylGeo, xfPt(cBase, Quat.id(), [sx, 0.56, sz]), wq, [1.06, 1.20, 1.06], [0.24,0.26,0.30], 0.50, 0.68, TEX.steel, 1, 0,0,0,1,0,0.8,1);
+          drawG(cylGeo, xfPt(cBase, Quat.id(), [sx, 0.56, sz]), wq, [0.46, 1.26, 0.46], [0.42,0.44,0.48], 0.36, 0.80, null, 1, 0,0,0,1,0,0,1);
+        }
+      }
+      // H-frame & slewing ring turntable
+      drawB([cBase[0], 0.82, cBase[2]], Quat.id(), [4.2, 0.58, 3.2], [0.24,0.26,0.29], 0.48, 0.74, TEX.steel, 0.9);
+      drawG(torusGeo, [cBase[0], 1.28, cBase[2]], Quat.id(), [2.8, 0.85, 2.8], [0.30,0.32,0.36], 0.30, 0.88, null, 1, 0,0,0,1,0,0,1);
+
+      // Rotating yellow/charcoal upper machinery house
+      const hY = 2.65;
+      const hOrig = [cBase[0], hY, cBase[2]];
+      drawB(xfPt(hOrig, jq, [-0.55, 0.15, 0]), jq, [6.2, 2.05, 3.55], [0.95,0.70,0.14], 0.28, 0.40, TEX.paint, 0.9);
+      // Black side radiator louvers & top rear safety railing + exhaust stack
+      for (const sz of [-1.80, 1.80]) {
+        drawB(xfPt(hOrig, jq, [-1.45, 0.12, sz]), jq, [1.9, 1.15, 0.08], [0.16,0.18,0.21], 0.48, 0.72, TEX.container, 1.8);
+      }
+      drawCylLink(xfPt(hOrig, jq, [-3.35, 1.85, -1.35]), xfPt(hOrig, jq, [-1.15, 1.85, -1.35]), 0.045, [0.18,0.20,0.24], 0.35, 0.85);
+      drawCylLink(xfPt(hOrig, jq, [-3.35, 1.85,  1.35]), xfPt(hOrig, jq, [-1.15, 1.85,  1.35]), 0.045, [0.18,0.20,0.24], 0.35, 0.85);
+      drawG(cylGeo, xfPt(hOrig, jq, [-2.85, 1.78, -0.95]), jq, [0.22, 1.55, 0.22], [0.20,0.22,0.25], 0.36, 0.88, null, 1, 0,0,0,1,0,0,1);
+      // Rear counterweight with bold yellow/charcoal diagonal hazard stripes & louver grille
+      drawB(xfPt(hOrig, jq, [-4.15, 0.05, 0]), jq, [1.45, 2.25, 3.62], [0.96,0.72,0.14], 0.34, 0.50, TEX.cannonStripe, 1.0);
+      drawB(xfPt(hOrig, jq, [-4.90, 0.08, 0]), jq, [0.10, 1.25, 1.85], [0.18,0.20,0.23], 0.46, 0.78, TEX.container, 1.8);
+      // Large exposed steel winch drum inside rear house bay
+      drawG(cylGeo, xfPt(hOrig, jq, [-1.85, 1.48, 0]), Quat.mul(jq, qRotX(Math.PI*0.5)), [1.42, 1.65, 1.42], [0.34,0.38,0.42], 0.32, 0.88, TEX.steel, 2.2, 0,0,0,1,0,1.2,1);
+      // Tall dark-charcoal rear A-frame gantry
+      const gTopL = xfPt(hOrig, jq, [-1.75, 4.15, -0.82]);
+      const gTopR = xfPt(hOrig, jq, [-1.75, 4.15,  0.82]);
+      drawCylLink(xfPt(hOrig, jq, [-3.35, 1.15, -1.05]), gTopL, 0.16, [0.22,0.24,0.28], 0.36, 0.82);
+      drawCylLink(xfPt(hOrig, jq, [-3.35, 1.15,  1.05]), gTopR, 0.16, [0.22,0.24,0.28], 0.36, 0.82);
+      drawCylLink(xfPt(hOrig, jq, [-0.15, 1.15, -1.05]), gTopL, 0.16, [0.22,0.24,0.28], 0.36, 0.82);
+      drawCylLink(xfPt(hOrig, jq, [-0.15, 1.15,  1.05]), gTopR, 0.16, [0.22,0.24,0.28], 0.36, 0.82);
+      drawCylLink(gTopL, gTopR, 0.22, [0.26,0.28,0.32], 0.32, 0.86);
+
+      // Right-front glazed dark-frame operator cab (hidden only in Crane FPV!)
+      const cabPos = xfPt(hOrig, jq, [1.95, 0.35, 2.15]);
+      if (!(!isSh && fpvMode && mode === 'demo' && tool === 'ball')) {
+        drawB(xfPt(cabPos, jq, [0, -0.78, 0]), jq, [2.15, 0.65, 1.68], [0.95,0.70,0.14], 0.28, 0.42, TEX.paint, 0.9);
+        drawB(xfPt(cabPos, jq, [0, 1.05, 0]), jq, [2.22, 0.14, 1.72], [0.95,0.70,0.14], 0.28, 0.42);
+        for (const px of [-0.98, 0.98]) for (const pz of [-0.74, 0.74]) {
+          drawB(xfPt(cabPos, jq, [px, 0.22, pz]), jq, [0.11, 1.62, 0.11], [0.18,0.20,0.24], 0.36, 0.82);
+        }
+        drawB(xfPt(cabPos, jq, [0, 0.22, 0]), jq, [1.88, 1.44, 1.44], [0.22,0.36,0.48], 0.06, 0.34, null, 1, 0, isNight?0.16:0.05, 0.9, 0.56);
+        drawG(cylGeo, xfPt(cabPos, jq, [-0.5, 1.24, 0]), jq, [0.24, 0.26, 0.24], beaconOn?[1,0.62,0.08]:[0.5,0.3,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
+      }
+
+      // Angled open-lattice yellow crawler boom rising to (CRANE_TIP_R, CRANE_TIP_Y)!
+      const bRoot = xfPt(hOrig, jq, [2.0, -0.45, 0]);
+      const bTip  = [CRANE_BASE[0] + Math.cos(crane.jibYaw) * CRANE_TIP_R, CRANE_TIP_Y, CRANE_BASE[2] + Math.sin(crane.jibYaw) * CRANE_TIP_R];
+      const bVec = V3.sub(bTip, bRoot), bLen = V3.len(bVec);
+      const bQ = qFromYTo(bVec);
+      const jSegs = isLow ? 4 : 7;
+      for (let i=0; i<jSegs; i++) {
+        const f = (i + 0.5) / jSegs;
+        const p = V3.add(bRoot, V3.scale(bVec, f));
+        const taper = 1.0 - Math.abs(f - 0.5) * 0.48;
+        drawG(trussGeo, p, bQ, [1.65 * taper, bLen / jSegs, 1.65 * taper], [0.96,0.70,0.14], 0.34, 0.58, TEX.paint, 0.7, 0,0,0,1,0,0.8,1);
+      }
+      // Boom-tip twin steel sheave pulleys + strobe
+      const sheaveQ = Quat.mul(jq, qRotX(Math.PI * 0.5));
+      for (const sz of [-0.36, 0.36]) {
+        drawG(cylGeo, xfPt(bTip, jq, [0, 0.15, sz]), sheaveQ, [1.35, 0.24, 1.35], [0.24,0.26,0.30], 0.34, 0.88, null, 1, 0,0,0,1,0,0,1);
+      }
+      drawG(sphereGeo, [bTip[0], bTip[1]+1.0, bTip[2]], Quat.id(), [0.46,0.46,0.46], beaconOn?[1,0.14,0.08]:[0.35,0.08,0.08], 0.2, 0.1, null, 1, 0,beaconOn?1.7:0.2,0,1,0,0,1);
+      // Dual steel pendant stay cables from gantry A-frame to boom tip
+      drawCylLink(gTopL, xfPt(bTip, jq, [-0.5, 0.4, -0.58]), 0.065, [0.22,0.24,0.28], 0.36, 0.90);
+      drawCylLink(gTopR, xfPt(bTip, jq, [-0.5, 0.4,  0.58]), 0.065, [0.22,0.24,0.28], 0.36, 0.90);
     }
-    // Slew ring + operator cabin
-    const cTop = [cBase[0], 25.0, cBase[2]];
-    drawG(torusGeo, [cTop[0], cTop[1]-0.4, cTop[2]], Quat.id(), [2.1, 1.0, 2.1], [0.22,0.24,0.28], 0.3, 0.88, null, 1, 0,0,0,1,0,0,1);
-    const cabPos = xfPt(cTop, jq, [1.2, -0.5, 1.3]);
-    if (!(!isSh && fpvMode && mode === 'demo' && tool === 'ball')) {
-      drawB(cabPos, jq, [1.85, 2.2, 1.65], [0.96,0.68,0.09], 0.36, 0.48, TEX.paint, 0.8);
-      drawB(xfPt(cabPos, jq, [0.55, 0.12, 0.0]), jq, [0.82, 1.25, 1.35], [0.58,0.82,0.96], 0.08, 0.35, null, 1, 0,0,0.9,0.75);
-    }
-    // A-frame apex spire
-    const apex = [cTop[0], cTop[1] + 4.4, cTop[2]];
-    drawG(coneGeo, [cTop[0], cTop[1]+2.2, cTop[2]], jq, [1.5, 4.4, 1.5], [0.95,0.66,0.08], 0.38, 0.65, TEX.paint, 0.8, 0,0,0,1,0,0.6,1);
-    drawG(sphereGeo, [apex[0], apex[1]+0.25, apex[2]], Quat.id(), [0.55,0.55,0.55], beaconOn?[1,0.14,0.08]:[0.35,0.08,0.08], 0.2, 0.1, null, 1, 0,beaconOn?1.6:0,0,1,0,0,1,1);
-    // Open lattice jib & counter-jib
-    const jibLen = 26.5;
-    const jibQ = Quat.mul(jq, qRotZ(-Math.PI*0.5));
-    const jSegs = isLow ? 4 : 7;
-    for (let i=0; i<jSegs; i++) {
-      const lx = -6.8 + (i + 0.5) * (jibLen / jSegs);
-      drawG(trussGeo, xfPt(cTop, jq, [lx, 0.55, 0]), jibQ, [1.35, jibLen/jSegs, 1.35], [0.96,0.68,0.10], 0.38, 0.65, TEX.paint, 0.7, 0,0,0,1,0,0.8,1);
-    }
-    // Dual steel pendant stay cables from apex to jib & counter-jib
-    drawCylLink(apex, xfPt(cTop, jq, [16.5, 1.1,  0.55]), 0.06, [0.18,0.20,0.24], 0.4, 0.9);
-    drawCylLink(apex, xfPt(cTop, jq, [16.5, 1.1, -0.55]), 0.06, [0.18,0.20,0.24], 0.4, 0.9);
-    drawCylLink(apex, xfPt(cTop, jq, [-6.0, 1.1,  0.5]),  0.06, [0.18,0.20,0.24], 0.4, 0.9);
-    drawCylLink(apex, xfPt(cTop, jq, [-6.0, 1.1, -0.5]),  0.06, [0.18,0.20,0.24], 0.4, 0.9);
-    // Stacked concrete counterweight slabs
-    for (let k=0; k<3; k++) {
-      drawB(xfPt(cTop, jq, [-5.4 - k*0.85, 0.05, 0]), jq, [0.72, 2.2, 2.1], [0.54,0.56,0.60], 0.85, 0.05, TEX.concrete, 0.9);
-    }
-    // Trolley carriage at end of jib
-    drawB(xfPt(cTop, jq, [19.0, -0.25, 0]), jq, [1.6, 0.62, 1.65], [0.22,0.24,0.28], 0.35, 0.82, TEX.hazard, 0.8);
 
     // =====================================================================
     // 3. AAA ARTICULATED HYDRAULIC EXCAVATOR (JCB — High-Detail Cab, Hoses, Lugged Sprockets!)
@@ -2375,51 +2447,52 @@
       drawB(xfPt(eP, bQ, [0, 0.66, 0]), bQ, [2.1, 0.36, 2.3], [0.26,0.28,0.32], 0.45, 0.76, TEX.steel, 0.8);
       drawG(torusGeo, xfPt(eP, bQ, [0, 0.98, 0]), bQ, [1.9, 0.85, 1.9], [0.36,0.38,0.42], 0.26, 0.90, null, 1, 0,0,0,1,0,0,1);
 
-      // Rotating upper house (engine deck + louver vents + counterweight + taillights + exhaust heat shield)
+      // Rotating upper house (yellow body, lower charcoal band, louvers, curved exhaust & taillights)
       const hOrigin = xfPt(eP, cQ, [0, 1.56, 0]);
-      drawB(xfPt(hOrigin, cQ, [0, 0.0, -0.25]), cQ, [2.68, 1.05, 3.68], [0.98,0.70,0.10], 0.26, 0.40, TEX.paint, 0.85);
-      // Black side engine louver panels & safety handrail
+      drawB(xfPt(hOrigin, cQ, [0, 0.06, -0.25]), cQ, [2.68, 0.94, 3.68], [0.96,0.70,0.12], 0.28, 0.40, TEX.paint, 0.85);
+      drawB(xfPt(hOrigin, cQ, [0, -0.44, -0.25]), cQ, [2.70, 0.16, 3.70], [0.18,0.20,0.23], 0.50, 0.68, TEX.steel, 1.1);
+      // Black side engine louver panels & safety handrails
       for (const sx of [-1.36, 1.36]) {
-        drawB(xfPt(hOrigin, cQ, [sx, 0.06, -0.95]), cQ, [0.05, 0.56, 1.45], [0.16,0.18,0.22], 0.48, 0.72, TEX.container, 1.8);
-        drawCylLink(xfPt(hOrigin, cQ, [sx, 0.62, -1.65]), xfPt(hOrigin, cQ, [sx, 0.62, -0.15]), 0.04, [0.22,0.24,0.28], 0.35, 0.85);
+        drawB(xfPt(hOrigin, cQ, [sx, 0.08, -1.02]), cQ, [0.06, 0.60, 1.48], [0.14,0.16,0.19], 0.48, 0.72, TEX.container, 1.8);
+        drawCylLink(xfPt(hOrigin, cQ, [sx, 0.72, -1.68]), xfPt(hOrigin, cQ, [sx, 0.72, -0.18]), 0.04, [0.18,0.20,0.23], 0.36, 0.84);
       }
-      // Heavy curved counterweight with black/yellow hazard band & twin red taillights
-      drawB(xfPt(hOrigin, cQ, [0, 0.16, -2.06]), cQ, [2.74, 1.32, 1.18], [0.24,0.27,0.32], 0.38, 0.66, TEX.steel, 0.9);
-      drawB(xfPt(hOrigin, cQ, [0, -0.28, -2.66]), cQ, [2.58, 0.34, 0.12], [0.98,0.74,0.12], 0.30, 0.30, TEX.hazard, 1.2);
-      for (const lx of [-0.95, 0.95]) {
-        drawB(xfPt(hOrigin, cQ, [lx, 0.38, -2.66]), cQ, [0.34, 0.18, 0.08], [0.98,0.18,0.12], 0.16, 0.2, null, 1, 0, isNight?1.5:0.35);
+      // Heavy curved counterweight: yellow upper crown, dark-charcoal lower band & twin red taillights
+      drawB(xfPt(hOrigin, cQ, [0, 0.36, -2.08]), cQ, [2.76, 0.62, 1.16], [0.96,0.70,0.12], 0.28, 0.40, TEX.paint, 0.85);
+      drawB(xfPt(hOrigin, cQ, [0, -0.16, -2.08]), cQ, [2.78, 0.72, 1.18], [0.22,0.24,0.27], 0.42, 0.68, TEX.steel, 0.9);
+      for (const lx of [-0.98, 0.98]) {
+        drawB(xfPt(hOrigin, cQ, [lx, -0.02, -2.68]), cQ, [0.34, 0.18, 0.08], [0.96,0.18,0.12], 0.16, 0.2, null, 1, 0, isNight?1.5:0.35);
       }
-      // Engine hood, air pre-cleaner dome & chrome-shielded exhaust stack
-      drawB(xfPt(hOrigin, cQ, [0.42, 0.68, -0.82]), cQ, [1.48, 0.56, 1.88], [0.24,0.27,0.32], 0.38, 0.66, TEX.steel, 0.9);
-      drawG(cylGeo, xfPt(hOrigin, cQ, [0.85, 1.30, -1.25]), cQ, [0.18, 0.96, 0.18], [0.18,0.20,0.24], 0.36, 0.90, null, 1, 0,0,0,1,0,0,1);
-      drawG(cylGeo, xfPt(hOrigin, cQ, [0.85, 1.18, -1.25]), cQ, [0.25, 0.52, 0.25], [0.76,0.80,0.84], 0.22, 0.92, null, 1, 0,0,0,1,0,0,1);
-      drawG(cylGeo, xfPt(hOrigin, cQ, [0.35, 1.12, -1.32]), cQ, [0.28, 0.28, 0.28], [0.16,0.18,0.22], 0.42, 0.72, null, 1, 0,0,0,1,0,0,1);
+      // Engine hood, top louver grille, air pre-cleaner dome & curved black exhaust stack
+      drawB(xfPt(hOrigin, cQ, [0.38, 0.68, -0.96]), cQ, [1.56, 0.56, 1.92], [0.22,0.24,0.27], 0.42, 0.68, TEX.container, 1.5);
+      drawG(cylGeo, xfPt(hOrigin, cQ, [0.85, 1.18, -1.32]), cQ, [0.19, 0.88, 0.19], [0.16,0.18,0.21], 0.40, 0.84, null, 1, 0,0,0,1,0,0,1);
+      drawCylLink(xfPt(hOrigin, cQ, [0.85, 1.56, -1.32]), xfPt(hOrigin, cQ, [0.85, 1.80, -1.60]), 0.095, [0.16,0.18,0.21], 0.42, 0.84);
+      drawG(cylGeo, xfPt(hOrigin, cQ, [0.35, 1.12, -1.36]), cQ, [0.28, 0.26, 0.28], [0.15,0.17,0.20], 0.44, 0.72, null, 1, 0,0,0,1,0,0,1);
 
-      // 4-Post Glazed ROPS Operator Cabin (hidden only in JCB FPV for clear windshield!)
+      // 4-Post Glazed Dark-Charcoal ROPS Operator Cabin (hidden only in JCB FPV for clear windshield!)
       const ecPos = xfPt(hOrigin, cQ, [-0.72, 0.96, 0.38]);
       const hideEcCab = !isSh && fpvMode && mode === 'demo' && tool === 'jcb';
       if (!hideEcCab) {
-        // Lower painted steel tub + roof cap
-        drawB(xfPt(ecPos, cQ, [0, -0.46, 0]), cQ, [1.26, 0.62, 1.94], [0.98,0.70,0.10], 0.26, 0.40, TEX.paint, 0.9);
-        drawB(xfPt(ecPos, cQ, [0,  0.74, 0]), cQ, [1.32, 0.14, 1.98], [0.98,0.70,0.10], 0.26, 0.40, TEX.paint, 0.9);
-        // 4 structural ROPS corner pillars
+        // Lower dark-charcoal steel cab base + charcoal/yellow roof cap
+        drawB(xfPt(ecPos, cQ, [0, -0.46, 0]), cQ, [1.26, 0.58, 1.94], [0.20,0.22,0.26], 0.42, 0.68, TEX.steel, 0.9);
+        drawB(xfPt(ecPos, cQ, [0,  0.74, 0]), cQ, [1.34, 0.14, 2.00], [0.22,0.24,0.28], 0.40, 0.68, TEX.steel, 0.9);
+        // 4 structural dark-charcoal ROPS corner pillars
         for (const px of [-0.58, 0.58]) for (const pz of [-0.88, 0.88]) {
-          drawB(xfPt(ecPos, cQ, [px, 0.22, pz]), cQ, [0.10, 1.06, 0.10], [0.18,0.20,0.24], 0.36, 0.82);
+          drawB(xfPt(ecPos, cQ, [px, 0.22, pz]), cQ, [0.11, 1.08, 0.11], [0.15,0.17,0.20], 0.38, 0.82);
         }
-        // Tinted panoramic cab glass + operator silhouette seat + control levers
-        drawB(xfPt(ecPos, cQ, [0, 0.22, 0.04]), cQ, [1.14, 0.94, 1.72], [0.22,0.38,0.52], 0.06, 0.32, null, 1, 0, isNight?0.16:0.05, 0.9, 0.55);
-        drawB(xfPt(ecPos, cQ, [0, 0.02, -0.22]), cQ, [0.52, 0.62, 0.46], [0.16,0.18,0.22], 0.72, 0.1);
+        // Tinted panoramic cab glass + operator seat
+        drawB(xfPt(ecPos, cQ, [0, 0.22, 0.04]), cQ, [1.14, 0.94, 1.72], [0.20,0.34,0.46], 0.06, 0.32, null, 1, 0, isNight?0.16:0.05, 0.9, 0.55);
+        drawB(xfPt(ecPos, cQ, [0, 0.02, -0.22]), cQ, [0.52, 0.62, 0.46], [0.14,0.16,0.19], 0.72, 0.1);
         // Side mirror + roof beacon + door handle
         drawB(xfPt(ecPos, cQ, [-0.74, 0.34, 0.72]), cQ, [0.08, 0.36, 0.20], [0.16,0.18,0.22], 0.22, 0.85);
         drawB(xfPt(ecPos, cQ, [-0.66, -0.22, 0.22]), cQ, [0.05, 0.22, 0.05], [0.84,0.88,0.92], 0.24, 0.9);
         drawG(cylGeo, xfPt(ecPos, cQ, [-0.36, 0.94, -0.58]), cQ, [0.22, 0.28, 0.22], beaconOn?[1.0,0.68,0.10]:[0.55,0.32,0.05], 0.18, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
       }
-      // Twin front LED work headlights + cab-top light bar
+      // Twin front LED work headlights
       for (const lx of [-0.42, 0.42]) {
-        drawB(xfPt(ecPos, cQ, [lx, 0.76, 1.00]), cQ, [0.26, 0.16, 0.14], [1.0,0.96,0.84], 0.12, 0.2, null, 1, 0,isNight?2.0:0.55);
+        drawB(xfPt(ecPos, cQ, [lx, 0.76, 1.02]), cQ, [0.26, 0.16, 0.14], [1.0,0.96,0.84], 0.12, 0.2, null, 1, 0,isNight?2.0:0.55);
       }
 
-      // Articulated 3-stage Hydraulic Boom -> Stick -> Hydraulic Hoses -> Sculpted 5-Tooth Bucket
+      // Articulated 3-stage Hydraulic Boom -> Stick -> Hydraulic Hoses -> Weathered 5-Tooth Dark-Steel Bucket
       const recoil = Math.sin(excavator.strikeT * 18.0) * Math.min(1, excavator.strikeT) * 0.26;
       const bAng = excavator.boomA + recoil * 0.45;
       const sAng = excavator.stickA - recoil * 0.85;
@@ -2429,42 +2502,43 @@
       const bLen = 4.9;
       const elbow = xfPt(shoulder, cQ, [0, Math.sin(bAng)*bLen, Math.cos(bAng)*bLen]);
       const bMid = xfPt(shoulder, cQ, [0, Math.sin(bAng+0.18)*bLen*0.56, Math.cos(bAng+0.18)*bLen*0.56]);
-      drawCylLink(shoulder, bMid, 0.37, [0.98,0.70,0.10], 0.26, 0.46, TEX.paint);
-      drawCylLink(bMid, elbow, 0.31, [0.98,0.70,0.10], 0.26, 0.46, TEX.paint);
-      // Side steel hydraulic hoses looping over the boom bend!
+      const bCollar = xfPt(shoulder, cQ, [0, Math.sin(bAng+0.18)*bLen*0.14, Math.cos(bAng+0.18)*bLen*0.14]);
+      drawCylLink(shoulder, bCollar, 0.40, [0.20,0.22,0.25], 0.44, 0.78, TEX.steel);
+      drawCylLink(bCollar, bMid, 0.37, [0.96,0.70,0.12], 0.28, 0.44, TEX.paint);
+      drawCylLink(bMid, elbow, 0.31, [0.96,0.70,0.12], 0.28, 0.44, TEX.paint);
+      // Side steel hydraulic hoses looping over the boom bend
       drawCylLink(xfPt(shoulder, cQ, [-0.42, 0.38, 0.15]), xfPt(bMid, cQ, [-0.42, 0.48, 0]), 0.055, [0.12,0.13,0.16], 0.72, 0.2);
       drawCylLink(xfPt(bMid, cQ, [-0.42, 0.48, 0]), xfPt(elbow, cQ, [-0.36, 0.38, -0.15]), 0.055, [0.12,0.13,0.16], 0.72, 0.2);
-      // Boom-mounted LED floodlight
       drawB(xfPt(bMid, cQ, [0.42, 0.12, 0.22]), cQ, [0.22, 0.16, 0.16], [1.0,0.96,0.84], 0.14, 0.3, null, 1, 0, isNight?1.8:0.45);
       const pinQ = Quat.mul(cQ, qRotZ(Math.PI*0.5));
-      drawG(cylGeo, shoulder, pinQ, [0.44, 0.94, 0.44], [0.32,0.36,0.40], 0.24, 0.90, null, 1, 0,0,0,1,0,0,1);
-      drawG(cylGeo, elbow, pinQ, [0.38, 0.80, 0.38], [0.32,0.36,0.40], 0.24, 0.90, null, 1, 0,0,0,1,0,0,1);
+      drawG(cylGeo, shoulder, pinQ, [0.44, 0.94, 0.44], [0.28,0.31,0.35], 0.24, 0.90, null, 1, 0,0,0,1,0,0,1);
+      drawG(cylGeo, elbow, pinQ, [0.38, 0.80, 0.38], [0.28,0.31,0.35], 0.24, 0.90, null, 1, 0,0,0,1,0,0,1);
       for (const ox of [-0.46, 0.46]) {
         drawHydraulic(xfPt(hOrigin, cQ, [0.46+ox, -0.05, 1.65]), xfPt(bMid, cQ, [ox*0.85, -0.25, 0.1]), 0.13);
       }
 
       const sLen = 3.6;
       const wrist = xfPt(elbow, cQ, [0, Math.sin(bAng+sAng)*sLen, Math.cos(bAng+sAng)*sLen]);
-      drawCylLink(elbow, wrist, 0.23, [0.98,0.70,0.10], 0.26, 0.46, TEX.paint);
+      drawCylLink(elbow, wrist, 0.23, [0.96,0.70,0.12], 0.28, 0.44, TEX.paint);
       drawCylLink(xfPt(elbow, cQ, [-0.28, 0.22, 0]), xfPt(wrist, cQ, [-0.28, 0.24, -0.15]), 0.045, [0.12,0.13,0.16], 0.72, 0.2);
       drawHydraulic(xfPt(bMid, cQ, [0, 0.42, 0.25]), xfPt(elbow, cQ, [0, 0.65, -0.45]), 0.11);
-      drawG(cylGeo, wrist, pinQ, [0.30, 0.64, 0.30], [0.32,0.36,0.40], 0.24, 0.90, null, 1, 0,0,0,1,0,0,1);
+      drawG(cylGeo, wrist, pinQ, [0.30, 0.64, 0.30], [0.28,0.31,0.35], 0.24, 0.90, null, 1, 0,0,0,1,0,0,1);
 
       drawHydraulic(xfPt(elbow, cQ, [0, -0.2, 1.1]), xfPt(wrist, cQ, [0, 0.45, -0.35]), 0.085);
-      // Sculpted curved heavy-duty excavator bucket with side wear cheek plates & 5 forged teeth
+      // Weathered dark-steel curved excavator bucket with 5 forged teeth
       const bQ2 = Quat.mul(cQ, qRotX(-(bAng+sAng+kAng)));
-      drawB(xfPt(wrist, bQ2, [0, 0.16, 0.62]), bQ2, [1.46, 0.86, 0.96], [0.34,0.38,0.44], 0.36, 0.84, TEX.steel, 0.9);
-      drawB(xfPt(wrist, bQ2, [0, -0.28, 0.88]), bQ2, [1.48, 0.20, 0.82], [0.24,0.27,0.32], 0.44, 0.86, TEX.steel, 1.0);
+      drawB(xfPt(wrist, bQ2, [0, 0.16, 0.62]), bQ2, [1.46, 0.86, 0.96], [0.26,0.28,0.31], 0.46, 0.82, TEX.steel, 0.9);
+      drawB(xfPt(wrist, bQ2, [0, -0.28, 0.88]), bQ2, [1.48, 0.20, 0.82], [0.20,0.22,0.25], 0.52, 0.84, TEX.steel, 1.0);
       for (const sx of [-0.71, 0.71]) {
-        drawB(xfPt(wrist, bQ2, [sx, -0.02, 0.84]), bQ2, [0.10, 0.72, 1.08], [0.96,0.68,0.10], 0.32, 0.62);
+        drawB(xfPt(wrist, bQ2, [sx, -0.02, 0.84]), bQ2, [0.10, 0.72, 1.08], [0.24,0.26,0.29], 0.48, 0.80, TEX.steel, 0.9);
       }
       for (const tx of [-0.54, -0.27, 0, 0.27, 0.54]) {
-        drawG(coneGeo, xfPt(wrist, bQ2, [tx, -0.30, 1.42]), Quat.mul(bQ2, qRotX(Math.PI*0.5)), [0.15, 0.52, 0.15], [0.86,0.90,0.94], 0.20, 0.94, null, 1, 0,0,0,1,0,0,1);
+        drawG(coneGeo, xfPt(wrist, bQ2, [tx, -0.30, 1.42]), Quat.mul(bQ2, qRotX(Math.PI*0.5)), [0.15, 0.52, 0.15], [0.68,0.70,0.72], 0.34, 0.90, null, 1, 0,0,0,1,0,0,1);
       }
     }
 
     // =====================================================================
-    // 3B. DEDICATED TRACKED HYDRAULIC BREAKER RIG (High-Detail Demolition Robot!)
+    // 3B. TRACKED HYDRAULIC BREAKER RIG (Sheet-3: Yellow Crown-Stenciled Breaker!)
     // =====================================================================
     {
       const rP = breakerRig.pos;
@@ -2473,164 +2547,265 @@
       const spinQ = Quat.mul(rQ, qRotX(tPh));
       const wheelQ = Quat.mul(spinQ, qRotZ(Math.PI * 0.5));
       for (const sx of [-0.88, 0.88]) {
-        drawB(xfPt(rP, rQ, [sx, 0.34, 0]), rQ, [0.46, 0.40, 2.5], [0.24,0.26,0.30], 0.54, 0.66, TEX.steel, 1.3);
-        drawB(xfPt(rP, rQ, [sx, 0.045, 0]), rQ, [0.50, 0.09, 2.6], [0.18,0.20,0.24], 0.68, 0.48);
-        drawB(xfPt(rP, rQ, [sx, 0.615, 0]), rQ, [0.50, 0.09, 2.6], [0.22,0.24,0.28], 0.64, 0.54);
-        // Marching cleats on breaker rig tracks!
+        drawB(xfPt(rP, rQ, [sx, 0.34, 0]), rQ, [0.46, 0.40, 2.5], [0.22,0.24,0.28], 0.54, 0.66, TEX.steel, 1.3);
+        drawB(xfPt(rP, rQ, [sx, 0.045, 0]), rQ, [0.50, 0.09, 2.6], [0.17,0.19,0.22], 0.68, 0.48);
+        drawB(xfPt(rP, rQ, [sx, 0.615, 0]), rQ, [0.50, 0.09, 2.6], [0.20,0.22,0.26], 0.64, 0.54);
         for (let k=0; k<7; k++) {
           const tz = (((k * (2.5/7) + tPh * 0.34) % 2.5) + 2.5) % 2.5 - 1.25;
-          drawB(xfPt(rP, rQ, [sx, 0.67, tz]), rQ, [0.52, 0.045, 0.11], [0.38,0.42,0.48], 0.5, 0.7);
+          drawB(xfPt(rP, rQ, [sx, 0.67, tz]), rQ, [0.52, 0.045, 0.11], [0.36,0.40,0.44], 0.5, 0.7);
         }
         for (const sz of [-1.22, 1.22]) {
           const wc = xfPt(rP, rQ, [sx, 0.34, sz]);
-          drawG(cylGeo, wc, wheelQ, [0.68, 0.52, 0.68], [0.24,0.26,0.30], 0.48, 0.68, null, 1, 0,0,0,1,0,0,1);
-          drawG(cylGeo, wc, wheelQ, [0.32, 0.56, 0.32], [0.98,0.48,0.08], 0.28, 0.45, null, 1, 0,0,0,1,0,0,1);
-          drawB(xfPt(rP, rQ, [sx + (sx<0?-0.28:0.28), 0.34, sz]), spinQ, [0.05, 0.52, 0.08], [0.98,0.68,0.12], 0.3, 0.5);
+          drawG(cylGeo, wc, wheelQ, [0.68, 0.52, 0.68], [0.22,0.24,0.28], 0.48, 0.68, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, wc, wheelQ, [0.32, 0.56, 0.32], [0.96,0.70,0.12], 0.28, 0.45, null, 1, 0,0,0,1,0,0,1);
+          drawB(xfPt(rP, rQ, [sx + (sx<0?-0.28:0.28), 0.34, sz]), spinQ, [0.05, 0.52, 0.08], [0.96,0.70,0.12], 0.3, 0.5);
         }
       }
-      // Sculpted orange engine hood + louvered vents + hydraulic accumulator tank
-      drawB(xfPt(rP, rQ, [0, 0.84, -0.25]), rQ, [1.48, 0.72, 2.08], [0.96,0.44,0.08], 0.26, 0.40, TEX.paint, 0.9);
-      drawB(xfPt(rP, rQ, [0, 0.88, -1.30]), rQ, [1.24, 0.46, 0.08], [0.16,0.18,0.22], 0.46, 0.78, TEX.container, 1.8);
-      drawB(xfPt(rP, rQ, [0, 1.22, -0.96]), rQ, [1.42, 0.20, 0.22], [0.98,0.74,0.10], 0.32, 0.35, TEX.hazard, 1.2);
-      drawG(cylGeo, xfPt(rP, rQ, [0.58, 1.05, 0.15]), rQ, [0.24, 0.68, 0.24], [0.76,0.80,0.86], 0.22, 0.92, null, 1, 0,0,0,1,0,0,1);
-      // Front dual LED work lamps
+      // Yellow/charcoal carrier body matching Demolition Empire fleet
+      drawB(xfPt(rP, rQ, [0, 0.84, -0.25]), rQ, [1.48, 0.72, 2.08], [0.96,0.70,0.12], 0.28, 0.42, TEX.paint, 0.9);
+      drawB(xfPt(rP, rQ, [0, 0.88, -1.30]), rQ, [1.24, 0.46, 0.08], [0.15,0.17,0.20], 0.46, 0.78, TEX.container, 1.8);
+      drawB(xfPt(rP, rQ, [0, 1.22, -0.96]), rQ, [1.42, 0.20, 0.22], [0.96,0.70,0.12], 0.32, 0.35, TEX.hazard, 1.2);
+      drawG(cylGeo, xfPt(rP, rQ, [0.58, 1.05, 0.15]), rQ, [0.24, 0.68, 0.24], [0.22,0.24,0.28], 0.32, 0.86, null, 1, 0,0,0,1,0,0,1);
       for (const lx of [-0.46, 0.46]) {
         drawB(xfPt(rP, rQ, [lx, 1.12, 0.78]), rQ, [0.20, 0.14, 0.12], [1.0,0.96,0.84], 0.12, 0.2, null, 1, 0, isNight?1.9:0.5);
       }
-      // Open 4-post ROPS safety roll cage with visible seat & beacon
+      // Open 4-post charcoal ROPS cage (hidden in Breaker FPV!)
       if (!(!isSh && fpvMode && mode === 'demo' && tool === 'breaker')) {
-        drawB(xfPt(rP, rQ, [-0.15, 2.04, -0.35]), rQ, [1.08, 0.12, 1.18], [0.96,0.44,0.08], 0.28, 0.45);
+        drawB(xfPt(rP, rQ, [-0.15, 2.04, -0.35]), rQ, [1.08, 0.12, 1.18], [0.22,0.24,0.28], 0.36, 0.68);
         for (const px of [-0.62, 0.32]) for (const pz of [-0.88, 0.18]) {
-          drawB(xfPt(rP, rQ, [px, 1.56, pz]), rQ, [0.09, 0.92, 0.09], [0.20,0.23,0.28], 0.36, 0.84);
+          drawB(xfPt(rP, rQ, [px, 1.56, pz]), rQ, [0.09, 0.92, 0.09], [0.16,0.18,0.22], 0.38, 0.82);
         }
-        drawB(xfPt(rP, rQ, [-0.15, 1.38, -0.52]), rQ, [0.46, 0.48, 0.36], [0.16,0.18,0.22], 0.72, 0.1);
-        drawG(cylGeo, xfPt(rP, rQ, [-0.15, 2.22, -0.35]), rQ, [0.22, 0.24, 0.22], beaconOn?[1.0,0.52,0.08]:[0.45,0.22,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
+        drawB(xfPt(rP, rQ, [-0.15, 1.38, -0.52]), rQ, [0.46, 0.48, 0.36], [0.14,0.16,0.19], 0.72, 0.1);
+        drawG(cylGeo, xfPt(rP, rQ, [-0.15, 2.22, -0.35]), rQ, [0.22, 0.24, 0.22], beaconOn?[1.0,0.62,0.08]:[0.45,0.22,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
       }
-      // Heavy ribbed hydraulic breaker hammer housing + dual hoses + gleaming moil-point chisel
+      // Articulated boom + Sheet-3 DEMOLITION EMPIRE Hydraulic Breaker Attachment!
       const jack = Math.sin(breakerRig.strikeT * 28.0) * Math.min(1, breakerRig.strikeT) * 0.28;
       const shP = xfPt(rP, rQ, [0, 1.35, 0.65]);
-      const brkMid = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*1.65, Math.cos(breakerRig.boomA)*1.65]);
-      const brkBody = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(2.25+jack), Math.cos(breakerRig.boomA)*(2.25+jack)]);
-      const chiselTip = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(3.55+jack), Math.cos(breakerRig.boomA)*(3.55+jack)]);
-      drawCylLink(shP, brkMid, 0.22, [0.96,0.44,0.08], 0.28, 0.50, TEX.paint);
-      drawCylLink(brkMid, brkBody, 0.28, [0.26,0.29,0.34], 0.34, 0.86, TEX.steel);
-      drawCylLink(brkBody, chiselTip, 0.11, [0.90,0.94,0.98], 0.14, 0.96);
+      const brkQ = Quat.mul(rQ, qRotX(Math.PI * 0.5 - breakerRig.boomA));
+      const brkMid = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*1.55, Math.cos(breakerRig.boomA)*1.55]);
+      const brkMount = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(1.68+jack), Math.cos(breakerRig.boomA)*(1.68+jack)]);
+      const brkBody = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(2.38+jack), Math.cos(breakerRig.boomA)*(2.38+jack)]);
+      const brkSleeve = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(3.02+jack), Math.cos(breakerRig.boomA)*(3.02+jack)]);
+      const chiselTip = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(3.88+jack), Math.cos(breakerRig.boomA)*(3.88+jack)]);
+      drawCylLink(shP, brkMid, 0.20, [0.96,0.70,0.12], 0.28, 0.48, TEX.paint);
+      // Dark-charcoal twin-pin mounting bracket
+      drawB(brkMount, brkQ, [0.68, 0.40, 0.64], [0.19,0.21,0.25], 0.42, 0.78, TEX.steel, 0.9);
+      const pinQ2 = Quat.mul(rQ, qRotZ(Math.PI * 0.5));
+      drawG(cylGeo, xfPt(brkMount, brkQ, [0, 0.14, 0.16]), pinQ2, [0.16, 0.76, 0.16], [0.62,0.66,0.70], 0.26, 0.92, null, 1, 0,0,0,1,0,0,1);
+      // Main yellow crown-stenciled breaker housing (meshUv=1 for crisp TEX.breaker emblem on every face!)
+      drawG(boxGeo, brkBody, brkQ, [0.62, 1.12, 0.56], [1.0,1.0,1.0], 0.30, 0.36, TEX.breaker, 1.0, 0,0,0,1,0,0.8,1);
+      // Lower dark-charcoal guide sleeve & twin side hydraulic hoses
+      drawB(brkSleeve, brkQ, [0.44, 0.46, 0.44], [0.18,0.20,0.24], 0.44, 0.80, TEX.steel, 1.0);
+      drawCylLink(xfPt(rP, rQ, [-0.30, 1.25, 0.45]), xfPt(brkBody, brkQ, [-0.34, 0.18, -0.05]), 0.042, [0.12,0.13,0.16], 0.72, 0.2);
+      drawCylLink(xfPt(rP, rQ, [ 0.30, 1.25, 0.45]), xfPt(brkBody, brkQ, [ 0.34, 0.18, -0.05]), 0.042, [0.12,0.13,0.16], 0.72, 0.2);
+      // Pointed weathered-steel moil chisel
+      drawCylLink(brkSleeve, chiselTip, 0.11, [0.76,0.78,0.82], 0.24, 0.94, TEX.steel);
+      drawG(coneGeo, chiselTip, Quat.mul(brkQ, qRotX(Math.PI)), [0.22, 0.42, 0.22], [0.78,0.80,0.84], 0.20, 0.96, null, 1, 0,0,0,1,0,0,1);
       drawHydraulic(xfPt(rP, rQ, [0, 0.95, 0.85]), brkMid, 0.085);
-      drawCylLink(xfPt(rP, rQ, [-0.28, 1.25, 0.45]), xfPt(brkBody, rQ, [-0.28, 0.08, -0.2]), 0.04, [0.12,0.13,0.16], 0.72, 0.2);
     }
 
     // =====================================================================
-    // 3C. WHEELED DEMOLITION CANNON (Artillery Detail, Lugged Tires, Muzzle Brake!)
+    // 3C. 6x6 INDUSTRIAL IMPACT CANNON (Sheet-2: Heavy Artillery Carrier!)
     // =====================================================================
     {
       const gP = cannonRig.pos;
       const gQ = qYaw(cannonRig.yaw);
       const wheelQ = Quat.mul(gQ, qRotZ(Math.PI * 0.5));
-      for (const sx of [-1.05, 1.05]) {
-        const wc = xfPt(gP, gQ, [sx, 0.58, 0]);
-        drawG(cylGeo, wc, wheelQ, [1.16, 0.40, 1.16], [0.16,0.18,0.21], 0.82, 0.10, null, 1, 0,0,0,1,0,0,1);
-        drawG(torusGeo, wc, wheelQ, [1.18, 0.52, 1.18], [0.14,0.16,0.19], 0.84, 0.10, null, 1, 0,0,0,1,0,0,1);
-        drawG(cylGeo, wc, wheelQ, [0.62, 0.44, 0.62], [0.78,0.82,0.86], 0.26, 0.88, null, 1, 0,0,0,1,0,0,1);
-        drawG(cylGeo, wc, wheelQ, [0.24, 0.50, 0.24], [0.96,0.68,0.10], 0.28, 0.52, null, 1, 0,0,0,1,0,0,1);
+      // 3 axles = 6 giant deep-lugged off-road tires w/ yellow rims & charcoal hubs
+      for (const sx of [-1.26, 1.26]) {
+        for (const sz of [-1.72, -0.10, 1.66]) {
+          const wc = xfPt(gP, gQ, [sx, 0.64, sz]);
+          drawG(cylGeo, wc, wheelQ, [1.28, 0.56, 1.28], [0.15,0.17,0.20], 0.86, 0.08, null, 1, 0,0,0,1,0,0,1);
+          drawG(torusGeo, wc, wheelQ, [1.26, 0.58, 1.26], [0.13,0.15,0.18], 0.88, 0.08, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, wc, wheelQ, [0.68, 0.60, 0.68], [0.95,0.70,0.12], 0.30, 0.45, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, wc, wheelQ, [0.30, 0.66, 0.30], [0.22,0.24,0.28], 0.38, 0.82, null, 1, 0,0,0,1,0,0,1);
+        }
       }
-      // Heavy steel axle, split trail legs with grounded anchor spades & side ammo crate
-      drawB(xfPt(gP, gQ, [0, 0.58, 0]), gQ, [2.12, 0.30, 0.56], [0.28,0.32,0.38], 0.40, 0.82, TEX.steel, 0.9);
-      for (const sx of [-0.62, 0.62]) {
-        drawCylLink(xfPt(gP, gQ, [sx, 0.58, -0.15]), xfPt(gP, gQ, [sx*1.2, 0.10, -1.85]), 0.12, [0.36,0.40,0.46], 0.38, 0.84);
-        drawB(xfPt(gP, gQ, [sx*1.24, 0.14, -1.92]), gQ, [0.44, 0.28, 0.22], [0.24,0.27,0.32], 0.48, 0.82);
+      // Low armored yellow chassis + charcoal recessed armor panels + sloped front deck
+      drawB(xfPt(gP, gQ, [0, 1.06, 0.0]), gQ, [2.10, 0.62, 4.45], [0.20,0.22,0.26], 0.48, 0.72, TEX.steel, 1.0);
+      drawB(xfPt(gP, gQ, [0, 1.38, 0.0]), gQ, [2.44, 0.34, 4.55], [0.95,0.70,0.12], 0.30, 0.44, TEX.paint, 0.9);
+      drawB(xfPt(gP, gQ, [0, 1.56, 1.35]), Quat.mul(gQ, qRotX(0.28)), [2.18, 0.24, 1.25], [0.22,0.24,0.28], 0.44, 0.72, TEX.steel, 1.1);
+      // Hazard diagonal front & rear armored bumpers + twin headlights & red taillights
+      drawB(xfPt(gP, gQ, [0, 1.18, 2.34]), gQ, [2.46, 0.46, 0.26], [0.96,0.72,0.12], 0.32, 0.36, TEX.cannonStripe, 1.1);
+      drawB(xfPt(gP, gQ, [0, 1.18, -2.32]), gQ, [2.46, 0.46, 0.26], [0.96,0.72,0.12], 0.32, 0.36, TEX.cannonStripe, 1.1);
+      for (const lx of [-0.96, 0.96]) {
+        drawB(xfPt(gP, gQ, [lx, 1.24, 2.48]), gQ, [0.28, 0.20, 0.08], [1.0,0.96,0.82], 0.12, 0.2, null, 1, 0,isNight?1.9:0.45);
+        drawB(xfPt(gP, gQ, [lx, 1.24, -2.46]), gQ, [0.26, 0.18, 0.08], [0.98,0.16,0.10], 0.16, 0.2, null, 1, 0,isNight?1.4:0.35);
       }
-      drawB(xfPt(gP, gQ, [-1.42, 0.28, -0.82]), qYaw(0.2), [0.66, 0.42, 0.48], [0.28,0.38,0.24], 0.68, 0.25, TEX.wood, 1.0);
-      // Angled riveted gun shield + viewing slit + elevation crank wheel
-      const shQ = Quat.mul(gQ, qRotX(0.18));
-      drawB(xfPt(gP, gQ, [0, 1.12, 0.30]), shQ, [1.82, 1.06, 0.16], [0.94,0.64,0.10], 0.30, 0.56, TEX.hazard, 1.2);
-      drawB(xfPt(gP, gQ, [0, 1.50, 0.36]), shQ, [1.86, 0.16, 0.20], [0.24,0.27,0.32], 0.36, 0.85);
-      drawG(torusGeo, xfPt(gP, gQ, [0.58, 0.96, -0.45]), Quat.mul(gQ, qRotZ(Math.PI*0.5)), [0.36, 0.18, 0.36], [0.84,0.88,0.92], 0.22, 0.90, null, 1, 0,0,0,1,0,0,1);
-      // Breech block, twin recuperator cylinders, fluted muzzle brake & glowing optical sight!
+      // Yellow A-frame trunnion mount cradling the massive cannon barrel
+      for (const sx of [-0.88, 0.88]) {
+        drawCylLink(xfPt(gP, gQ, [sx, 1.48, -0.78]), xfPt(gP, gQ, [sx, 2.30, 0.0]), 0.17, [0.95,0.70,0.12], 0.30, 0.46, TEX.paint);
+        drawCylLink(xfPt(gP, gQ, [sx, 1.48,  0.78]), xfPt(gP, gQ, [sx, 2.30, 0.0]), 0.17, [0.95,0.70,0.12], 0.30, 0.46, TEX.paint);
+        drawB(xfPt(gP, gQ, [sx, 1.88, 0.0]), gQ, [0.28, 0.88, 0.68], [0.22,0.24,0.28], 0.40, 0.78, TEX.steel, 0.9);
+      }
+      // Pivoting Massive Cylindrical Impact Cannon Barrel w/ Hazard Stripes, Ribbed X-Cap Muzzle & Octagonal Breech!
       const pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
       const rOff = cannonRig.recoil || 0;
-      drawB(xfPt(gP, pitchQ, [0, 1.10, -1.08 - rOff]), pitchQ, [0.58, 0.54, 0.56], [0.22,0.25,0.30], 0.34, 0.88, TEX.steel, 0.9);
-      drawCylLink(xfPt(gP, pitchQ, [0, 1.10, -0.92 - rOff]), xfPt(gP, pitchQ, [0, 1.10, 2.25 - rOff]), 0.23, [0.26,0.30,0.36], 0.24, 0.92, TEX.steel);
-      drawCylLink(xfPt(gP, pitchQ, [0, 1.38, -0.65 - rOff]), xfPt(gP, pitchQ, [0, 1.38, 0.72 - rOff]), 0.09, [0.82,0.86,0.90], 0.18, 0.94);
-      drawCylLink(xfPt(gP, pitchQ, [0, 1.10, 1.88 - rOff]), xfPt(gP, pitchQ, [0, 1.10, 2.38 - rOff]), 0.33, [0.98,0.68,0.10], 0.26, 0.70);
-      drawG(sphereGeo, xfPt(gP, pitchQ, [0, 1.56, 0.22]), gQ, [0.16,0.16,0.16], [1.0,0.24,0.12], 0.18, 0.1, null, 1, 0,1.6,0,1,0,0,1);
-      drawG(cylGeo, xfPt(gP, gQ, [0, 1.78, 0.26]), gQ, [0.20, 0.22, 0.20], beaconOn?[1.0,0.32,0.08]:[0.45,0.16,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
+      const bAxis = Quat.mul(pitchQ, qRotX(Math.PI * 0.5));
+      const bY0 = 2.36;
+      // Main striped yellow barrel (sheet-2 bold diagonal charcoal stripes!)
+      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, 0.82 - rOff]), bAxis, [1.56, 3.60, 1.56], [0.98,0.74,0.14], 0.30, 0.44, TEX.cannonStripe, 1.0, 0,0,0,1,0,0.8,1);
+      // Dark-charcoal central trunnion collar & mid reinforcing ring
+      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, -0.05 - rOff]), bAxis, [1.74, 0.52, 1.74], [0.22,0.24,0.28], 0.36, 0.84, TEX.steel, 1.0, 0,0,0,1,0,0.9,1);
+      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, 1.45 - rOff]),  bAxis, [1.66, 0.32, 1.66], [0.22,0.24,0.28], 0.36, 0.84, TEX.steel, 1.0, 0,0,0,1,0,0.9,1);
+      // Ribbed dark-charcoal muzzle collar + raised X-cap front plate!
+      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, 2.74 - rOff]), bAxis, [1.86, 0.62, 1.86], [0.24,0.26,0.30], 0.34, 0.86, TEX.steel, 1.2, 0,0,0,1,0,1.0,1);
+      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, 3.06 - rOff]), bAxis, [1.60, 0.14, 1.60], [0.16,0.18,0.21], 0.42, 0.82, null, 1, 0,0,0,1,0,0,1);
+      drawB(xfPt(gP, pitchQ, [0, bY0, 3.12 - rOff]), Quat.mul(pitchQ, qRotZ(Math.PI*0.25)), [1.44, 0.16, 0.08], [0.28,0.30,0.34], 0.36, 0.84);
+      drawB(xfPt(gP, pitchQ, [0, bY0, 3.12 - rOff]), Quat.mul(pitchQ, qRotZ(-Math.PI*0.25)), [1.44, 0.16, 0.08], [0.28,0.30,0.34], 0.36, 0.84);
+      // Side steel recoil arm rails
+      for (const sx of [-0.84, 0.84]) {
+        drawB(xfPt(gP, pitchQ, [sx, bY0, 0.35 - rOff]), pitchQ, [0.14, 0.24, 1.75], [0.24,0.26,0.30], 0.38, 0.84);
+      }
+      // Huge octagonal rear counterweight breech block with vertical yellow stripe bands!
+      drawB(xfPt(gP, pitchQ, [0, bY0, -1.62 - rOff]), pitchQ, [1.64, 1.88, 1.38], [0.22,0.24,0.28], 0.38, 0.78, TEX.steel, 0.9);
+      drawB(xfPt(gP, pitchQ, [0, bY0, -1.62 - rOff]), Quat.mul(pitchQ, qRotZ(Math.PI*0.25)), [1.56, 1.56, 1.32], [0.22,0.24,0.28], 0.38, 0.78, TEX.steel, 0.9);
+      for (const sx of [-0.42, 0.42]) {
+        drawB(xfPt(gP, pitchQ, [sx, bY0, -1.62 - rOff]), pitchQ, [0.18, 1.92, 1.42], [0.95,0.70,0.12], 0.30, 0.44);
+      }
+      // Top glowing optical sight bezel + warning beacon
+      drawB(xfPt(gP, pitchQ, [0, bY0 + 0.92, 0.22]), pitchQ, [0.46, 0.22, 0.52], [0.95,0.70,0.12], 0.30, 0.46);
+      drawG(sphereGeo, xfPt(gP, pitchQ, [0, bY0 + 1.06, 0.46]), pitchQ, [0.16,0.16,0.16], [1.0,0.24,0.12], 0.18, 0.1, null, 1, 0,1.6,0,1,0,0,1);
+      drawG(cylGeo, xfPt(gP, gQ, [0, 3.60, -0.10]), gQ, [0.20, 0.22, 0.20], beaconOn?[1.0,0.52,0.08]:[0.45,0.22,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
     }
 
     // =====================================================================
-    // 3D. C4 BLASTER CRATE & DETONATOR STATION (Open Case + C4 Bricks + LEDs!)
+    // 3D. C4 BLASTER CRATE & DETONATOR STATION (Sheet-4: Orange Crown Charges!)
     // =====================================================================
     {
       const cP = C4_SPAWN.pos;
-      // Heavy timber & steel equipment pallet
-      drawB([cP[0], 0.11, cP[2]], Quat.id(), [2.5, 0.22, 1.95], [0.70,0.50,0.30], 0.80, 0.05, TEX.wood, 1.2);
-      // Open tactical Pelican-style explosive case with lid tilted back
-      drawB([cP[0]-0.42, 0.44, cP[2]+0.08], qYaw(0.10), [1.28, 0.46, 0.96], [0.94,0.64,0.10], 0.34, 0.42, TEX.paint, 1.1);
-      drawB([cP[0]-0.42, 0.88, cP[2]-0.38], Quat.mul(qYaw(0.10), qRotX(-0.95)), [1.28, 0.09, 0.92], [0.20,0.22,0.26], 0.38, 0.65);
-      // 4 wrapped C4 brick packs visible inside the open case with glowing timers!
-      for (const ox of [-0.74, -0.44]) for (const oz of [-0.10, 0.24]) {
-        drawB([cP[0]+ox, 0.72, cP[2]+oz], qYaw(0.10), [0.24, 0.14, 0.28], [0.82,0.78,0.68], 0.62, 0.1);
-        drawB([cP[0]+ox, 0.80, cP[2]+oz], qYaw(0.10), [0.08, 0.04, 0.08], strobeOn?[1.0,0.18,0.12]:[0.35,0.08,0.08], 0.2, 0.1, null, 1, 0, strobeOn?1.8:0.2);
+      drawB([cP[0], 0.11, cP[2]], Quat.id(), [2.7, 0.22, 2.05], [0.70,0.50,0.30], 0.80, 0.05, TEX.wood, 1.2);
+      // Open tactical equipment case with tilted lid
+      drawB([cP[0]-0.46, 0.44, cP[2]+0.08], qYaw(0.10), [1.38, 0.46, 1.02], [0.95,0.70,0.12], 0.34, 0.42, TEX.paint, 1.1);
+      drawB([cP[0]-0.46, 0.90, cP[2]-0.42], Quat.mul(qYaw(0.10), qRotX(-0.95)), [1.38, 0.09, 0.98], [0.18,0.20,0.24], 0.38, 0.65);
+      // 3 stylized burnt-orange Demolition Empire crown charges stacked visibly inside/beside case!
+      for (const [ox,oy,oz,ry] of [[-0.68,0.74,0.02,0.10],[-0.18,0.74,0.22,-0.12],[-0.42,0.92,0.08,0.06]]) {
+        drawG(boxGeo, [cP[0]+ox, oy, cP[2]+oz], qYaw(ry), [0.58, 0.18, 0.22], [1.0,1.0,1.0], 0.42, 0.14, TEX.c4prop, 1.0, 0,0,0,1,0,0.8,1);
+        drawB([cP[0]+ox, oy+0.10, cP[2]+oz], qYaw(ry), [0.06, 0.03, 0.06], strobeOn?[1.0,0.18,0.12]:[0.35,0.08,0.08], 0.2, 0.1, null, 1, 0, strobeOn?1.8:0.2);
       }
       // Coiled red detonation wire spool + steel ammo box
-      drawG(torusGeo, [cP[0]+0.52, 0.32, cP[2]+0.38], qRotX(Math.PI*0.5), [0.68, 0.36, 0.68], [0.90,0.18,0.14], 0.42, 0.2, null, 1, 0,0,0,1,0,0,1);
-      drawB([cP[0]+0.54, 0.46, cP[2]+0.08], qYaw(-0.18), [0.76, 0.50, 0.58], [0.24,0.28,0.34], 0.40, 0.72, TEX.steel, 0.9);
+      drawG(torusGeo, [cP[0]+0.56, 0.32, cP[2]+0.42], qRotX(Math.PI*0.5), [0.68, 0.36, 0.68], [0.90,0.18,0.14], 0.42, 0.2, null, 1, 0,0,0,1,0,0,1);
+      drawB([cP[0]+0.58, 0.46, cP[2]+0.08], qYaw(-0.18), [0.76, 0.50, 0.58], [0.22,0.25,0.30], 0.40, 0.72, TEX.steel, 0.9);
       // Tall T-handle plunger detonator box with radio antenna & blinking red strobe
-      drawG(cylGeo, [cP[0]+0.72, 0.84, cP[2]-0.46], Quat.id(), [0.10, 1.48, 0.10], [0.36,0.40,0.46], 0.36, 0.84, null, 1, 0,0,0,1,0,0,1);
-      drawB([cP[0]+0.72, 1.46, cP[2]-0.46], Quat.id(), [0.46, 0.34, 0.32], [0.88,0.18,0.14], 0.28, 0.4);
-      drawB([cP[0]+0.72, 1.72, cP[2]-0.46], Quat.id(), [0.34, 0.06, 0.06], [0.86,0.90,0.94], 0.22, 0.9);
-      drawG(cylGeo, [cP[0]+0.86, 1.98, cP[2]-0.56], Quat.id(), [0.025, 0.86, 0.025], [0.78,0.82,0.86], 0.2, 0.92, null, 1, 0,0,0,1,0,0,1);
-      drawG(sphereGeo, [cP[0]+0.72, 1.94, cP[2]-0.46], Quat.id(), [0.24,0.24,0.24], strobeOn?[1.0,0.14,0.10]:[0.40,0.08,0.08], 0.2, 0.1, null, 1, 0,strobeOn?2.0:0.2,0,1,0,0,1);
+      drawG(cylGeo, [cP[0]+0.76, 0.84, cP[2]-0.46], Quat.id(), [0.10, 1.48, 0.10], [0.32,0.36,0.42], 0.36, 0.84, null, 1, 0,0,0,1,0,0,1);
+      drawB([cP[0]+0.76, 1.46, cP[2]-0.46], Quat.id(), [0.46, 0.34, 0.32], [0.88,0.18,0.14], 0.28, 0.4);
+      drawB([cP[0]+0.76, 1.72, cP[2]-0.46], Quat.id(), [0.34, 0.06, 0.06], [0.86,0.90,0.94], 0.22, 0.9);
+      drawG(cylGeo, [cP[0]+0.90, 1.98, cP[2]-0.56], Quat.id(), [0.025, 0.86, 0.025], [0.78,0.82,0.86], 0.2, 0.92, null, 1, 0,0,0,1,0,0,1);
+      drawG(sphereGeo, [cP[0]+0.76, 1.94, cP[2]-0.46], Quat.id(), [0.24,0.24,0.24], strobeOn?[1.0,0.14,0.10]:[0.40,0.08,0.08], 0.2, 0.1, null, 1, 0,strobeOn?2.0:0.2,0,1,0,0,1);
     }
 
     // =====================================================================
-    // 3E. CRANE BOARDING PAD (Steel Platform, Guard Rails & Hoist Ladder!)
+    // 3E. CRANE BOARDING PAD (Steel Platform & Guard Rails linked to Crawler Crane!)
     // =====================================================================
     {
       drawB([CRANE_PAD[0], 0.12, CRANE_PAD[2]], Quat.id(), [2.9, 0.24, 2.9], [0.34,0.38,0.44], 0.56, 0.62, TEX.steel, 1.0);
-      // Yellow safety guardrail posts & top rail framing the boarding lift
       for (const rx of [-1.28, 1.28]) {
-        drawB([CRANE_PAD[0]+rx, 0.72, CRANE_PAD[2]-1.22], Quat.id(), [0.10, 1.15, 0.10], [0.98,0.74,0.10], 0.30, 0.45);
-        drawB([CRANE_PAD[0]+rx, 0.72, CRANE_PAD[2]+0.88], Quat.id(), [0.10, 1.15, 0.10], [0.98,0.74,0.10], 0.30, 0.45);
-        drawCylLink([CRANE_PAD[0]+rx, 1.26, CRANE_PAD[2]-1.22], [CRANE_PAD[0]+rx, 1.26, CRANE_PAD[2]+0.88], 0.05, [0.98,0.74,0.10], 0.3, 0.5);
+        drawB([CRANE_PAD[0]+rx, 0.72, CRANE_PAD[2]-1.22], Quat.id(), [0.10, 1.15, 0.10], [0.96,0.70,0.12], 0.30, 0.45);
+        drawB([CRANE_PAD[0]+rx, 0.72, CRANE_PAD[2]+0.88], Quat.id(), [0.10, 1.15, 0.10], [0.96,0.70,0.12], 0.30, 0.45);
+        drawCylLink([CRANE_PAD[0]+rx, 1.26, CRANE_PAD[2]-1.22], [CRANE_PAD[0]+rx, 1.26, CRANE_PAD[2]+0.88], 0.05, [0.96,0.70,0.12], 0.3, 0.5);
       }
-      drawB([CRANE_PAD[0], 1.15, CRANE_PAD[2]-1.12], Quat.id(), [1.65, 2.1, 0.45], [0.96,0.68,0.10], 0.32, 0.48, TEX.hazard, 1.1);
-      drawCylLink([CRANE_PAD[0], 0.2, CRANE_PAD[2]-1.1], [cBase[0], 0.2, cBase[2]+2.2], 0.24, [0.96,0.68,0.10], 0.4, 0.55);
-      if (!isLow) {
-        for (let ly=2.0; ly<24.0; ly+=3.0) {
-          drawB([cBase[0], ly, cBase[2]+0.92], Quat.id(), [0.76, 0.09, 0.09], [0.96,0.74,0.12], 0.35, 0.65);
-        }
-      }
+      drawB([CRANE_PAD[0], 0.85, CRANE_PAD[2]-1.12], Quat.id(), [1.65, 1.45, 0.38], [0.96,0.68,0.12], 0.32, 0.48, TEX.hazard, 1.1);
+      drawCylLink([CRANE_PAD[0], 0.18, CRANE_PAD[2]-1.1], [cBase[0], 0.18, cBase[2]+2.4], 0.26, [0.96,0.68,0.12], 0.4, 0.55);
     }
 
     // =====================================================================
-    // 4. AAA HEAVY DUMP TRUCK (Parked Hauler Clear of Neighbor!)
+    // 4. HEAVY DUMP TRUCK (Sheet-1), MOBILE CRUSHER (Sheet-1) & WHEEL LOADER (Sheet-3)
     // =====================================================================
     {
+      // 4A. 6x6 Off-Highway Heavy Dump Truck (yellow hubs, sloped hood, twin amber beacons, angled yellow dump bed!)
       const dtP = [18.2, 0, -2.6];
       const dtQ = qYaw(-0.35);
       const wheelQ = Quat.mul(dtQ, qRotZ(Math.PI*0.5));
-      for (const sx of [-1.22, 1.22]) {
-        for (const sz of [-2.4, -0.95, 2.15]) {
-          drawG(cylGeo, xfPt(dtP, dtQ, [sx, 0.68, sz]), wheelQ, [1.36, 0.56, 1.36], [0.16,0.18,0.20], 0.84, 0.08, null, 1, 0,0,0,1,0,0,1);
-          drawG(cylGeo, xfPt(dtP, dtQ, [sx, 0.68, sz]), wheelQ, [0.72, 0.60, 0.72], [0.78,0.82,0.86], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
+      for (const sx of [-1.26, 1.26]) {
+        for (const sz of [-2.4, -0.82, 2.25]) {
+          const wc = xfPt(dtP, dtQ, [sx, 0.72, sz]);
+          drawG(cylGeo, wc, wheelQ, [1.44, 0.60, 1.44], [0.15,0.17,0.20], 0.86, 0.08, null, 1, 0,0,0,1,0,0,1);
+          drawG(torusGeo, wc, wheelQ, [1.40, 0.56, 1.40], [0.13,0.15,0.18], 0.88, 0.08, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, wc, wheelQ, [0.76, 0.64, 0.76], [0.95,0.70,0.12], 0.30, 0.45, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, wc, wheelQ, [0.34, 0.70, 0.34], [0.22,0.24,0.28], 0.38, 0.82, null, 1, 0,0,0,1,0,0,1);
         }
       }
-      drawB(xfPt(dtP, dtQ, [0, 1.0, 0]), dtQ, [1.65, 0.46, 6.2], [0.22,0.24,0.28], 0.48, 0.75, TEX.steel, 0.9);
-      drawB(xfPt(dtP, dtQ, [0, 0.96, 3.12]), dtQ, [2.52, 0.42, 0.36], [0.96,0.72,0.12], 0.34, 0.50, TEX.hazard, 1.0);
-      drawB(xfPt(dtP, dtQ, [0, 2.12, 1.88]), dtQ, [2.36, 1.82, 2.05], [0.96,0.70,0.10], 0.28, 0.38, TEX.paint, 0.85);
-      drawB(xfPt(dtP, dtQ, [0, 2.48, 2.86]), dtQ, [2.04, 0.84, 0.14], [0.24,0.36,0.48], 0.08, 0.35, null, 1, 0,0,0.9,0.9);
-      drawB(xfPt(dtP, dtQ, [0, 1.66, 2.94]), dtQ, [1.65, 0.72, 0.12], [0.22,0.25,0.28], 0.4, 0.82, TEX.steel, 1.4);
-      for (const lx of [-0.95, 0.95]) {
-        drawB(xfPt(dtP, dtQ, [lx, 1.50, 2.94]), dtQ, [0.32, 0.22, 0.12], [1,0.96,0.82], 0.12, 0.2, null, 1, 0,isNight?1.6:0.3);
-        drawB(xfPt(dtP, dtQ, [lx*1.38, 2.46, 2.28]), dtQ, [0.16, 0.48, 0.12], [0.18,0.20,0.24], 0.4, 0.8);
+      drawB(xfPt(dtP, dtQ, [0, 1.02, 0]), dtQ, [1.72, 0.48, 6.4], [0.20,0.22,0.26], 0.48, 0.74, TEX.steel, 0.9);
+      drawB(xfPt(dtP, dtQ, [0, 1.02, 3.22]), dtQ, [2.56, 0.46, 0.36], [0.22,0.24,0.28], 0.44, 0.72, TEX.steel, 1.0);
+      // Sloped yellow hood & dark slatted radiator grille
+      drawB(xfPt(dtP, dtQ, [0, 1.72, 2.38]), Quat.mul(dtQ, qRotX(0.12)), [2.10, 1.08, 1.42], [0.96,0.70,0.12], 0.28, 0.40, TEX.paint, 0.85);
+      drawB(xfPt(dtP, dtQ, [0, 1.66, 3.12]), dtQ, [1.56, 0.80, 0.12], [0.16,0.18,0.21], 0.44, 0.82, TEX.container, 1.6);
+      // Elevated dark-charcoal glazed cab behind hood
+      drawB(xfPt(dtP, dtQ, [0, 2.48, 1.38]), dtQ, [2.36, 1.56, 1.55], [0.20,0.22,0.26], 0.40, 0.68, TEX.steel, 0.9);
+      drawB(xfPt(dtP, dtQ, [0, 3.28, 1.38]), dtQ, [2.42, 0.14, 1.62], [0.96,0.70,0.12], 0.28, 0.42);
+      drawB(xfPt(dtP, dtQ, [0, 2.66, 2.18]), dtQ, [2.04, 0.82, 0.12], [0.22,0.36,0.48], 0.08, 0.34, null, 1, 0,0,0.9,0.88);
+      for (const lx of [-0.98, 0.98]) {
+        drawB(xfPt(dtP, dtQ, [lx, 1.52, 3.12]), dtQ, [0.34, 0.22, 0.12], [1,0.96,0.82], 0.12, 0.2, null, 1, 0,isNight?1.7:0.35);
+        drawB(xfPt(dtP, dtQ, [lx*1.36, 2.52, 1.88]), dtQ, [0.16, 0.50, 0.12], [0.16,0.18,0.22], 0.4, 0.8);
+        drawG(cylGeo, xfPt(dtP, dtQ, [lx*0.72, 3.46, 1.42]), dtQ, [0.22, 0.22, 0.22], beaconOn?[1,0.62,0.08]:[0.48,0.28,0.05], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
       }
-      drawG(cylGeo, xfPt(dtP, dtQ, [-1.18, 2.65, 0.82]), dtQ, [0.16, 2.0, 0.16], [0.76,0.80,0.85], 0.22, 0.92, null, 1, 0,0,0,1,0,0,1);
-      drawG(cylGeo, xfPt(dtP, dtQ, [0.0, 3.16, 2.05]), dtQ, [0.24, 0.24, 0.24], beaconOn?[1,0.62,0.08]:[0.48,0.28,0.05], 0.2, 0.2, null, 1, 0,beaconOn?1.5:0.2,0,1,0,0,1);
-      drawB(xfPt(dtP, dtQ, [0, 2.08, -1.42]), dtQ, [2.56, 1.65, 4.15], [0.36,0.40,0.46], 0.42, 0.72, TEX.container, 1.2);
-      drawB(xfPt(dtP, dtQ, [0, 2.98, 0.78]),  dtQ, [2.56, 0.65, 0.85], [0.96,0.70,0.10], 0.32, 0.50, TEX.steel, 0.8);
+      // Massive angled yellow ribbed off-highway dump bed + canopy shield
+      drawB(xfPt(dtP, dtQ, [0, 2.24, -1.32]), Quat.mul(dtQ, qRotX(-0.06)), [2.74, 1.72, 4.35], [0.95,0.70,0.12], 0.32, 0.48, TEX.paint, 0.9);
+      for (const rx of [-1.40, 1.40]) {
+        for (const rz of [-2.85, -1.90, -0.95, 0.0]) {
+          drawB(xfPt(dtP, dtQ, [rx, 2.22, rz]), dtQ, [0.10, 1.66, 0.18], [0.88,0.64,0.10], 0.34, 0.52);
+        }
+      }
+      drawB(xfPt(dtP, dtQ, [0, 3.16, 0.72]), dtQ, [2.74, 0.52, 1.15], [0.95,0.70,0.12], 0.32, 0.48, TEX.paint, 0.9);
       if (!isLow) {
-        drawG(rockGeo,  xfPt(dtP, dtQ, [-0.55, 2.92, -1.2]), qYaw(0.6), [1.3, 0.95, 1.3], [0.70,0.72,0.74], 0.9, 0.02, TEX.concrete, 0.8, 0.3,0,0,1,0,2.2,1);
-        drawG(rockGeo2, xfPt(dtP, dtQ, [ 0.48, 3.02, -1.8]), qYaw(1.9), [1.5, 1.05, 1.4], [0.66,0.44,0.38], 0.9, 0.02, TEX.brick, 0.8, 0.3,0,0,1,0,2.2,1);
+        drawG(rockGeo,  xfPt(dtP, dtQ, [-0.55, 3.04, -1.25]), qYaw(0.6), [1.3, 0.95, 1.3], [0.70,0.72,0.74], 0.9, 0.02, TEX.concrete, 0.8, 0.3,0,0,1,0,2.2,1);
+        drawG(rockGeo2, xfPt(dtP, dtQ, [ 0.48, 3.14, -1.85]), qYaw(1.9), [1.5, 1.05, 1.4], [0.66,0.44,0.38], 0.9, 0.02, TEX.brick, 0.8, 0.3,0,0,1,0,2.2,1);
+      }
+
+      // 4B. Parked Mobile Tracked Rubble Crusher (Sheet-1, rear-right yard apron)
+      if (!isLow) {
+        const crP = [20.2, 0, -10.8];
+        const crQ = qYaw(-0.72);
+        for (const sz of [-1.05, 1.05]) {
+          drawB(xfPt(crP, crQ, [0, 0.44, sz]), crQ, [5.4, 0.58, 0.72], [0.20,0.22,0.26], 0.56, 0.66, TEX.steel, 1.6);
+          drawB(xfPt(crP, crQ, [0, 0.06, sz]), crQ, [5.6, 0.12, 0.78], [0.16,0.18,0.21], 0.70, 0.48);
+          drawB(xfPt(crP, crQ, [0, 0.80, sz]), crQ, [5.6, 0.12, 0.78], [0.18,0.20,0.24], 0.66, 0.54);
+        }
+        // Main charcoal frame & flared yellow feed hopper
+        drawB(xfPt(crP, crQ, [-0.5, 1.62, 0]), crQ, [6.2, 1.38, 2.55], [0.22,0.24,0.28], 0.46, 0.70, TEX.steel, 1.1);
+        drawB(xfPt(crP, crQ, [-2.4, 2.75, 0]), crQ, [2.9, 1.05, 3.05], [0.95,0.70,0.12], 0.30, 0.44, TEX.paint, 0.9);
+        drawB(xfPt(crP, crQ, [-2.4, 3.28, 0]), crQ, [3.15, 0.18, 3.25], [0.95,0.70,0.12], 0.32, 0.44);
+        // Yellow power pack w/ black radiator louvers & safety handrails
+        drawB(xfPt(crP, crQ, [0.95, 2.18, 0]), crQ, [2.45, 1.68, 2.38], [0.95,0.70,0.12], 0.28, 0.42, TEX.paint, 0.9);
+        for (const sz of [-1.21, 1.21]) {
+          drawB(xfPt(crP, crQ, [1.25, 2.22, sz]), crQ, [1.35, 1.02, 0.06], [0.15,0.17,0.20], 0.48, 0.74, TEX.container, 1.8);
+          drawCylLink(xfPt(crP, crQ, [-1.8, 3.12, sz]), xfPt(crP, crQ, [0.4, 3.12, sz]), 0.045, [0.96,0.70,0.12], 0.35, 0.55);
+        }
+        // Inclined dark discharge conveyor belt & truss frame
+        const cvQ = Quat.mul(crQ, qRotZ(0.36));
+        drawB(xfPt(crP, cvQ, [3.55, 0.95, 0]), cvQ, [4.8, 0.36, 1.18], [0.16,0.18,0.21], 0.62, 0.42, TEX.steel, 1.4);
+        drawB(xfPt(crP, cvQ, [3.55, 1.16, 0]), cvQ, [4.6, 0.14, 0.92], [0.10,0.11,0.13], 0.84, 0.08);
+      }
+
+      // 4C. Parked 4x4 Articulated Wheel Loader (Sheet-3, left yard apron)
+      if (!isLow) {
+        const wlP = [-18.8, 0, 5.2];
+        const wlQ = qYaw(1.18);
+        const wq2 = Quat.mul(wlQ, qRotZ(Math.PI*0.5));
+        for (const sx of [-1.18, 1.18]) {
+          for (const sz of [-1.62, 1.62]) {
+            const wc = xfPt(wlP, wlQ, [sx, 0.74, sz]);
+            drawG(cylGeo, wc, wq2, [1.48, 0.62, 1.48], [0.15,0.17,0.20], 0.86, 0.08, null, 1, 0,0,0,1,0,0,1);
+            drawG(torusGeo, wc, wq2, [1.44, 0.58, 1.44], [0.13,0.15,0.18], 0.88, 0.08, null, 1, 0,0,0,1,0,0,1);
+            drawG(cylGeo, wc, wq2, [0.78, 0.66, 0.78], [0.95,0.70,0.12], 0.30, 0.45, null, 1, 0,0,0,1,0,0,1);
+          }
+        }
+        // Chassis, rear yellow engine hood w/ black louvers & dark-charcoal ROPS cab
+        drawB(xfPt(wlP, wlQ, [0, 1.12, 0]), wlQ, [1.96, 0.68, 4.15], [0.22,0.24,0.28], 0.46, 0.70, TEX.steel, 1.0);
+        drawB(xfPt(wlP, wlQ, [0, 1.88, -1.35]), wlQ, [1.98, 1.24, 2.05], [0.96,0.70,0.12], 0.28, 0.42, TEX.paint, 0.9);
+        drawB(xfPt(wlP, wlQ, [0, 1.88, -2.40]), wlQ, [1.42, 0.88, 0.08], [0.15,0.17,0.20], 0.46, 0.78, TEX.container, 1.8);
+        drawB(xfPt(wlP, wlQ, [0, 2.66, 0.25]), wlQ, [1.74, 1.42, 1.65], [0.20,0.22,0.26], 0.40, 0.68, TEX.steel, 0.9);
+        drawB(xfPt(wlP, wlQ, [0, 2.74, 0.28]), wlQ, [1.58, 1.02, 1.48], [0.20,0.34,0.46], 0.06, 0.34, null, 1, 0,0.04,0.9,0.58);
+        drawB(xfPt(wlP, wlQ, [0, 3.42, 0.25]), wlQ, [1.82, 0.14, 1.72], [0.96,0.70,0.12], 0.28, 0.42);
+        drawG(cylGeo, xfPt(wlP, wlQ, [0, 3.60, 0.25]), wlQ, [0.20, 0.22, 0.20], beaconOn?[1,0.62,0.08]:[0.48,0.28,0.05], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
+        // Twin lift arms + wide dark weathered steel toothed loader bucket
+        for (const sx of [-0.94, 0.94]) {
+          drawCylLink(xfPt(wlP, wlQ, [sx, 1.82, 0.45]), xfPt(wlP, wlQ, [sx, 0.96, 2.85]), 0.18, [0.95,0.70,0.12], 0.30, 0.46, TEX.paint);
+        }
+        drawB(xfPt(wlP, wlQ, [0, 0.72, 3.18]), wlQ, [2.78, 1.12, 1.08], [0.26,0.28,0.32], 0.48, 0.80, TEX.steel, 1.0);
+        for (const tx of [-1.1, -0.55, 0, 0.55, 1.1]) {
+          drawG(coneGeo, xfPt(wlP, wlQ, [tx, 0.22, 3.82]), Quat.mul(wlQ, qRotX(Math.PI*0.5)), [0.16, 0.48, 0.16], [0.68,0.70,0.72], 0.34, 0.90, null, 1, 0,0,0,1,0,0,1);
+        }
       }
     }
 
@@ -2647,7 +2822,7 @@
     }
 
     // =====================================================================
-    // 6. AAA HEAVY BULLDOZER (High-Detail ROPS Cab, Louvered Grille, Rolling Tracks!)
+    // 6. HEAVY BULLDOZER (Sheet-3: Charcoal ROPS Cab, Louvers & Wide Steel Blade!)
     // =====================================================================
     {
       const dq = qYaw(-dozer.yaw), dir = 1, bY = dozer.bladeY || 0;
@@ -2656,56 +2831,60 @@
       const spinQ = Quat.mul(dq, qRotZ(-dPh));
       const wheelQ = Quat.mul(spinQ, qRotX(Math.PI * 0.5));
       for (const sz of [-1.22, 1.22]) {
-        drawB(xfPt(dozer.pos, dq, [0, 0.48, sz]), dq, [3.75, 0.52, 0.82], [0.24,0.26,0.30], 0.54, 0.68, TEX.steel, 1.2);
-        drawB(xfPt(dozer.pos, dq, [0, 0.48, sz + (sz<0?-0.42:0.42)]), dq, [2.95, 0.22, 0.06], [0.96,0.70,0.10], 0.34, 0.45, TEX.hazard, 1.8);
-        drawB(xfPt(dozer.pos, dq, [0, 0.055, sz]), dq, [3.95, 0.11, 0.88], [0.20,0.22,0.25], 0.70, 0.48);
-        drawB(xfPt(dozer.pos, dq, [0, 0.905, sz]), dq, [3.95, 0.11, 0.88], [0.22,0.24,0.28], 0.64, 0.58);
-        // Marching grouser cleats along top track run
+        drawB(xfPt(dozer.pos, dq, [0, 0.48, sz]), dq, [3.75, 0.52, 0.82], [0.22,0.24,0.28], 0.54, 0.68, TEX.steel, 1.2);
+        drawB(xfPt(dozer.pos, dq, [0, 0.48, sz + (sz<0?-0.42:0.42)]), dq, [2.95, 0.18, 0.05], [0.16,0.18,0.21], 0.50, 0.72);
+        drawB(xfPt(dozer.pos, dq, [0, 0.055, sz]), dq, [3.95, 0.11, 0.88], [0.18,0.20,0.23], 0.70, 0.48);
+        drawB(xfPt(dozer.pos, dq, [0, 0.905, sz]), dq, [3.95, 0.11, 0.88], [0.20,0.22,0.26], 0.64, 0.58);
         for (let k=0; k<9; k++) {
           const tx = (((k * (3.9/9) + dPh * 0.46) % 3.9) + 3.9) % 3.9 - 1.95;
-          drawB(xfPt(dozer.pos, dq, [tx, 0.975, sz]), dq, [0.12, 0.05, 0.92], [0.38,0.42,0.48], 0.5, 0.7);
+          drawB(xfPt(dozer.pos, dq, [tx, 0.975, sz]), dq, [0.12, 0.05, 0.92], [0.36,0.40,0.44], 0.5, 0.7);
         }
         for (const sx of [-1.86, 1.86]) {
           drawG(cylGeo, xfPt(dozer.pos, dq, [sx, 0.48, sz]), wheelQ, [0.92, 0.86, 0.92], [0.22,0.24,0.28], 0.50, 0.68, null, 1, 0,0,0,1,0,0,1);
-          drawG(cylGeo, xfPt(dozer.pos, dq, [sx, 0.48, sz]), wheelQ, [0.36, 0.94, 0.36], [0.98,0.68,0.10], 0.28, 0.48, null, 1, 0,0,0,1,0,0,1);
-          drawB(xfPt(dozer.pos, dq, [sx, 0.48, sz + (sz<0?-0.46:0.46)]), spinQ, [0.68, 0.11, 0.06], [0.98,0.72,0.12], 0.3, 0.5);
+          drawG(cylGeo, xfPt(dozer.pos, dq, [sx, 0.48, sz]), wheelQ, [0.46, 0.94, 0.46], [0.96,0.70,0.12], 0.28, 0.48, null, 1, 0,0,0,1,0,0,1);
+          drawB(xfPt(dozer.pos, dq, [sx, 0.48, sz + (sz<0?-0.46:0.46)]), spinQ, [0.68, 0.11, 0.06], [0.96,0.70,0.12], 0.3, 0.5);
         }
-        drawB(xfPt(dozer.pos, dq, [dir*1.45, 0.56 + bY*0.45, sz*1.08]), dq, [2.45, 0.26, 0.22], [0.96,0.70,0.10], 0.30, 0.64, TEX.paint, 0.8);
+        drawB(xfPt(dozer.pos, dq, [dir*1.45, 0.68 + bY*0.45, sz*1.08]), dq, [2.45, 0.28, 0.22], [0.96,0.70,0.12], 0.30, 0.62, TEX.paint, 0.8);
       }
-      // Engine hood, louvered grille, headlights & shielded exhaust stack with rain flap
-      drawB(xfPt(dozer.pos, dq, [-dir*0.18, 1.48, 0]), dq, [3.5, 1.28, 1.96], [0.98,0.70,0.10], 0.26, 0.40, TEX.paint, 0.9);
-      drawB(xfPt(dozer.pos, dq, [dir*1.58, 1.44, 0]),  dq, [0.16, 1.08, 1.50], [0.18,0.20,0.24], 0.40, 0.84, TEX.container, 1.8);
+      // Yellow hood w/ black side & front radiator louvers, rear taillights & curved black exhaust
+      drawB(xfPt(dozer.pos, dq, [-dir*0.18, 1.48, 0]), dq, [3.5, 1.28, 1.96], [0.96,0.70,0.12], 0.28, 0.40, TEX.paint, 0.9);
+      for (const sz of [-1.00, 1.00]) {
+        drawB(xfPt(dozer.pos, dq, [dir*0.36, 1.56, sz]), dq, [1.28, 0.68, 0.06], [0.14,0.16,0.19], 0.48, 0.76, TEX.container, 1.8);
+      }
+      drawB(xfPt(dozer.pos, dq, [dir*1.58, 1.44, 0]),  dq, [0.16, 1.08, 1.50], [0.15,0.17,0.20], 0.42, 0.82, TEX.container, 1.8);
+      drawB(xfPt(dozer.pos, dq, [-dir*1.94, 1.38, 0]), dq, [0.08, 0.98, 1.26], [0.15,0.17,0.20], 0.46, 0.80, TEX.container, 1.8);
       for (const lz of [-0.62, 0.62]) {
         drawB(xfPt(dozer.pos, dq, [dir*1.66, 1.82, lz]), dq, [0.16, 0.18, 0.24], [1.0,0.96,0.84], 0.12, 0.2, null, 1, 0, isNight?2.0:0.5);
+        drawB(xfPt(dozer.pos, dq, [-dir*1.96, 1.72, lz]), dq, [0.10, 0.22, 0.20], [0.96,0.16,0.10], 0.16, 0.2, null, 1, 0, isNight?1.4:0.35);
       }
-      drawG(cylGeo, xfPt(dozer.pos, dq, [dir*0.85, 2.48, 0.45]), dq, [0.16, 0.92, 0.16], [0.18,0.20,0.24], 0.36, 0.90, null, 1, 0,0,0,1,0,0,1);
-      drawG(cylGeo, xfPt(dozer.pos, dq, [dir*0.85, 2.34, 0.45]), dq, [0.22, 0.42, 0.22], [0.76,0.80,0.84], 0.22, 0.92, null, 1, 0,0,0,1,0,0,1);
-      // 4-Post Glazed ROPS Cab with roof AC unit, mirrors & warning beacon
+      drawG(cylGeo, xfPt(dozer.pos, dq, [dir*0.85, 2.38, 0.45]), dq, [0.17, 0.82, 0.17], [0.16,0.18,0.21], 0.40, 0.84, null, 1, 0,0,0,1,0,0,1);
+      drawCylLink(xfPt(dozer.pos, dq, [dir*0.85, 2.74, 0.45]), xfPt(dozer.pos, dq, [dir*1.12, 2.94, 0.45]), 0.085, [0.16,0.18,0.21], 0.40, 0.84);
+      // Tall 4-Post Glazed Dark-Charcoal ROPS Cab with yellow roof & orange beacon
       if (!hideDzCab) {
-        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.02, 0]), dq, [1.86, 0.24, 1.84], [0.98,0.70,0.10], 0.26, 0.42);
-        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 3.26, 0]), dq, [1.94, 0.14, 1.92], [0.98,0.70,0.10], 0.26, 0.42);
+        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.02, 0]), dq, [1.86, 0.24, 1.84], [0.20,0.22,0.26], 0.40, 0.68);
+        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 3.26, 0]), dq, [1.94, 0.14, 1.92], [0.96,0.70,0.12], 0.28, 0.42);
         for (const px of [-1.56, 0.12]) for (const pz of [-0.84, 0.84]) {
-          drawB(xfPt(dozer.pos, dq, [px, 2.66, pz]), dq, [0.11, 1.12, 0.11], [0.18,0.20,0.24], 0.36, 0.82);
+          drawB(xfPt(dozer.pos, dq, [px, 2.66, pz]), dq, [0.11, 1.12, 0.11], [0.15,0.17,0.20], 0.38, 0.82);
         }
-        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.66, 0]), dq, [1.62, 0.98, 1.62], [0.22,0.38,0.52], 0.06, 0.32, null, 1, 0, 0.05, 0.9, 0.55);
-        drawB(xfPt(dozer.pos, dq, [-dir*0.82, 2.42, 0]), dq, [0.46, 0.54, 0.50], [0.16,0.18,0.22], 0.72, 0.1);
-        drawB(xfPt(dozer.pos, dq, [-dir*0.95, 3.42, 0]), dq, [0.58, 0.20, 0.66], [0.24,0.27,0.32], 0.45, 0.72);
-        drawG(cylGeo, xfPt(dozer.pos, dq, [-dir*0.58, 3.48, 0]), dq, [0.22, 0.24, 0.22], beaconOn?[1,0.62,0.08]:[0.48,0.28,0.05], 0.2, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
+        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.66, 0]), dq, [1.62, 0.98, 1.62], [0.20,0.34,0.46], 0.06, 0.32, null, 1, 0, 0.05, 0.9, 0.55);
+        drawB(xfPt(dozer.pos, dq, [-dir*0.82, 2.42, 0]), dq, [0.46, 0.54, 0.50], [0.14,0.16,0.19], 0.72, 0.1);
+        drawB(xfPt(dozer.pos, dq, [-dir*0.95, 3.42, 0]), dq, [0.58, 0.20, 0.66], [0.22,0.24,0.28], 0.45, 0.72);
+        drawG(cylGeo, xfPt(dozer.pos, dq, [-dir*0.58, 3.48, 0]), dq, [0.22, 0.24, 0.22], beaconOn?[1,0.58,0.08]:[0.48,0.28,0.05], 0.2, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
       }
-      // Sculpted heavy moldboard blade + curved side cheek plates + cutting edge + twin lift rams
-      drawB(xfPt(dozer.pos, dq, [dir*2.65, 1.02 + bY, 0]), dq, [0.46, 2.15, 4.14], [0.98,0.72,0.12], 0.28, 0.76, TEX.steel, 0.8);
-      for (const sz of [-2.05, 2.05]) {
-        drawB(xfPt(dozer.pos, dq, [dir*2.88, 1.02 + bY, sz]), dq, [0.72, 2.15, 0.14], [0.28,0.32,0.38], 0.36, 0.86);
+      // Wide weathered dark-steel straight moldboard blade + twin lift rams
+      drawB(xfPt(dozer.pos, dq, [dir*2.65, 1.02 + bY, 0]), dq, [0.46, 2.15, 4.18], [0.28,0.30,0.34], 0.48, 0.80, TEX.steel, 0.9);
+      for (const sz of [-2.07, 2.07]) {
+        drawB(xfPt(dozer.pos, dq, [dir*2.88, 1.02 + bY, sz]), dq, [0.72, 2.15, 0.14], [0.22,0.24,0.28], 0.42, 0.84);
       }
-      drawB(xfPt(dozer.pos, dq, [dir*2.84, 0.18 + bY, 0]), dq, [0.24, 0.36, 4.20], [0.86,0.90,0.94], 0.18, 0.94, TEX.steel, 1.0);
+      drawB(xfPt(dozer.pos, dq, [dir*2.84, 0.18 + bY, 0]), dq, [0.24, 0.36, 4.24], [0.74,0.72,0.68], 0.32, 0.88, TEX.steel, 1.0);
       for (const hz of [-0.72, 0.72]) {
         drawHydraulic(xfPt(dozer.pos, dq, [dir*1.15, 1.86, hz]), xfPt(dozer.pos, dq, [dir*2.48, 1.05 + bY, hz]), 0.105);
       }
       // Rear hydraulic multi-shank ripper frame & curved steel teeth
-      drawB(xfPt(dozer.pos, dq, [-dir*2.15, 0.68, 0]), dq, [0.46, 0.28, 2.25], [0.28,0.30,0.34], 0.38, 0.84, TEX.steel, 0.8);
+      drawB(xfPt(dozer.pos, dq, [-dir*2.15, 0.68, 0]), dq, [0.46, 0.28, 2.25], [0.26,0.28,0.32], 0.38, 0.84, TEX.steel, 0.8);
       for (const rz of [-0.75, 0, 0.75]) {
-        drawB(xfPt(dozer.pos, dq, [-dir*2.26, 0.36, rz]), dq, [0.18, 0.74, 0.18], [0.22,0.24,0.28], 0.38, 0.90);
-        drawB(xfPt(dozer.pos, dq, [-dir*2.38, 0.09, rz]), dq, [0.26, 0.14, 0.14], [0.84,0.88,0.92], 0.22, 0.94);
+        drawB(xfPt(dozer.pos, dq, [-dir*2.26, 0.36, rz]), dq, [0.18, 0.74, 0.18], [0.20,0.22,0.26], 0.38, 0.90);
+        drawB(xfPt(dozer.pos, dq, [-dir*2.38, 0.09, rz]), dq, [0.26, 0.14, 0.14], [0.78,0.80,0.82], 0.24, 0.92);
       }
     }
 
@@ -2725,11 +2904,11 @@
       const pelvisQ = Quat.mul(wq, qYaw(twist * -0.5));
       const torsoQ  = Quat.mul(wq, Quat.mul(qYaw(twist * 0.85), qRotX(moveAmt * 0.06 + fl * 0.22)));
       const pelvisP = xfPt(rootP, wq, [sway, hipY, 0]);
-      const pantCol = opts.pants || [0.15, 0.21, 0.32];
-      const bootCol = [0.22, 0.14, 0.09];
-      const gloveCol = [0.94, 0.62, 0.14];
+      const pantCol = opts.pants || [0.16, 0.16, 0.18];
+      const bootCol = [0.44, 0.30, 0.19];
+      const gloveCol = [0.96, 0.74, 0.14];
 
-      // Articulated legs: Hip -> Thigh -> Knee bend -> Calf -> Work Boot
+      // Articulated legs: Hip -> Thigh (+ cargo pocket) -> Knee -> Calf -> Tan-Brown Lugged Boot
       for (const side of [-1, 1]) {
         const lp = walkPh + (side === 1 ? Math.PI : 0);
         const swing = Math.sin(lp) * 0.54 * moveAmt;
@@ -2739,14 +2918,15 @@
         const kneeP = xfPt(hipP, thighQ, [0, -0.43, 0]);
         const calfQ = Quat.mul(thighQ, qRotX(kneeBend));
         const ankleP = xfPt(kneeP, calfQ, [0, -0.41, 0]);
-        // Rounded organic thigh & calf capsules + knee pad highlight
-        drawG(capsuleGeo, xfPt(hipP, thighQ, [0, -0.215, 0]), thighQ, [0.175, 0.48, 0.185], pantCol, 0.82, 0.02, null, 1, 0,0,0,1,0,0,1);
-        drawG(sphereGeo, kneeP, thighQ, [0.14, 0.14, 0.15], [0.12,0.16,0.24], 0.78, 0.02, null, 1, 0,0,0,1,0,0,1);
-        drawG(capsuleGeo, xfPt(kneeP, calfQ, [0, -0.205, 0]), calfQ, [0.145, 0.45, 0.155], pantCol, 0.84, 0.02, null, 1, 0,0,0,1,0,0,1);
-        // Sculpted lace-up steel-toe work boot (flat sole + shaft + rounded toe cap)
+        // Rounded organic thigh & calf capsules + cargo pocket & knee reinforcement
+        drawG(capsuleGeo, xfPt(hipP, thighQ, [0, -0.215, 0]), thighQ, [0.175, 0.48, 0.185], pantCol, 0.84, 0.02, null, 1, 0,0,0,1,0,0,1);
+        drawB(xfPt(hipP, thighQ, [side * 0.095, -0.22, 0.0]), thighQ, [0.045, 0.18, 0.13], [0.13,0.13,0.15], 0.88, 0.02);
+        drawG(sphereGeo, kneeP, thighQ, [0.14, 0.14, 0.15], [0.14,0.14,0.16], 0.80, 0.02, null, 1, 0,0,0,1,0,0,1);
+        drawG(capsuleGeo, xfPt(kneeP, calfQ, [0, -0.205, 0]), calfQ, [0.145, 0.45, 0.155], pantCol, 0.86, 0.02, null, 1, 0,0,0,1,0,0,1);
+        // Sculpted tan-brown lugged lace-up work boot
         const bootQ = Quat.mul(wq, qRotX(-swing * 0.18));
-        drawB(xfPt(ankleP, bootQ, [0, -0.015, 0.055]), bootQ, [0.125, 0.105, 0.25], bootCol, 0.72, 0.08);
-        drawB(xfPt(ankleP, bootQ, [0, -0.06, 0.058]), bootQ, [0.132, 0.032, 0.265], [0.10,0.10,0.12], 0.88, 0.05);
+        drawB(xfPt(ankleP, bootQ, [0, -0.015, 0.055]), bootQ, [0.125, 0.105, 0.25], bootCol, 0.72, 0.06);
+        drawB(xfPt(ankleP, bootQ, [0, -0.06, 0.058]), bootQ, [0.132, 0.032, 0.265], [0.14,0.12,0.10], 0.90, 0.04);
       }
 
       // Sculpted pelvis, tactical utility belt with brass buckle & radio pouch
@@ -2755,20 +2935,30 @@
       drawB(xfPt(pelvisP, pelvisQ, [0, 0.085, 0.122]), pelvisQ, [0.075, 0.05, 0.025], [0.88,0.72,0.22], 0.24, 0.90);
       drawB(xfPt(pelvisP, pelvisQ, [-0.185, 0.06, 0.02]), pelvisQ, [0.055, 0.10, 0.085], [0.14,0.16,0.20], 0.52, 0.45);
 
-      // Sculpted athletic upper torso with High-Vis Reflective Safety Vest
+      // Sculpted athletic upper torso w/ Orange Front / Neon Yellow-Lime Back High-Vis Reflective Vest!
       const torsoP = xfPt(pelvisP, torsoQ, [0, 0.34 + breathe, 0]);
       drawG(torsoGeo, torsoP, torsoQ, [0.46, 0.58, 0.40], opts.vest, 0.48, 0.08, TEX.paint, 1.0, 0,0,0,1,0,0.3,1);
-      // Center zipper, chest pocket & bright silver reflective safety stripes
-      drawB(xfPt(torsoP, torsoQ, [0, 0.02, 0.14]), torsoQ, [0.022, 0.46, 0.025], [0.14,0.16,0.20], 0.5, 0.5);
-      drawB(xfPt(torsoP, torsoQ, [0, 0.08, 0.132]), torsoQ, [0.38, 0.048, 0.028], [0.92,0.95,0.98], 0.14, 0.72, null, 1, 0, isNight?0.5:0.12);
-      drawB(xfPt(torsoP, torsoQ, [0, -0.09, 0.128]), torsoQ, [0.35, 0.048, 0.028], [0.92,0.95,0.98], 0.14, 0.72, null, 1, 0, isNight?0.5:0.12);
-      drawB(xfPt(torsoP, torsoQ, [0, 0.08, -0.132]), torsoQ, [0.38, 0.048, 0.028], [0.92,0.95,0.98], 0.14, 0.72, null, 1, 0, isNight?0.5:0.12);
-      // Shoulder strap reflectors
-      for (const sx of [-0.11, 0.11]) {
-        drawB(xfPt(torsoP, torsoQ, [sx, 0.25, 0.06]), torsoQ, [0.055, 0.04, 0.22], [0.92,0.95,0.98], 0.14, 0.72, null, 1, 0, isNight?0.5:0.12);
+      if (opts.vestBack) {
+        // Distinct high-vis neon yellow-lime upper back panel matching sheet-1!
+        drawB(xfPt(torsoP, torsoQ, [0, 0.085, -0.115]), torsoQ, [0.36, 0.34, 0.07], opts.vestBack, 0.42, 0.06);
+      }
+      // Center front zipper + dark t-shirt V-neck + silver/lime vertical & horizontal reflective stripes
+      drawB(xfPt(torsoP, torsoQ, [0, 0.01, 0.14]), torsoQ, [0.024, 0.44, 0.025], [0.14,0.16,0.20], 0.5, 0.5);
+      drawB(xfPt(torsoP, torsoQ, [0, 0.19, 0.118]), torsoQ, [0.14, 0.14, 0.055], opts.shirt, 0.80, 0.02);
+      const refEm = isNight ? 0.55 : 0.14;
+      // Dual horizontal waist/chest reflective bands (front & back)
+      for (const ry of [0.06, -0.09]) {
+        drawB(xfPt(torsoP, torsoQ, [0, ry,  0.132]), torsoQ, [0.39, 0.044, 0.028], [0.90,0.94,0.96], 0.14, 0.72, null, 1, 0, refEm);
+        drawB(xfPt(torsoP, torsoQ, [0, ry, -0.148]), torsoQ, [0.39, 0.044, 0.028], [0.90,0.94,0.96], 0.14, 0.72, null, 1, 0, refEm);
+      }
+      // Dual vertical shoulder-to-chest reflective stripes (front & back)
+      for (const sx of [-0.115, 0.115]) {
+        drawB(xfPt(torsoP, torsoQ, [sx, 0.09,  0.130]), torsoQ, [0.048, 0.35, 0.028], [0.90,0.94,0.96], 0.14, 0.72, null, 1, 0, refEm);
+        drawB(xfPt(torsoP, torsoQ, [sx, 0.09, -0.146]), torsoQ, [0.048, 0.35, 0.028], [0.90,0.94,0.96], 0.14, 0.72, null, 1, 0, refEm);
+        drawB(xfPt(torsoP, torsoQ, [sx, 0.26,  0.005]), torsoQ, [0.052, 0.036, 0.26], [0.90,0.94,0.96], 0.14, 0.72, null, 1, 0, refEm);
       }
 
-      // Articulated Arms: Shoulder -> Upper Arm -> Elbow Bend -> Forearm -> Wrist -> Glove
+      // Articulated Arms: Shoulder -> Upper Arm -> Elbow Bend -> Forearm -> Yellow/Black Mechanic Glove
       const armWave = Math.sin(simTime * 5.2 + phase) * 0.42;
       for (const side of [-1, 1]) {
         const isR = side === 1;
@@ -2791,8 +2981,9 @@
         drawG(sphereGeo, shP, armQ, [0.145, 0.145, 0.145], opts.shirt, 0.78, 0.02, null, 1, 0,0,0,1,0,0,1);
         drawG(capsuleGeo, xfPt(shP, armQ, [0, -0.135, 0]), armQ, [0.125, 0.30, 0.125], opts.shirt, 0.80, 0.02, null, 1, 0,0,0,1,0,0,1);
         drawG(capsuleGeo, xfPt(elP, foreQ, [0, -0.125, 0]), foreQ, [0.105, 0.27, 0.105], opts.skin, 0.68, 0.0, null, 1, 0,0,0,1,0,0,1);
-        // Work glove hand
-        drawG(capsuleGeo, handP, Quat.mul(foreQ, qRotX(0.15)), [0.095, 0.13, 0.075], gloveCol, 0.72, 0.0, null, 1, 0,0,0,1,0,0,1);
+        // Yellow-and-black mechanic glove (black wrist cuff + yellow knuckle body)
+        drawG(cylGeo, xfPt(elP, foreQ, [0, -0.23, 0]), foreQ, [0.098, 0.055, 0.088], [0.14,0.15,0.17], 0.78, 0.08, null, 1, 0,0,0,1,0,0,1);
+        drawG(capsuleGeo, handP, Quat.mul(foreQ, qRotX(0.15)), [0.095, 0.13, 0.075], gloveCol, 0.68, 0.0, null, 1, 0,0,0,1,0,0,1);
 
         if (isR && prop === 'wand') {
           drawG(cylGeo, xfPt(handP, foreQ, [0, -0.20, 0.04]), foreQ, [0.055, 0.44, 0.055], [1.0,0.22,0.08], 0.2, 0.1, null, 1, 0,1.4,0,1,0,0,1);
@@ -2814,15 +3005,14 @@
       drawG(capsuleGeo, neckP, torsoQ, [0.115, 0.14, 0.115], opts.skin, 0.68, 0.0, null, 1, 0,0,0,1,0,0,1);
       const headP = xfPt(neckP, hq, [0, 0.145, 0.008]);
       drawG(headGeo, headP, hq, [0.27, 0.29, 0.27], opts.skin, 0.62, 0.0, null, 1, 0,0,0,1,0,0,1);
-      // Subtle ears, hair cap & nose bridge
       for (const sx of [-0.112, 0.112]) {
         drawG(sphereGeo, xfPt(headP, hq, [sx, -0.01, -0.01]), hq, [0.042, 0.068, 0.05], opts.skin, 0.66, 0.0, null, 1, 0,0,0,1,0,0,1);
       }
       drawG(sphereGeo, xfPt(headP, hq, [0, 0.03, -0.04]), hq, [0.23, 0.20, 0.22], opts.hair || [0.14,0.10,0.08], 0.82, 0.0, null, 1, 0,0,0,1,0,0,1);
       drawB(xfPt(headP, hq, [0, -0.015, 0.125]), hq, [0.034, 0.052, 0.042], opts.skin, 0.62, 0.0);
-      // Wraparound dark safety glasses visor
-      drawB(xfPt(headP, hq, [0, 0.024, 0.105]), hq, [0.205, 0.052, 0.058], [0.08,0.12,0.16], 0.08, 0.65);
-      // Ribbed industrial hard hat shell + curved visor brim + glowing headlamp
+      // Clear/tinted safety glasses
+      drawB(xfPt(headP, hq, [0, 0.024, 0.105]), hq, [0.205, 0.052, 0.058], [0.16,0.22,0.28], 0.08, 0.55);
+      // Ribbed bright yellow industrial hard hat shell + visor brim + glowing headlamp
       drawG(domeGeo, xfPt(headP, hq, [0, 0.105, -0.005]), hq, [0.305, 0.155, 0.335], opts.hat, 0.20, 0.10, null, 1, 0,0,0,1,0,0,1);
       drawB(xfPt(headP, hq, [0, 0.165, -0.005]), hq, [0.06, 0.05, 0.26], opts.hat, 0.20, 0.10);
       drawG(cylGeo, xfPt(headP, hq, [0, 0.052, 0.032]), hq, [0.34, 0.028, 0.39], opts.hat, 0.22, 0.10, null, 1, 0,0,0,1,0,0,1);
@@ -2842,7 +3032,7 @@
       }
     }
 
-    // Playable Chief Operator character (on foot!)
+    // Playable Demolition Worker protagonist (Sheet-1: Yellow Hat, Orange Front / Neon-Lime Back Vest!)
     if (mode === 'demo' && tool === 'onFoot' && (!fpvMode || isSh)) {
       if (!isSh) drawG(torusGeo, [player.pos[0], 0.07, player.pos[2]], Quat.id(), [2.1, 0.16, 2.1], [0.20, 0.96, 0.62], 0.2, 0.1, null, 1, 0, 1.1, 0, 1, 0, 0, 1, 1);
       const lookYaw = nearStation
@@ -2851,7 +3041,7 @@
       drawHuman(
         player.pos, player.yaw,
         { moveAmt: player.moveAmt || (player.moving ? 1 : 0), walkPh: player.walkPhase * 5.0, fl: clamp(crewFlinch,0,1)*0.6, ch: clamp(crewCheer,0,1), breathe: Math.sin(simTime*2.4)*0.018, headYaw: lookYaw, isHero: true },
-        { hat:[0.98,0.98,0.96], vest:[1.0,0.46,0.06], shirt:[0.18,0.25,0.38], pants:[0.14,0.20,0.30], skin:[0.79,0.59,0.44], hair:[0.16,0.11,0.08] }
+        { hat:[0.98,0.78,0.10], vest:[0.98,0.44,0.08], vestBack:[0.84,0.96,0.14], shirt:[0.18,0.19,0.21], pants:[0.16,0.16,0.18], skin:[0.79,0.59,0.44], hair:[0.14,0.10,0.08] }
       );
     }
 
@@ -2931,8 +3121,8 @@
       const p = c.block && !c.block.dead ? xfPt(c.block.pos, c.block.q, c.localPos) : c.pos;
       const on = Math.sin(simTime * 14) > 0;
       const cq = c.block ? c.block.q : Quat.id();
-      drawB(p, cq, [0.76, 0.42, 0.46], [0.22,0.25,0.28], 0.45, 0.35, TEX.hazard, 1.2);
-      drawG(sphereGeo, xfPt(p, cq, [0, 0.24, 0]), cq, [0.22,0.22,0.22], on?[1,0.12,0.10]:[0.35,0.06,0.06], 0.2, 0.1, null, 1, 0,on?1.8:0,0,1,0,0,1);
+      drawG(boxGeo, p, cq, [0.92, 0.30, 0.36], [1.0,1.0,1.0], 0.42, 0.14, TEX.c4prop, 1.0, 0,0,0,1,0,0.8,1);
+      drawG(sphereGeo, xfPt(p, cq, [0, 0.19, 0]), cq, [0.18,0.18,0.18], on?[1,0.12,0.10]:[0.35,0.06,0.06], 0.2, 0.1, null, 1, 0,on?1.8:0,0,1,0,0,1);
     }
 
     for (const b of blocks) {
@@ -2968,11 +3158,9 @@
       }
     }
 
-    // Cast-iron wrecking ball with shackle collar + glowing cannon shells
-    if (mode === 'demo' && tool === 'ball') {
-      drawG(sphereGeo, crane.ballPos, Quat.id(), [crane.ballR*2, crane.ballR*2, crane.ballR*2], [0.16,0.18,0.22], 0.26, 0.94, TEX.steel, 1, 0,0,0,1,0,1.2,1);
-      drawG(torusGeo, [crane.ballPos[0], crane.ballPos[1]+crane.ballR*0.95, crane.ballPos[2]], qRotX(Math.PI*0.5), [0.85,0.85,0.85], [0.92,0.64,0.10], 0.3, 0.85, null, 1, 0,0,0,1,0,0,1);
-    }
+    // Cast-iron wrecking ball with shackle collar (always visible on crawler crane!) + glowing cannon shells
+    drawG(sphereGeo, crane.ballPos, Quat.id(), [crane.ballR*2, crane.ballR*2, crane.ballR*2], [0.16,0.18,0.22], 0.26, 0.94, TEX.steel, 1, 0,0,0,1,0,1.2,1);
+    drawG(torusGeo, [crane.ballPos[0], crane.ballPos[1]+crane.ballR*0.95, crane.ballPos[2]], qRotX(Math.PI*0.5), [0.85,0.85,0.85], [0.95,0.70,0.12], 0.3, 0.85, null, 1, 0,0,0,1,0,0,1);
     for (const p of projectiles) {
       drawG(sphereGeo, p.pos, Quat.id(), [0.78,0.78,0.78], [1.0,0.62,0.18], 0.22, 0.8, null, 1, 0,1.2,0,1,0,0,1);
     }
@@ -3052,57 +3240,60 @@
     let camTargetPt = [cam.target[0]+sx*0.5, cam.target[1]+sy*0.5, cam.target[2]];
     let fovDeg = 48;
     if (fpvMode && mode === 'demo') {
-      fovDeg = 60;
+      fovDeg = 66;
       if (tool === 'onFoot') {
-        const eye = [player.pos[0], 1.72 + (player.moving ? Math.abs(Math.sin(player.walkPhase*5))*0.06 : 0), player.pos[2]];
-        cam.pos = [eye[0] + sx*0.2, eye[1] + sy*0.2, eye[2]];
-        camTargetPt = [player.pos[0] + Math.sin(player.yaw)*10, 1.85, player.pos[2] + Math.cos(player.yaw)*10];
-        fovDeg = 62;
+        const eye = [player.pos[0], 1.78 + (player.moving ? Math.abs(Math.sin(player.walkPhase*5))*0.05 : 0), player.pos[2]];
+        cam.pos = [eye[0] + sx*0.18, eye[1] + sy*0.18, eye[2]];
+        camTargetPt = [player.pos[0] + Math.sin(player.yaw)*12, 1.95, player.pos[2] + Math.cos(player.yaw)*12];
+        fovDeg = 66;
       } else if (tool === 'jcb') {
         const cQ = qYaw(excavator.cabYaw);
         const hOrigin = xfPt(excavator.pos, cQ, [0, 1.56, 0]);
-        const eye = xfPt(hOrigin, cQ, [-0.62, 1.28, 0.56]);
-        const look = xfPt(hOrigin, cQ, [0.18, 0.90 + Math.sin(excavator.boomA) * 3.4, 12.0]);
-        cam.pos = [eye[0] + sx*0.3, Math.max(1.4, eye[1] + sy*0.3), eye[2]];
-        camTargetPt = [look[0], Math.max(0.8, look[1]), look[2]];
+        const eye = xfPt(hOrigin, cQ, [-0.60, 1.62, 0.92]);
+        const look = xfPt(hOrigin, cQ, [0.24, 1.05 + Math.sin(excavator.boomA) * 3.8, 13.5]);
+        cam.pos = [eye[0] + sx*0.24, Math.max(2.0, eye[1] + sy*0.24), eye[2]];
+        camTargetPt = [look[0], Math.max(0.9, look[1]), look[2]];
+        fovDeg = 66;
       } else if (tool === 'breaker') {
         const rQ = qYaw(breakerRig.yaw);
-        const eye = xfPt(breakerRig.pos, rQ, [-0.15, 1.88, -0.35]);
-        const look = xfPt(breakerRig.pos, rQ, [0.0, 1.25 + Math.sin(breakerRig.boomA)*2.8, 10.5]);
-        cam.pos = [eye[0] + sx*0.28, Math.max(1.4, eye[1] + sy*0.28), eye[2]];
+        const eye = xfPt(breakerRig.pos, rQ, [-0.15, 2.28, -0.05]);
+        const look = xfPt(breakerRig.pos, rQ, [0.0, 1.25 + Math.sin(breakerRig.boomA)*3.0, 12.0]);
+        cam.pos = [eye[0] + sx*0.22, Math.max(1.8, eye[1] + sy*0.22), eye[2]];
         camTargetPt = [look[0], Math.max(0.8, look[1]), look[2]];
+        fovDeg = 66;
       } else if (tool === 'dozer') {
         const dq = qYaw(-dozer.yaw);
-        const eye = xfPt(dozer.pos, dq, [-0.55, 3.05, 0]);
-        const look = xfPt(dozer.pos, dq, [12.5, 1.7 + dozer.bladeY * 0.5, 0]);
-        cam.pos = [eye[0] + sx*0.3, Math.max(1.6, eye[1] + sy*0.3), eye[2]];
+        const eye = xfPt(dozer.pos, dq, [-0.28, 3.42, 0]);
+        const look = xfPt(dozer.pos, dq, [14.0, 1.65 + dozer.bladeY * 0.5, 0]);
+        cam.pos = [eye[0] + sx*0.24, Math.max(2.1, eye[1] + sy*0.24), eye[2]];
         camTargetPt = [look[0], look[1], look[2]];
+        fovDeg = 66;
       } else if (tool === 'ball') {
         const jq = qYaw(-crane.jibYaw);
-        const cTop = [-15, 25.0, -6];
-        const eye = xfPt(cTop, jq, [2.1, -0.15, 1.3]);
-        const jibEnd = xfPt(cTop, jq, [18.5, -6.5, 0]);
-        cam.pos = [eye[0] + sx*0.28, eye[1] + sy*0.28, eye[2]];
+        const cCab = [CRANE_BASE[0], 3.15, CRANE_BASE[2]];
+        const eye = xfPt(cCab, jq, [2.25, 0.55, 2.25]);
+        const jibEnd = [CRANE_BASE[0] + Math.cos(crane.jibYaw)*CRANE_TIP_R, CRANE_TIP_Y, CRANE_BASE[2] + Math.sin(crane.jibYaw)*CRANE_TIP_R];
+        cam.pos = [eye[0] + sx*0.22, eye[1] + sy*0.22, eye[2]];
         camTargetPt = [
-          jibEnd[0]*0.45 + crane.ballPos[0]*0.55,
-          jibEnd[1]*0.45 + crane.ballPos[1]*0.55,
-          jibEnd[2]*0.45 + crane.ballPos[2]*0.55,
+          jibEnd[0]*0.32 + crane.ballPos[0]*0.68,
+          jibEnd[1]*0.25 + crane.ballPos[1]*0.75,
+          jibEnd[2]*0.32 + crane.ballPos[2]*0.68,
         ];
-        fovDeg = 58;
+        fovDeg = 64;
       } else if (tool === 'c4') {
-        const eye = [c4Op.pos[0], 1.82, c4Op.pos[2]];
-        cam.pos = [eye[0] + sx*0.25, eye[1] + sy*0.25, eye[2]];
-        camTargetPt = [c4Op.pos[0] + Math.sin(c4Op.yaw)*10, 2.2, c4Op.pos[2] + Math.cos(c4Op.yaw)*10];
-        fovDeg = 62;
+        const eye = [c4Op.pos[0], 1.88, c4Op.pos[2]];
+        cam.pos = [eye[0] + sx*0.20, eye[1] + sy*0.20, eye[2]];
+        camTargetPt = [c4Op.pos[0] + Math.sin(c4Op.yaw)*12, 2.2, c4Op.pos[2] + Math.cos(c4Op.yaw)*12];
+        fovDeg = 66;
       } else {
-        // Cannon barrel sight FPV directly behind the wheeled cannon rig
+        // Elevated 6x6 Impact Cannon sight clear above the striped barrel & X-cap muzzle!
         const gQ = qYaw(cannonRig.yaw);
         const pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
-        const eye = xfPt(cannonRig.pos, gQ, [0, 1.85, -1.55]);
-        const look = xfPt(cannonRig.pos, pitchQ, [0, 1.35, 18.0]);
-        cam.pos = [eye[0] + sx*0.28, eye[1] + sy*0.28, eye[2]];
+        const eye = xfPt(cannonRig.pos, gQ, [0, 3.85, -1.75]);
+        const look = xfPt(cannonRig.pos, pitchQ, [0, 2.35, 20.0]);
+        cam.pos = [eye[0] + sx*0.24, eye[1] + sy*0.24, eye[2]];
         camTargetPt = look;
-        fovDeg = 52;
+        fovDeg = 60;
       }
     } else if (mode === 'demo' && tool === 'onFoot' && userInteracted && !orbitMode) {
       // Smooth 3rd-person follow cam behind player operator so walking & turning feel natural
@@ -3162,11 +3353,12 @@
     gl.uniform3fv(litLoc.uPtCol,pc);
     drawObjects(litProg, false, wt);
 
-    // Crane cable & falling rain streaks in storm world
+    // Crane hoist cable (always visible on crawler crane!) & falling rain streaks in storm world
     const lv = [];
-    if (mode==='demo' && tool==='ball') {
-      const ax=-15+Math.cos(crane.jibYaw)*19, az=-6+Math.sin(crane.jibYaw)*19;
-      lv.push(ax,24.6,az,crane.ballPos[0],crane.ballPos[1]+crane.ballR*0.95,crane.ballPos[2]);
+    {
+      const ax = CRANE_BASE[0] + Math.cos(crane.jibYaw)*CRANE_TIP_R;
+      const az = CRANE_BASE[2] + Math.sin(crane.jibYaw)*CRANE_TIP_R;
+      lv.push(ax, CRANE_TIP_Y, az, crane.ballPos[0], crane.ballPos[1]+crane.ballR*0.95, crane.ballPos[2]);
     }
     drawLines(lv, [0.14,0.16,0.20,1]);
     if (wt.rain) {
@@ -3239,10 +3431,10 @@
       const tgt = hit ? hit.point : V3.add(o, V3.scale(d, 35));
       cannonRig.yaw = Math.atan2(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]);
       const hDist = Math.max(1, Math.hypot(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]));
-      cannonRig.pitch = clamp(Math.atan2(tgt[1]-1.08, hDist), -0.05, 0.68);
+      cannonRig.pitch = clamp(Math.atan2(tgt[1]-2.36, hDist), -0.05, 0.68);
       cannonRig.recoil = 0.45;
       const gQ = qYaw(cannonRig.yaw), pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
-      const start = xfPt(cannonRig.pos, pitchQ, [0, 1.08, 2.25]);
+      const start = xfPt(cannonRig.pos, pitchQ, [0, 2.36, 3.12]);
       spawnParts(start, 'fire', 5, 0.55);
       projectiles.push({ pos:start, vel:V3.scale(V3.norm(V3.sub(tgt,start)), 46), life:2.2 });
       sfx.cannon(); shake=Math.max(shake,0.22); triggerHaptic('medium');
@@ -3329,14 +3521,8 @@
     sendToFlutter({ type: 'requestAdUnlock', item, label });
   }
   function updateAdUI() {
-    const canBtn = document.getElementById('toolCannonBtn');
-    const dozBtn = document.getElementById('toolDozerBtn');
-    const c4Btn  = document.getElementById('toolC4Btn');
     const qBtn   = document.getElementById('quakeBtn');
     const sBtn   = document.getElementById('superC4Btn');
-    if (canBtn) canBtn.textContent = adUnlocks.cannon ? '💥 Cannon' : '📺 Cannon';
-    if (dozBtn) dozBtn.textContent = adUnlocks.dozer  ? '🚜 Dozer'  : '📺 Dozer';
-    if (c4Btn)  c4Btn.textContent  = adUnlocks.c4     ? '💣 C4'     : '📺 C4';
     if (qBtn)   qBtn.textContent   = adUnlocks.quake  ? 'Quake'     : '📺 Quake';
     if (sBtn) {
       sBtn.textContent = adUnlocks.superC4 ? '🔥 2× C4' : '📺 2× C4';
@@ -3390,7 +3576,7 @@
     jcb:     'JCB CAB FPV • DRIVE STRAIGHT & DIG',
     breaker: 'BREAKER RIG FPV • DRIVE & CHIP',
     dozer:   'DOZER CAB FPV • DRIVE & BLADE',
-    ball:    'CRANE CAB FPV • 25M JIB & BALL',
+    ball:    'CRANE CAB FPV • CRAWLER BOOM & BALL',
     cannon:  'CANNON SIGHT FPV • AIM & TAP TO FIRE',
     c4:      'BLASTER FPV • WALK & PLANT C4',
   };
@@ -3557,7 +3743,7 @@
       if (t === 'jcb' || t === 'breaker' || t === 'dozer' || t === 'ball' || t === 'cannon') {
         fpvMode = true; userInteracted = true;
         const msg = t === 'jcb' ? 'JCB CAB!' : t === 'breaker' ? 'BREAKER RIG!' : t === 'dozer' ? 'DOZER CAB!' : t === 'ball' ? 'CRANE CAB!' : 'CANNON SIGHT!';
-        const mp = t === 'ball' ? [-15, 25, -6] : t === 'dozer' ? [dozer.pos[0], 3.5, dozer.pos[2]] : t === 'breaker' ? [breakerRig.pos[0], 3.0, breakerRig.pos[2]] : t === 'cannon' ? [cannonRig.pos[0], 2.5, cannonRig.pos[2]] : [excavator.pos[0], 3.8, excavator.pos[2]];
+        const mp = t === 'ball' ? [CRANE_BASE[0], 7.0, CRANE_BASE[2]] : t === 'dozer' ? [dozer.pos[0], 3.5, dozer.pos[2]] : t === 'breaker' ? [breakerRig.pos[0], 3.0, breakerRig.pos[2]] : t === 'cannon' ? [cannonRig.pos[0], 2.5, cannonRig.pos[2]] : [excavator.pos[0], 3.8, excavator.pos[2]];
         spawnPopup(mp, msg, '#fbbf24', 15);
       } else {
         fpvMode = false;
@@ -3780,8 +3966,8 @@
       {
         title: '2. Walk Up & Board Any Tool',
         body: `You start <b>on foot</b> outside the site! Drag the <b>left joystick</b> to walk near any parked machine and tap the glowing <b>GET IN / OPERATE</b> button. Tap <b>🚪 EXIT</b> anytime.`,
-        el: () => document.getElementById('toolWalkBtn'),
-        side: 'top',
+        el: () => document.getElementById('cabLeft'),
+        side: 'right',
         onShow: () => {
           fpvMode = false; updateFpvUI();
           cam.tYaw = 0.0; cam.tPitch = 0.26; cam.tDist = 24; cam.tTarget = [0, 2.2, 12.0];
@@ -3790,9 +3976,12 @@
       },
       {
         title: '3. Free Trio: JCB, Crane & Breaker',
-        body: `<b>🦾 JCB</b>, <b>⚫ Crane</b>, and <b>🔨 Breaker</b> are <b>FREE</b> first! Drive smoothly with the <b>left joystick</b>, raise the boom, and hold <b>SMASH / CHIP</b> to collapse columns.`,
-        el: () => document.getElementById('toolJcbBtn'),
-        side: 'top',
+        body: `<b>🦾 JCB</b>, <b>⚫ Crawler Crane</b>, and <b>🔨 Breaker</b> are <b>FREE</b> first! Walk right up to them outside the site, drive with the <b>left joystick</b>, and hold <b>SMASH / CHIP</b>.`,
+        rect: () => {
+          const cx = window.innerWidth * 0.5, cy = window.innerHeight * 0.54;
+          return { left: cx - 118, top: cy - 68, width: 236, height: 136 };
+        },
+        side: 'right',
         onShow: () => {
           fpvMode = false; updateFpvUI();
           cam.tYaw = -0.35; cam.tPitch = 0.22; cam.tDist = 13.5; cam.tTarget = [excavator.pos[0], 2.2, excavator.pos[2]];
@@ -3816,8 +4005,8 @@
       },
       {
         title: '5. Ad-Unlock Heavy Gear & Fuel',
-        body: `Need extra firepower? Watch an optional ad to unlock <b>📺 Cannon</b>, <b>📺 Dozer</b>, <b>📺 C4</b>, <b>2× C4</b>, <b>Quake 7.5</b>, or <b>+50% Fuel</b> when low.`,
-        el: () => document.getElementById('toolCannonBtn'),
+        body: `Walk up to the parked <b>6×6 Cannon</b>, <b>Bulldozer</b>, or <b>C4 Station</b> — or tap <b>2× C4</b>, <b>Quake 7.5</b>, or <b>+50% Fuel</b> here when you need extra firepower.`,
+        el: () => document.getElementById('quakeBtn'),
         side: 'top',
         onShow: () => {},
       },
