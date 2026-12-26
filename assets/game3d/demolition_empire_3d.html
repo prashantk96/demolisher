@@ -516,29 +516,48 @@
      uniform float uTime; uniform float uNight; uniform float uStorm;
      float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
      float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-     float fbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<4;i++){ v+=a*n(p); p*=2.04; a*=0.5; } return v; }
+     float fbm(vec2 p){ float v=0.0,a=0.52; for(int i=0;i<4;i++){ v+=a*n(p); p*=2.07; a*=0.48; } return v; }
      vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
      void main(){
        vec4 wp=uInvVP*vec4(vUv,1.0,1.0); vec3 d=normalize(wp.xyz/wp.w-uCamPos);
-       vec3 sky=mix(uHorizon,uZenith,pow(max(clamp(d.y,0.0,1.0),0.0001),0.55));
-       float sd=max(dot(d,normalize(uSunDir)),0.0001);
-       float sunVis=1.0-uStorm*0.75;
-       sky+=uSunCol*pow(sd,10.0)*0.45*sunVis*(1.0-0.55*uNight);
-       sky+=uSunCol*pow(sd,180.0)*2.0*sunVis*(1.0-0.3*uNight);
-       sky+=uSunCol*smoothstep(0.9982,0.9994,sd)*3.5*sunVis*(1.0-0.5*uNight);
-       if(d.y>0.03){
-         vec2 cu=(d.xz/(d.y+0.15))*1.3+vec2(uTime*0.015,uTime*0.006);
-         float c=fbm(cu);
-         float dens=smoothstep(0.45-uStorm*0.18,0.80,c)*smoothstep(0.03,0.22,d.y);
-         vec3 cb=mix(uHorizon*1.05,vec3(1.0,0.96,0.91),1.0-max(uNight,uStorm)*0.78);
-         sky=mix(sky,cb+uSunCol*pow(sd,5.0)*0.7*sunVis*(1.0-uNight*0.7),dens*(0.68+uStorm*0.24-uNight*0.35));
+       vec3 sdVec=normalize(uSunDir);
+       float elev=clamp(d.y,0.0,1.0);
+       vec3 sky=mix(uHorizon,uZenith,pow(max(elev,0.0001),0.50));
+       // Warm atmospheric horizon scatter belt near sun azimuth
+       float sd=max(dot(d,sdVec),0.0001);
+       float sunVis=1.0-uStorm*0.72;
+       float horizonBand=exp(-abs(d.y)*6.2);
+       sky+=uSunCol*horizonBand*pow(sd,2.5)*0.22*sunVis*(1.0-uNight*0.78);
+       // Crisp Mie solar aureole + razor-clean sun disk
+       sky+=uSunCol*pow(sd,12.0)*0.42*sunVis*(1.0-0.65*uNight);
+       sky+=uSunCol*pow(sd,220.0)*2.2*sunVis*(1.0-0.35*uNight);
+       sky+=uSunCol*smoothstep(0.9985,0.99945,sd)*4.0*sunVis*(1.0-0.55*uNight);
+       // Dual-layer drifting clouds with sunlit silver-lining rim shading
+       if(d.y>0.025){
+         vec2 p1=(d.xz/(d.y+0.14))*1.25+vec2(uTime*0.016,uTime*0.007);
+         vec2 p2=(d.xz/(d.y+0.20))*2.35+vec2(uTime*0.009,-uTime*0.005);
+         float c1=fbm(p1);
+         float c2=fbm(p2)*0.42;
+         float c=c1*0.72+c2;
+         float dens=smoothstep(0.46-uStorm*0.20,0.80,c)*smoothstep(0.025,0.20,d.y);
+         // Sun-direction directional cloud thickness for crisp bright edges vs shadowed bellies
+         float cSun=fbm(p1+sdVec.xz*0.18);
+         float litEdge=clamp((c1-cSun)*3.6+0.55,0.0,1.0);
+         vec3 cDark=mix(uHorizon*0.62,uZenith*0.58,0.45);
+         vec3 cLit=mix(uHorizon*1.12,vec3(1.06,1.01,0.95),1.0-max(uNight,uStorm)*0.75);
+         vec3 cb=mix(cDark,cLit,litEdge);
+         cb+=uSunCol*pow(sd,6.0)*0.78*sunVis*(1.0-uNight*0.75)*(0.4+0.6*litEdge);
+         sky=mix(sky,cb,dens*(0.72+uStorm*0.22-uNight*0.32));
        }
-       if(uNight>0.1&&d.y>0.08&&uStorm<0.3){
-         vec2 sg=floor(d.xz/(d.y+0.25)*140.0); float st=h(sg);
-         if(st>0.991) sky+=vec3(0.92,0.96,1.0)*(0.55+0.45*sin(uTime*2.4+st*90.0))*uNight*smoothstep(0.08,0.35,d.y)*1.2;
+       if(uNight>0.1&&d.y>0.06&&uStorm<0.3){
+         vec2 sg=floor(d.xz/(d.y+0.22)*155.0); float st=h(sg);
+         if(st>0.9905) sky+=vec3(0.92,0.96,1.0)*(0.52+0.48*sin(uTime*2.4+st*90.0))*uNight*smoothstep(0.06,0.32,d.y)*1.35;
        }
-       if(d.y<0.0) sky=mix(uHorizon*0.65,vec3(0.08,0.09,0.12),clamp(-d.y*4.0,0.0,1.0));
-       gl_FragColor=vec4(pow(max(aces(sky),vec3(0.0)),vec3(1.0/2.2)),1.0);
+       if(d.y<0.0) sky=mix(uHorizon*0.62,vec3(0.07,0.08,0.11),clamp(-d.y*4.5,0.0,1.0));
+       vec3 mapped=aces(sky*1.04);
+       float l=dot(mapped,vec3(0.2126,0.7152,0.0722));
+       mapped=clamp(mix(vec3(l),mapped,1.10),0.0,1.0);
+       gl_FragColor=vec4(pow(max(mapped,vec3(0.0)),vec3(1.0/2.2)),1.0);
      }`
   );
 
@@ -573,9 +592,9 @@
      float pcf(vec4 sc, float b){
        vec3 p=sc.xyz/sc.w*0.5+0.5;
        if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0||p.z>1.0) return 1.0;
-       float s=0.0, t=1.0/1024.0;
+       float s=0.0, t=1.0/2048.0;
        for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++){
-         float sd=unpack(texture2D(uShadowMap,p.xy+vec2(float(x),float(y))*t*1.4));
+         float sd=unpack(texture2D(uShadowMap,p.xy+vec2(float(x),float(y))*t*1.25));
          s+=(p.z-b<=sd)?1.0:0.0;
        }
        return s/9.0;
@@ -600,97 +619,115 @@
        float metal=uMetal;
        if(uUseTex>0.5){
          vec3 tx=texture2D(uTex,uv).rgb;
-         alb*=tx;
+         // Subtle texture micro-clarity contrast so painted markings, rivets & concrete pop
+         vec3 txLinear=pow(max(tx,vec3(0.0)),vec3(1.12));
+         alb*=txLinear;
          if(uBump>0.01){
-           float e=0.0042;
+           float e=0.0034;
            float h0=dot(tx,vec3(0.3,0.59,0.11));
            float hx=dot(texture2D(uTex,uv+vec2(e,0.0)).rgb,vec3(0.3,0.59,0.11));
            float hy=dot(texture2D(uTex,uv+vec2(0.0,e)).rgb,vec3(0.3,0.59,0.11));
            vec3 upRef=abs(N.y)<0.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0);
            vec3 T=normalize(cross(upRef,N));
            vec3 B=cross(N,T);
-           N=normalize(N+(T*(h0-hx)+B*(h0-hy))*uBump);
+           N=normalize(N+(T*(h0-hx)+B*(h0-hy))*uBump*1.15);
          }
-         rough=clamp(rough+(0.5-dot(tx,vec3(0.3,0.59,0.11)))*0.22,0.05,0.98);
+         rough=clamp(rough+(0.5-dot(tx,vec3(0.3,0.59,0.11)))*0.24,0.04,0.98);
        }
        if(uIsGround>0.5){
          float ax=abs(vWP.x), az=abs(vWP.z);
          float pad=step(ax,15.5)*step(az,12.5);
          float road=step(az,17.5)*step(12.5,az);
          float outerGrass=step(22.0,max(ax,az));
-         vec3 grassCol=mix(vec3(0.19,0.28,0.14),vec3(0.24,0.32,0.16),h2(floor(vWP.xz*0.45)));
-         alb=mix(alb*0.68,alb*1.12,pad);
-         alb=mix(alb,vec3(0.16,0.17,0.19),road*0.72);
+         vec3 grassCol=mix(vec3(0.18,0.28,0.12),vec3(0.24,0.34,0.15),h2(floor(vWP.xz*0.45)));
+         alb=mix(alb*0.72,alb*1.14,pad);
+         alb=mix(alb,vec3(0.14,0.15,0.18),road*0.78);
          float dash=step(0.45,fract(vWP.x*0.28))*step(abs(az-15.0),0.14)*step(ax,48.0);
-         alb=mix(alb,vec3(0.92,0.74,0.14),dash*0.85);
-         if(uNight<0.7) alb=mix(alb,grassCol,outerGrass*0.75);
-         // Safety hazard perimeter around demo pad
+         alb=mix(alb,vec3(0.95,0.76,0.14),dash*0.92);
+         if(uNight<0.7) alb=mix(alb,grassCol,outerGrass*0.78);
          float lx=step(abs(ax-13.8),0.26)*step(az,10.8), lz=step(abs(az-10.8),0.26)*step(ax,14.0);
          float st=step(0.5,fract((vWP.x+vWP.z)*0.85));
-         alb=mix(alb,mix(vec3(0.06,0.07,0.09),vec3(0.96,0.68,0.06),st),clamp(lx+lz,0.0,1.0)*0.92);
-         // Puddle sheen in storm world
+         alb=mix(alb,mix(vec3(0.05,0.06,0.08),vec3(0.98,0.72,0.08),st),clamp(lx+lz,0.0,1.0)*0.94);
          if(uWet>0.1){
-           float puddle=smoothstep(0.58,0.74,sin(vWP.x*0.33)*cos(vWP.z*0.29)+0.5*sin((vWP.x+vWP.z)*0.19));
-           alb*=mix(1.0,0.52,puddle*uWet);
-           rough=mix(rough,0.08,puddle*uWet);
-           metal=mix(metal,0.35,puddle*uWet);
+           float puddle=smoothstep(0.56,0.72,sin(vWP.x*0.33)*cos(vWP.z*0.29)+0.5*sin((vWP.x+vWP.z)*0.19));
+           alb*=mix(1.0,0.48,puddle*uWet);
+           rough=mix(rough,0.06,puddle*uWet);
+           metal=mix(metal,0.40,puddle*uWet);
          }
-         // Subtle grounded contact shadow darkening under central structure zone
          float distC=length(vWP.xz*vec2(0.075,0.11));
-         alb*=mix(0.68,1.0,smoothstep(0.35,1.25,distC));
+         alb*=mix(0.64,1.0,smoothstep(0.32,1.25,distC));
        } else {
-         // Contact AO near ground so machines, walls, and characters sit heavily grounded yet clearly readable
-         float gAO=mix(0.78,1.0,smoothstep(-0.05,0.95,vWP.y));
+         float gAO=mix(0.70,1.0,smoothstep(-0.04,0.92,vWP.y));
          alb*=mix(gAO,1.0,uAoOff);
-         if(uWet>0.1) { rough=mix(rough,max(0.12,rough*0.42),uWet*0.65); }
+         if(uWet>0.1) { rough=mix(rough,max(0.10,rough*0.38),uWet*0.68); }
        }
        float cr=crack(vUv+vLP.xy*0.14,uDmg);
-       alb=mix(alb,vec3(0.04,0.04,0.05),cr*0.88)*(1.0-uDmg*0.22);
-       // Subtle exposed rust/rebar tinting on heavily damaged surfaces
+       alb=mix(alb,vec3(0.03,0.03,0.04),cr*0.92)*(1.0-uDmg*0.24);
        if(uDmg>0.48 && uIsGlass<0.5){
-         alb=mix(alb,vec3(0.42,0.20,0.11),smoothstep(0.48,0.92,uDmg)*cr*0.65);
+         alb=mix(alb,vec3(0.44,0.20,0.10),smoothstep(0.48,0.92,uDmg)*cr*0.72);
        }
-       vec3 hemi=mix(uGroundCol,uSkyCol,N.y*0.5+0.5);
-       vec3 col=alb*hemi*(0.62-uNight*0.12);
+       // Cool-sky / warm-bounce hemisphere global illumination
+       vec3 hemi=mix(uGroundCol*1.08,uSkyCol*1.12,N.y*0.5+0.5);
+       vec3 col=alb*hemi*(0.48-uNight*0.08);
        float ndl=max(dot(N,L),0.0);
-       float sh=ndl>0.0?pcf(vSC,max(0.0022*(1.0-ndl),0.0008)):0.0;
-       sh=mix(0.34,1.0,sh);
+       float sh=ndl>0.0?pcf(vSC,max(0.0018*(1.0-ndl),0.00055)):0.0;
+       // Crisp sunlit contrast with subtle blue sky shadow fill instead of muddy gray
+       vec3 sunVis=mix(vec3(0.20,0.24,0.32)*(1.0-uNight*0.45),vec3(1.0),sh);
        vec3 H=normalize(L+V);
        float nh=max(dot(N,H),0.0001);
        float nv=max(clamp(dot(N,V),0.0,1.0),0.0001);
-       float rough2=max(rough*rough,0.015);
-       float glossPow=clamp(2.0/(rough2*rough2)-2.0,6.0,220.0);
-       float f0=mix(0.04,0.92,metal)+uIsGlass*0.6;
-       float fres=pow(max(1.0-nv,0.0001),4.2);
-       float spec=pow(nh,glossPow)*(f0+(1.0-f0)*fres)*(0.35+0.65*ndl)*mix(1.0,0.45,rough);
-       // Crisp AAA rim backlight for hero silhouettes
-       float rim=pow(max(1.0-nv,0.0001),3.2)*(0.18+0.32*(1.0-uRough))*(0.5+0.5*max(dot(N,vec3(0.0,1.0,0.0)),0.0));
-       col+=(alb*(1.0-metal*0.58)*ndl+uSunCol*spec)*uSunCol*sh;
-       col+=uSkyCol*rim*(1.0-uIsGround*0.95)*(0.65+0.5*uNight);
-       if(uIsGlass>0.5||metal>0.32){
+       // Energy-conserving GGX-style microfacet specular + clearcoat sheen on painted metal
+       float a=max(rough*rough,0.018);
+       float a2=a*a;
+       float denom=nh*nh*(a2-1.0)+1.0;
+       float D=a2/max(3.14159*denom*denom,0.0001);
+       float f0Base=mix(0.04,0.88,metal)+uIsGlass*0.52;
+       float fres=pow(max(1.0-nv,0.0001),4.8);
+       float F=f0Base+(1.0-f0Base)*fres;
+       float kG=a*0.5;
+       float G=(ndl/(ndl*(1.0-kG)+kG))*(nv/(nv*(1.0-kG)+kG));
+       float ggxSpec=clamp(D*F*G/max(4.0*ndl*nv,0.025),0.0,6.0);
+       // Clearcoat secondary highlight for crisp glossy painted machinery panels
+       float ccMask=(1.0-uIsGround)*(1.0-step(0.65,rough));
+       float ccSpec=pow(nh,96.0)*fres*0.55*ccMask;
+       vec3 specTint=mix(vec3(1.0),alb,metal*0.72);
+       col+=(alb*(1.0-metal*0.64)*ndl+specTint*(ggxSpec*0.82+ccSpec)*ndl)*uSunCol*sunVis;
+       // Crisp cool-sky rim backlight for AAA silhouette separation
+       float rim=pow(max(1.0-nv,0.0001),3.0)*(0.22+0.36*(1.0-uRough))*(0.45+0.55*max(N.y,0.0));
+       col+=uSkyCol*rim*(1.0-uIsGround*0.95)*(0.72+0.55*uNight);
+       // Reflection probe blend for glass & bare steel/chrome
+       if(uIsGlass>0.5||metal>0.30){
          vec3 R=reflect(-V,N);
-         vec3 rc=mix(uGroundCol*0.48,mix(uFogCol*1.1,uSkyCol*1.55,clamp(R.y,0.0,1.0)),step(-0.04,R.y));
-         float rs=pow(max(dot(R,L),0.0001),95.0)*1.9*(1.0-rough*0.65);
-         float rf=uIsGlass>0.5?(0.36+0.56*fres):(0.12+0.48*fres)*metal*(1.0-rough*0.55);
+         vec3 rc=mix(uGroundCol*0.52,mix(uFogCol*1.05,uSkyCol*1.65,clamp(R.y,0.0,1.0)),step(-0.04,R.y));
+         float rs=pow(max(dot(R,L),0.0001),115.0)*2.2*(1.0-rough*0.65)*sh;
+         float rf=uIsGlass>0.5?(0.34+0.58*fres):(0.14+0.50*fres)*metal*(1.0-rough*0.50);
          col=mix(col,rc+uSunCol*rs,clamp(rf,0.0,0.92));
          if(uIsGlass>0.5&&uNight>0.08){
            float litRoom=step(0.42,h2(floor(vWP.xy*0.48)+floor(vWP.z*0.48)));
-           col+=mix(vec3(1.0,0.78,0.44),vec3(0.65,0.85,1.0),h2(floor(vWP.xy*0.2)))*litRoom*uNight*0.75;
+           col+=mix(vec3(1.0,0.80,0.46),vec3(0.65,0.86,1.0),h2(floor(vWP.xy*0.2)))*litRoom*uNight*0.85;
          }
        }
+       // 4 dynamic HDR floodlights / fireballs / muzzle flashes
        for(int i=0;i<4;i++){
          float inten=uPtPos[i].w;
          if(inten>0.01){
            vec3 toL=uPtPos[i].xyz-vWP; float d=length(toL); vec3 pL=toL/max(d,0.001);
-           float att=inten/(1.0+d*d*0.024);
-           col+=(alb*max(dot(N,pL),0.0)+vec3(0.45)*pow(max(dot(N,normalize(pL+V)),0.0001),28.0))*uPtCol[i]*att;
+           float att=inten/(1.0+d*d*0.022);
+           col+=(alb*max(dot(N,pL),0.0)+vec3(0.55)*pow(max(dot(N,normalize(pL+V)),0.0001),36.0))*uPtCol[i]*att;
          }
        }
-       if(uProtected>0.5) col=mix(col,vec3(0.12,0.92,0.45),0.18+0.15*fres);
-       col+=vec3(1.0,0.94,0.86)*uFlash*0.55;
-       float fd=1.0-exp(-pow(max(length(vWP-uCamPos)*uFogDens,0.0001),1.45));
-       col=mix(col,uFogCol,clamp(fd,0.0,0.92));
-       gl_FragColor=vec4(pow(max(aces(col),vec3(0.0)),vec3(1.0/2.2)),uAlpha);
+       if(uProtected>0.5) col=mix(col,vec3(0.10,0.95,0.46),0.20+0.18*fres);
+       col+=vec3(1.0,0.94,0.86)*uFlash*0.58;
+       // Haze-free foreground clarity: aerial perspective only kicks in past the construction site!
+       float camDist=length(vWP-uCamPos);
+       float nearClear=smoothstep(26.0,115.0,camDist);
+       float fd=(1.0-exp(-pow(max(camDist*uFogDens,0.0001),1.55)))*mix(0.18,1.0,nearClear);
+       col=mix(col,uFogCol,clamp(fd,0.0,0.88));
+       // Punchy AAA ACES filmic tonemap + subtle crisp saturation lift
+       vec3 mapped=aces(col*1.08);
+       float lum=dot(mapped,vec3(0.2126,0.7152,0.0722));
+       mapped=clamp(mix(vec3(lum),mapped,1.12),0.0,1.0);
+       gl_FragColor=vec4(pow(max(mapped,vec3(0.0)),vec3(1.0/2.2)),uAlpha);
      }`
   );
 
@@ -1004,7 +1041,7 @@
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
   const lineBuf = gl.createBuffer(), partBuf = gl.createBuffer();
 
-  const SHADOW_SZ = 1024;
+  const SHADOW_SZ = 2048;
   const shadowFbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
   const shadowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SHADOW_SZ, SHADOW_SZ, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -1018,6 +1055,10 @@
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadowRb);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
+  // Safe WebGL1 anisotropic filtering for crisp concrete/brick/decal textures in FPV & low-angle views
+  const anisoExt = (gl.getExtension && (gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic') || gl.getExtension('MOZ_EXT_texture_filter_anisotropic'))) || null;
+  const maxAniso = (anisoExt && gl.getParameter) ? Math.min(8, gl.getParameter(anisoExt.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4) : 1;
+
   // =========================================================================
   // AAA PROCEDURAL 256×256 PBR TEXTURES
   // =========================================================================
@@ -1029,6 +1070,7 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    if (anisoExt && maxAniso > 1) gl.texParameterf(gl.TEXTURE_2D, anisoExt.TEXTURE_MAX_ANISOTROPY_EXT, maxAniso);
     return t;
   }
   function mkTexSet() {
@@ -1273,12 +1315,12 @@
     tnt:        { tex:'tnt',      tint:[1,1,1],          rough:0.42, metal:0.38, glass:0, alpha:1,    density:1.1, hp:42,  tile:1.0, bump:1.4 },
   };
   const WORLDS = {
-    suburb:     { label:'SUBURB',     sunDir:[-0.45,0.78,0.46], sunCol:[1.55,1.46,1.32], zenith:[0.18,0.44,0.82], horizon:[0.66,0.80,0.92], skyCol:[0.62,0.75,0.90], gndCol:[0.26,0.28,0.24], fogCol:[0.66,0.78,0.88], fogDens:0.007, night:0, storm:0, rain:false },
-    industrial: { label:'INDUSTRIAL', sunDir:[-0.65,0.32,0.56], sunCol:[1.85,1.12,0.60], zenith:[0.14,0.22,0.46], horizon:[0.92,0.56,0.34], skyCol:[0.58,0.58,0.70], gndCol:[0.24,0.19,0.15], fogCol:[0.76,0.54,0.39], fogDens:0.009, night:0, storm:0.1, rain:false },
-    urban:      { label:'URBAN',      sunDir:[-0.50,0.62,0.52], sunCol:[1.62,1.44,1.22], zenith:[0.15,0.36,0.72], horizon:[0.68,0.76,0.84], skyCol:[0.58,0.70,0.86], gndCol:[0.24,0.25,0.28], fogCol:[0.65,0.72,0.80], fogDens:0.008, night:0, storm:0, rain:false },
-    mountain:   { label:'MOUNTAIN',   sunDir:[-0.58,0.40,0.58], sunCol:[1.68,1.22,0.82], zenith:[0.16,0.28,0.48], horizon:[0.80,0.68,0.58], skyCol:[0.54,0.58,0.68], gndCol:[0.25,0.24,0.21], fogCol:[0.70,0.66,0.62], fogDens:0.011, night:0, storm:0.2, rain:false },
-    mega:       { label:'NIGHT OPS',  sunDir:[0.35,0.58,-0.45], sunCol:[0.44,0.60,0.96], zenith:[0.02,0.04,0.10], horizon:[0.08,0.13,0.25], skyCol:[0.14,0.22,0.38], gndCol:[0.05,0.06,0.09], fogCol:[0.07,0.11,0.20], fogDens:0.011, night:1, storm:0, rain:false },
-    disaster:   { label:'STORM SITE', sunDir:[-0.35,0.48,0.42], sunCol:[0.90,0.92,1.02], zenith:[0.09,0.13,0.19], horizon:[0.34,0.38,0.44], skyCol:[0.34,0.38,0.44], gndCol:[0.14,0.14,0.14], fogCol:[0.30,0.34,0.40], fogDens:0.013, night:0.35, storm:0.95, rain:true },
+    suburb:     { label:'SUBURB',     sunDir:[-0.48,0.72,0.50], sunCol:[1.85,1.72,1.50], zenith:[0.14,0.38,0.82], horizon:[0.62,0.78,0.94], skyCol:[0.58,0.74,0.96], gndCol:[0.28,0.27,0.22], fogCol:[0.64,0.78,0.90], fogDens:0.0052, night:0, storm:0, rain:false },
+    industrial: { label:'INDUSTRIAL', sunDir:[-0.68,0.34,0.52], sunCol:[2.25,1.32,0.68], zenith:[0.11,0.20,0.46], horizon:[0.94,0.54,0.30], skyCol:[0.54,0.58,0.78], gndCol:[0.26,0.18,0.13], fogCol:[0.78,0.52,0.36], fogDens:0.0068, night:0, storm:0.10, rain:false },
+    urban:      { label:'URBAN',      sunDir:[-0.52,0.60,0.54], sunCol:[1.92,1.70,1.42], zenith:[0.12,0.32,0.74], horizon:[0.64,0.74,0.86], skyCol:[0.54,0.70,0.92], gndCol:[0.24,0.25,0.29], fogCol:[0.62,0.72,0.82], fogDens:0.0058, night:0, storm:0, rain:false },
+    mountain:   { label:'MOUNTAIN',   sunDir:[-0.60,0.42,0.56], sunCol:[1.98,1.44,0.96], zenith:[0.12,0.26,0.52], horizon:[0.78,0.66,0.56], skyCol:[0.52,0.60,0.78], gndCol:[0.26,0.24,0.20], fogCol:[0.68,0.66,0.64], fogDens:0.0076, night:0, storm:0.18, rain:false },
+    mega:       { label:'NIGHT OPS',  sunDir:[0.38,0.56,-0.48], sunCol:[0.56,0.74,1.18], zenith:[0.015,0.032,0.09], horizon:[0.07,0.13,0.26], skyCol:[0.16,0.26,0.48], gndCol:[0.05,0.06,0.09], fogCol:[0.06,0.11,0.22], fogDens:0.0085, night:1, storm:0, rain:false },
+    disaster:   { label:'STORM SITE', sunDir:[-0.38,0.50,0.44], sunCol:[1.08,1.14,1.28], zenith:[0.07,0.11,0.18], horizon:[0.30,0.36,0.44], skyCol:[0.34,0.40,0.50], gndCol:[0.14,0.14,0.16], fogCol:[0.28,0.33,0.40], fogDens:0.0095, night:0.35, storm:0.92, rain:true },
   };
   const SHAPES = [
     { id:'block',  label:'■ Block',  sz:[2.0,2.0,2.0] },
@@ -2100,6 +2142,24 @@
           }
         }
       }
+    } else {
+      // Gentle living pendulum breeze sway on the hanging wrecking ball even when idle!
+      const anc=[CRANE_BASE[0]+Math.cos(crane.jibYaw)*CRANE_TIP_R, CRANE_TIP_Y, CRANE_BASE[2]+Math.sin(crane.jibYaw)*CRANE_TIP_R];
+      const windX = Math.sin(simTime * 0.95) * 0.36;
+      const windZ = Math.cos(simTime * 0.72) * 0.28;
+      crane.ballVel[0] += windX * dt;
+      crane.ballVel[2] += windZ * dt;
+      crane.ballVel[1] -= 19.0 * dt;
+      crane.ballVel = V3.scale(crane.ballVel, 0.985);
+      crane.ballPos = V3.add(crane.ballPos, V3.scale(crane.ballVel, dt));
+      const r = V3.sub(crane.ballPos, anc), l = V3.len(r) || 1;
+      if (l > crane.cableLen) {
+        const rn = V3.scale(r, 1 / l);
+        crane.ballPos = V3.add(anc, V3.scale(rn, crane.cableLen));
+        const vr = V3.dot(crane.ballVel, rn);
+        if (vr > 0) crane.ballVel = V3.sub(crane.ballVel, V3.scale(rn, vr));
+      }
+      if (crane.ballPos[1] < crane.ballR) { crane.ballPos[1] = crane.ballR; crane.ballVel[1] = 0; }
     }
     // 6. Bulldozer (2D steerable cab controls + rolling trackPhase + blade lift!)
     if (mode==='demo' && tool==='dozer') {
@@ -3308,15 +3368,17 @@
         drawG(cylGeo, [p.pos[0], 0.78, p.pos[2]], rq, [0.96, 0.92, 0.96], [0.14,0.15,0.18], 0.7, 0.2, null, 1, 0,0,0,1,0,0,1);
       } else if (p.kind === 'tree') {
         const s = p.sc || 1;
+        const swayQ = Quat.mul(pq, qRotZ(Math.sin(simTime * 1.15 + p.pos[0] * 0.35 + p.pos[2] * 0.25) * 0.032));
         drawG(cylGeo, [p.pos[0], 1.7*s, p.pos[2]], pq, [0.48*s, 3.4*s, 0.48*s], [0.36,0.24,0.16], 0.92, 0.0, TEX.wood, 1.1, 0,0,0,1,0,2.2,1);
-        drawG(rockGeo,  [p.pos[0], 3.8*s, p.pos[2]], pq, [3.1*s, 2.7*s, 3.1*s], [0.22,0.38,0.18], 0.88, 0.0, null, 1, 0,0,0,1,0,0,1);
-        drawG(rockGeo2, [p.pos[0]+0.6*s, 4.9*s, p.pos[2]-0.3*s], qYaw(1.1), [2.1*s, 1.9*s, 2.1*s], [0.28,0.46,0.22], 0.86, 0.0, null, 1, 0,0,0,1,0,0,1);
+        drawG(rockGeo,  [p.pos[0], 3.8*s, p.pos[2]], swayQ, [3.1*s, 2.7*s, 3.1*s], [0.22,0.38,0.18], 0.88, 0.0, null, 1, 0,0,0,1,0,0,1);
+        drawG(rockGeo2, [p.pos[0]+0.6*s, 4.9*s, p.pos[2]-0.3*s], Quat.mul(qYaw(1.1), swayQ), [2.1*s, 1.9*s, 2.1*s], [0.28,0.46,0.22], 0.86, 0.0, null, 1, 0,0,0,1,0,0,1);
       } else if (p.kind === 'pine') {
         const s = p.sc || 1;
+        const wAng = Math.sin(simTime * 1.3 + p.pos[0] * 0.4 + p.pos[2] * 0.3) * 0.028;
         drawG(cylGeo, [p.pos[0], 1.4*s, p.pos[2]], pq, [0.42*s, 2.8*s, 0.42*s], [0.34,0.22,0.14], 0.92, 0.0, null, 1, 0,0,0,1,0,0,1);
-        drawG(coneGeo, [p.pos[0], 3.2*s, p.pos[2]], pq, [2.8*s, 2.8*s, 2.8*s], [0.14,0.28,0.18], 0.88, 0.0, null, 1, 0,0,0,1,0,0,1);
-        drawG(coneGeo, [p.pos[0], 4.8*s, p.pos[2]], pq, [2.1*s, 2.6*s, 2.1*s], [0.16,0.32,0.20], 0.88, 0.0, null, 1, 0,0,0,1,0,0,1);
-        drawG(coneGeo, [p.pos[0], 6.2*s, p.pos[2]], pq, [1.4*s, 2.2*s, 1.4*s], [0.20,0.36,0.24], 0.88, 0.0, null, 1, 0,0,0,1,0,0,1);
+        drawG(coneGeo, [p.pos[0], 3.2*s, p.pos[2]], Quat.mul(pq, qRotZ(wAng * 0.5)), [2.8*s, 2.8*s, 2.8*s], [0.14,0.28,0.18], 0.88, 0.0, null, 1, 0,0,0,1,0,0,1);
+        drawG(coneGeo, [p.pos[0], 4.8*s, p.pos[2]], Quat.mul(pq, qRotZ(wAng)),       [2.1*s, 2.6*s, 2.1*s], [0.16,0.32,0.20], 0.88, 0.0, null, 1, 0,0,0,1,0,0,1);
+        drawG(coneGeo, [p.pos[0], 6.2*s, p.pos[2]], Quat.mul(pq, qRotZ(wAng * 1.5)), [1.4*s, 2.2*s, 1.4*s], [0.20,0.36,0.24], 0.88, 0.0, null, 1, 0,0,0,1,0,0,1);
       } else if (p.kind === 'boulder') {
         const s = p.sc || 1.6;
         drawG(rockGeo, [p.pos[0], s*0.32, p.pos[2]], pq, [s*1.25, s*0.88, s*1.1], [0.46,0.45,0.42], 0.92, 0.02, TEX.concrete, 0.8, 0.2,0,0,1,0,2.8,1);
@@ -3431,12 +3493,13 @@
   }
 
   function renderFrame() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const maxDpr = cfg.quality === 'high' ? 2.0 : (cfg.quality === 'low' ? 1.15 : 1.65);
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const w = Math.max(1, Math.floor(canvas.clientWidth * dpr)), h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
     if (canvas.width!==w || canvas.height!==h) { canvas.width=w; canvas.height=h; }
     const wt = WORLDS[cfg.worldId] || WORLDS.suburb;
     const sunDir = V3.norm(wt.sunDir);
-    const lVP = m4Mul(m4Ortho(-24,24,-18,28,2,88), m4Look(V3.scale(sunDir,38), [0,5,0]));
+    const lVP = m4Mul(m4Ortho(-22,22,-16,26,2,88), m4Look(V3.scale(sunDir,36), [0,4.5,1.5]));
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo); gl.viewport(0,0,SHADOW_SZ,SHADOW_SZ);
     gl.clearColor(1,1,1,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
@@ -3507,16 +3570,21 @@
         fovDeg = 60;
       }
     } else if (mode === 'demo' && tool === 'onFoot' && userInteracted && !orbitMode) {
-      // Smooth 3rd-person follow cam behind player operator so walking & turning feel natural
+      // Silky spring-damped 3rd-person follow cam behind player operator (AAA chase feel!)
       const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-      cam.pos = [
-        player.pos[0] - fx * 9.8 + sx,
-        5.2 + sy,
-        player.pos[2] - fz * 9.8,
-      ];
-      camTargetPt = [player.pos[0] + fx * 6.0, 2.35, player.pos[2] + fz * 6.0];
+      const wantP = [player.pos[0] - fx * 9.8, 5.2, player.pos[2] - fz * 9.8];
+      const wantT = [player.pos[0] + fx * 6.0, 2.35, player.pos[2] + fz * 6.0];
+      if (!cam.followPos) { cam.followPos = wantP.slice(); cam.followTgt = wantT.slice(); }
+      const fl = 0.16;
+      for (let i=0; i<3; i++) {
+        cam.followPos[i] += (wantP[i] - cam.followPos[i]) * fl;
+        cam.followTgt[i] += (wantT[i] - cam.followTgt[i]) * fl;
+      }
+      cam.pos = [cam.followPos[0] + sx, cam.followPos[1] + sy, cam.followPos[2]];
+      camTargetPt = [cam.followTgt[0], cam.followTgt[1], cam.followTgt[2]];
       fovDeg = 54;
     } else {
+      cam.followPos = null; cam.followTgt = null;
       cam.pos = [cam.target[0]+Math.cos(cam.pitch)*Math.sin(cam.yaw)*cam.dist+sx, Math.max(1.2,cam.target[1]+Math.sin(cam.pitch)*cam.dist+sy), cam.target[2]+Math.cos(cam.pitch)*Math.cos(cam.yaw)*cam.dist];
     }
     const view = m4Look(cam.pos, camTargetPt);
@@ -3553,9 +3621,21 @@
 
     const pp = new Float32Array(16), pc = new Float32Array(12);
     const lts = dynLights.slice(0,4);
-    if (wt.night>0.4 && lts.length<4) lts.push({ pos:[-16,13,11], col:[1,0.92,0.74], intensity:16 });
-    if (wt.night>0.4 && lts.length<4) lts.push({ pos:[16,13,11],  col:[0.84,0.91,1], intensity:15 });
-    if (wt.night>0.4 && lts.length<4) lts.push({ pos:[0,5.5,14.5], col:[1,0.92,0.72], intensity:12 });
+    const lowLight = wt.night > 0.25 || wt.rain;
+    if (lowLight && lts.length < 4) {
+      const fInt = wt.night > 0.4 ? 22 : 12;
+      lts.push({ pos:[-16.2,12.2,10.8], col:[1.0,0.92,0.72], intensity:fInt });
+    }
+    if (lowLight && lts.length < 4) {
+      const fInt = wt.night > 0.4 ? 20 : 11;
+      lts.push({ pos:[ 16.2,12.2,10.8], col:[0.82,0.90,1.0], intensity:fInt });
+    }
+    if (lowLight && lts.length < 4 && mode === 'demo') {
+      if (tool === 'jcb') lts.push({ pos:xfPt(excavator.pos, qYaw(excavator.cabYaw), [0, 2.8, 5.2]), col:[1.0,0.94,0.78], intensity:15 });
+      else if (tool === 'breaker') lts.push({ pos:xfPt(breakerRig.pos, qYaw(breakerRig.yaw), [0, 2.4, 4.2]), col:[1.0,0.92,0.74], intensity:14 });
+      else if (tool === 'dozer') lts.push({ pos:xfPt(dozer.pos, qYaw(-dozer.yaw), [5.2, 2.4, 0]), col:[1.0,0.94,0.76], intensity:15 });
+      else lts.push({ pos:[0, 5.2, 14.5], col:[1.0,0.92,0.72], intensity:12 });
+    }
     for (let i=0;i<lts.length;i++) {
       pp[i*4]=lts[i].pos[0]; pp[i*4+1]=lts[i].pos[1]; pp[i*4+2]=lts[i].pos[2]; pp[i*4+3]=lts[i].intensity;
       pc[i*3]=lts[i].col[0]; pc[i*3+1]=lts[i].col[1]; pc[i*3+2]=lts[i].col[2];
@@ -4103,14 +4183,32 @@
     dynLights = dynLights.filter(l=>l.life>0);
     if (shake > 0) shake = Math.max(0, shake - rawDt*2.4);
     if (flash > 0) { flash = Math.max(0, flash - rawDt*2.1); document.getElementById('flash').style.opacity = flash.toFixed(2); }
-    // Living AAA machinery & crew animations (use wrapped shortest angle!)
+    // Living AAA machinery animations: smooth cab slew, load-sensitive diesel exhaust & sunlit dust motes!
     excavator.cabYaw += wrapAngle(excavator.targetCabYaw - excavator.cabYaw) * Math.min(1, rawDt * 4.2);
     if (excavator.strikeT > 0) excavator.strikeT = Math.max(0, excavator.strikeT - rawDt * 1.4);
     excavator.exhaustT += rawDt;
-    if (!paused && excavator.exhaustT > 0.28 && cfg.quality !== 'low') {
+    const jcbLoad = (tool === 'jcb' && (Math.abs(ctrl.fwd) > 0.1 || ctrl.smash > 0.5));
+    const dzLoad  = (tool === 'dozer' && (Math.abs(ctrl.fwd) > 0.1 || ctrl.smash > 0.5));
+    if (!paused && cfg.quality !== 'low' && excavator.exhaustT > (jcbLoad || dzLoad ? 0.14 : 0.30)) {
       excavator.exhaustT = 0;
-      const exP = xfPt(xfPt(excavator.pos, qYaw(excavator.cabYaw), [0, 1.56, 0]), qYaw(excavator.cabYaw), [0.85, 1.82, -1.25]);
-      spawnParts(exP, 'dust', 1, 0.34, [0.34, 0.36, 0.40]);
+      const exP = xfPt(xfPt(excavator.pos, qYaw(excavator.cabYaw), [0, 1.56, 0]), qYaw(excavator.cabYaw), [0.85, 1.82, -1.62]);
+      spawnParts(exP, 'dust', 1, jcbLoad ? 0.46 : 0.30, jcbLoad ? [0.22, 0.24, 0.28] : [0.42, 0.44, 0.48]);
+      // Bulldozer exhaust puff from curved stack
+      const dzEx = xfPt(dozer.pos, qYaw(-dozer.yaw), [1.14, 3.00, 0.45]);
+      spawnParts(dzEx, 'dust', 1, dzLoad ? 0.44 : 0.26, dzLoad ? [0.22, 0.24, 0.28] : [0.44, 0.46, 0.50]);
+      // Crawler Crane house diesel stack wisp
+      const crEx = xfPt([CRANE_BASE[0], 2.65, CRANE_BASE[2]], qYaw(-crane.jibYaw), [-2.85, 2.62, -0.95]);
+      if (Math.random() < 0.6) spawnParts(crEx, 'dust', 1, 0.28, [0.46, 0.48, 0.52]);
+      // Subtle ambient sunlit dust motes drifting across the yard for cinematic depth
+      if (cfg.quality === 'high' && particles.length < 180 && Math.random() < 0.45) {
+        const wtCur = WORLDS[cfg.worldId] || WORLDS.suburb;
+        const moteCol = wtCur.night > 0.4 ? [0.68, 0.80, 0.98] : [0.96, 0.88, 0.72];
+        particles.push({
+          pos: [(Math.random() - 0.5) * 34, 1.2 + Math.random() * 11.5, (Math.random() - 0.5) * 24],
+          vel: [0.35 + Math.random() * 0.4, (Math.random() - 0.5) * 0.14, (Math.random() - 0.5) * 0.25],
+          grav: 0, size: 0.10 + Math.random() * 0.08, grow: 0, col: moteCol, life: 3.2, maxLife: 3.2, type: 'dust'
+        });
+      }
     }
     if (crewFlinch > 0) crewFlinch = Math.max(0, crewFlinch - rawDt * 0.9);
     const curPct = calcPct();
