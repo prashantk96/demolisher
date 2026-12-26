@@ -44,7 +44,7 @@ class MissionDefinition {
       'Weaken lower supports to trigger a controlled drop',
       'Sweep fallen bays until you meet the clearance target',
     ],
-    this.recommendedTool = 'cannon',
+    this.recommendedTool = 'jcb',
     this.foremanCallout = 'Perimeter is clear, crew is standing by. Bring it down clean!',
     this.debriefNote = 'Site cleared safely. Redevelopment crews move in tomorrow morning.',
   });
@@ -72,7 +72,7 @@ class MissionDefinition {
   final String storyWhy;
   final String methodHow;
   final List<String> tacticalSteps;
-  final String recommendedTool; // 'cannon' | 'ball' | 'c4' | 'breaker' | 'dozer'
+  final String recommendedTool; // 'jcb' | 'ball' | 'breaker' | 'cannon' | 'c4' | 'dozer'
   final String foremanCallout;
   final String debriefNote;
 

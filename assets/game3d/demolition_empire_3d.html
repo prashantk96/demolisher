@@ -89,37 +89,68 @@
       position: fixed; bottom: 60px; left: 10px; z-index: 13;
       display: flex; gap: 4px;
     }
-    /* FPV Cockpit Frame & Diegetic Instrument Overlay */
+    /* FPV Cockpit Frame & Diegetic Instrument Overlay (slim & unobstructed for max visibility) */
     #fpvOverlay {
       pointer-events: none; position: fixed; inset: 0; z-index: 7; display: none;
     }
     #fpvOverlay.show { display: block; }
     #fpvOverlay .strut {
-      position: absolute; background: linear-gradient(90deg, #10141c, #242b38 45%, #0e1218);
-      box-shadow: 0 0 18px rgba(0,0,0,0.85);
+      position: absolute; background: linear-gradient(90deg, rgba(14,18,26,0.62), rgba(34,42,56,0.48) 50%, rgba(14,18,26,0.62));
+      box-shadow: 0 0 10px rgba(0,0,0,0.42);
     }
-    #fpvOverlay .strut-l { top: 0; bottom: 0; left: 0; width: 18px; transform-origin: top left; }
-    #fpvOverlay .strut-r { top: 0; bottom: 0; right: 0; width: 18px; }
-    #fpvOverlay .strut-t { top: 0; left: 0; right: 0; height: 14px; border-bottom: 2px solid rgba(245,158,11,0.35); }
+    #fpvOverlay .strut-l { top: 0; bottom: 0; left: 0; width: 8px; border-right: 1px solid rgba(251,191,36,0.32); }
+    #fpvOverlay .strut-r { top: 0; bottom: 0; right: 0; width: 8px; border-left: 1px solid rgba(251,191,36,0.32); }
+    #fpvOverlay .strut-t { top: 0; left: 0; right: 0; height: 7px; border-bottom: 1px solid rgba(245,158,11,0.35); }
     #fpvOverlay .dash {
       position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
-      width: min(560px, 78vw); height: 26px;
-      background: linear-gradient(180deg, rgba(16,20,28,0.9), rgba(8,10,15,0.98));
-      border-top: 2px solid rgba(245,158,11,0.5);
+      width: min(460px, 68vw); height: 14px;
+      background: linear-gradient(180deg, rgba(16,20,28,0.68), rgba(8,10,15,0.82));
+      border-top: 1.5px solid rgba(245,158,11,0.45);
       border-left: 1px solid rgba(255,255,255,0.1); border-right: 1px solid rgba(255,255,255,0.1);
-      border-radius: 14px 14px 0 0;
+      border-radius: 12px 12px 0 0;
+    }
+    #worldLabels { pointer-events: none; position: fixed; inset: 0; overflow: hidden; z-index: 6; }
+    .wlbl {
+      position: absolute; transform: translate(-50%, -100%);
+      padding: 2px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 900;
+      letter-spacing: 0.4px; white-space: nowrap;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.65);
+      border: 1px solid rgba(255,255,255,0.28);
+      will-change: transform, opacity;
+    }
+    .wlbl.free { background: rgba(6, 78, 59, 0.88); color: #a7f3d0; border-color: rgba(52,211,153,0.8); }
+    .wlbl.unlocked { background: rgba(14, 116, 144, 0.88); color: #cffafe; border-color: rgba(56,189,248,0.8); }
+    .wlbl.ad { background: rgba(120, 53, 15, 0.90); color: #fde68a; border-color: rgba(251,191,36,0.82); }
+    #nearPrompt {
+      position: fixed; right: 16px; top: 52%; transform: translateY(-50%) scale(0.92);
+      z-index: 18; padding: 11px 16px; border-radius: 14px;
+      font-size: 13px; font-weight: 900; letter-spacing: 0.4px;
+      display: none; align-items: center; gap: 7px; cursor: pointer;
+      color: #052e16; background: linear-gradient(135deg, #34d399, #fbbf24);
+      border: 2px solid #fef3c7;
+      box-shadow: 0 6px 24px rgba(52,211,153,0.55);
+      touch-action: manipulation;
+    }
+    #nearPrompt.show { display: inline-flex; animation: nearPulse 1.15s ease-in-out infinite; }
+    #nearPrompt.ad-lock {
+      color: #0f172a; background: linear-gradient(135deg, #f59e0b, #fb923c);
+      box-shadow: 0 6px 24px rgba(245,158,11,0.55);
+    }
+    @keyframes nearPulse {
+      0%,100% { transform: translateY(-50%) scale(1); }
+      50% { transform: translateY(-50%) scale(1.05); }
     }
     #fpvTag {
       position: fixed; top: 52px; left: 12px; z-index: 12;
       padding: 4px 10px; border-radius: 9px; font-size: 10px; font-weight: 900;
       letter-spacing: 0.9px; color: #fbbf24;
-      background: rgba(11,15,24,0.78); border: 1px solid rgba(245,158,11,0.55);
+      background: rgba(11,15,24,0.82); border: 1px solid rgba(245,158,11,0.55);
       display: none; pointer-events: none;
     }
     #fpvTag.show { display: flex; align-items: center; gap: 6px; }
     #fpvCross {
       position: fixed; left: 50%; top: 48%; transform: translate(-50%,-50%);
-      width: 46px; height: 46px; border: 1.5px solid rgba(251,191,36,0.7); border-radius: 50%;
+      width: 46px; height: 46px; border: 1.5px solid rgba(251,191,36,0.75); border-radius: 50%;
       pointer-events: none; z-index: 8; display: none;
     }
     #fpvCross::before, #fpvCross::after {
@@ -139,21 +170,27 @@
     .cab-row { display: flex; gap: 6px; }
     .cbtn {
       width: 50px; height: 44px; border-radius: 12px;
-      border: 1.2px solid rgba(255,255,255,0.22);
-      background: rgba(11,15,24,0.76); color: #f8fafc;
+      border: 1.2px solid rgba(255,255,255,0.28);
+      background: rgba(11,15,24,0.82); color: #f8fafc;
       font-size: 11px; font-weight: 900; line-height: 1.05;
       display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
       backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
       touch-action: none; cursor: pointer;
     }
-    .cbtn span { font-size: 8px; opacity: 0.78; letter-spacing: 0.4px; }
+    .cbtn span { font-size: 8px; opacity: 0.85; letter-spacing: 0.35px; }
     .cbtn.held, .cbtn:active { background: #f59e0b; color: #0f172a; border-color: #fde68a; }
     .cbtn.smash {
       width: 106px; height: 42px;
-      background: linear-gradient(90deg, rgba(220,38,38,0.88), rgba(245,158,11,0.92));
-      border-color: rgba(254,215,170,0.85); color: #0f172a;
+      background: linear-gradient(90deg, rgba(220,38,38,0.92), rgba(245,158,11,0.95));
+      border-color: rgba(254,215,170,0.9); color: #0f172a;
     }
     .cbtn.smash.held { background: #ef4444; color: #fff; }
+    .cbtn.exit {
+      width: auto; min-width: 74px; height: 34px; padding: 0 10px;
+      flex-direction: row; gap: 4px;
+      background: rgba(30,41,59,0.88); color: #fde68a;
+      border-color: rgba(251,191,36,0.65);
+    }
     /* Interactive Guided Tooltip Demo ("How to Finish a Level") */
     #tourBackdrop {
       display: none; position: fixed; inset: 0; z-index: 40;
@@ -216,7 +253,9 @@
   </div>
   <div id="fpvTag">● <span id="fpvLabel">JCB CAB FPV</span></div>
   <div id="fpvCross"></div>
+  <div id="worldLabels"></div>
   <div id="popupLayer"></div>
+  <button id="nearPrompt" type="button">🚪 GET IN JCB</button>
 
   <div id="tourBackdrop"></div>
   <div id="tourRing"></div>
@@ -239,7 +278,7 @@
   <div id="topBadge" class="glass hidden">
     <span id="worldTag" style="color:#f59e0b">SUBURB</span>
     <span style="color:#64748b">•</span>
-    <span id="tipTag" style="color:#cbd5e1;font-weight:600">Tap to fire • Pinch to zoom/orbit</span>
+    <span id="tipTag" style="color:#cbd5e1;font-weight:600">Walk to any tool outside • Tap button to get in</span>
   </div>
 
   <div id="comboBadge">CHAIN ×2</div>
@@ -247,7 +286,7 @@
 
   <!-- Left Cab Controls (Drive / Walk / Swing) -->
   <div id="cabLeft" class="cab-pad"></div>
-  <!-- Right Cab Controls (Boom / Stick / Bucket / Blade / Cable) -->
+  <!-- Right Cab Controls (Boom / Stick / Bucket / Blade / Cable / Exit) -->
   <div id="cabRight" class="cab-pad"></div>
 
   <div id="camStrip">
@@ -259,15 +298,16 @@
   </div>
 
   <div id="bottomBar" class="glass">
-    <!-- Demo Tools -->
+    <!-- Demo Tools: Walk + FREE trio (JCB, Crane, Breaker) FIRST, then AD-UNLOCK tools -->
     <div id="demoTools" style="display:flex;align-items:center;gap:5px;">
-      <button class="btn active" data-tool="cannon">💥 Cannon</button>
-      <button class="btn" data-tool="jcb">🦾 JCB</button>
-      <button class="btn" data-tool="breaker">🔨 Breaker</button>
+      <button class="btn active" data-tool="onFoot" id="toolWalkBtn">🚶 Walk</button>
+      <button class="btn" data-tool="jcb" id="toolJcbBtn">🦾 JCB</button>
       <button class="btn" data-tool="ball" id="toolBallBtn">⚫ Crane</button>
-      <button class="btn" data-tool="dozer" id="toolDozerBtn">🚜 Dozer</button>
-      <button class="btn" data-tool="c4">💣 C4</button>
+      <button class="btn" data-tool="breaker" id="toolBreakerBtn">🔨 Breaker</button>
       <div class="sep"></div>
+      <button class="btn" data-tool="cannon" id="toolCannonBtn">📺 Cannon</button>
+      <button class="btn" data-tool="dozer" id="toolDozerBtn">📺 Dozer</button>
+      <button class="btn" data-tool="c4" id="toolC4Btn">📺 C4</button>
       <button class="btn danger" id="detonateBtn" disabled>Blast (<span id="c4N">0</span>)</button>
       <button class="btn" id="superC4Btn">📺 2× C4</button>
       <button class="btn" id="quakeBtn">📺 Quake</button>
@@ -564,8 +604,8 @@
          float distC=length(vWP.xz*vec2(0.075,0.11));
          alb*=mix(0.68,1.0,smoothstep(0.35,1.25,distC));
        } else {
-         // Contact AO near ground so machines, walls, and characters sit heavily grounded
-         float gAO=mix(0.62,1.0,smoothstep(-0.05,1.15,vWP.y));
+         // Contact AO near ground so machines, walls, and characters sit heavily grounded yet clearly readable
+         float gAO=mix(0.78,1.0,smoothstep(-0.05,0.95,vWP.y));
          alb*=mix(gAO,1.0,uAoOff);
          if(uWet>0.1) { rough=mix(rough,max(0.12,rough*0.42),uWet*0.65); }
        }
@@ -576,10 +616,10 @@
          alb=mix(alb,vec3(0.42,0.20,0.11),smoothstep(0.48,0.92,uDmg)*cr*0.65);
        }
        vec3 hemi=mix(uGroundCol,uSkyCol,N.y*0.5+0.5);
-       vec3 col=alb*hemi*(0.52-uNight*0.16);
+       vec3 col=alb*hemi*(0.62-uNight*0.12);
        float ndl=max(dot(N,L),0.0);
        float sh=ndl>0.0?pcf(vSC,max(0.0022*(1.0-ndl),0.0008)):0.0;
-       sh=mix(0.24,1.0,sh);
+       sh=mix(0.34,1.0,sh);
        vec3 H=normalize(L+V);
        float nh=max(dot(N,H),0.0001);
        float nv=max(clamp(dot(N,V),0.0,1.0),0.0001);
@@ -1113,10 +1153,11 @@
   let blocks=[], welds=[], debris=[], projectiles=[], c4s=[], particles=[], dynLights=[], popups=[], skyline=[], siteProps=[], crew=[];
   let nextId=1, simTime=0, elapsed=0, paused=false, finished=false, finishDelay=0;
   let totalOrig=0, destroyedOrig=0, protectedIntact=true, collectedMats={}, fuel=100, maxFuel=100;
-  let mode='demo', tool='cannon', buildMat='concrete', shapeIdx=0, weldOn=true;
+  let mode='demo', tool='onFoot', buildMat='concrete', shapeIdx=0, weldOn=true;
   let orbitMode=false, slowToggle=false, autoSlow=0, quakeT=0, shake=0, flash=0, camPresetIdx=0;
   let userInteracted=false, combo=0, comboTimer=0, bestCombo=0, hoverHit=null, epCounter=0;
-  let adUnlocks = { quake: false, superC4: false, dozer: false, ball: false };
+  // FREE tools: onFoot, jcb, ball (crane), breaker. AD-LOCKED in Career: cannon, dozer, c4, superC4, quake.
+  let adUnlocks = { cannon: false, dozer: false, c4: false, superC4: false, quake: false };
 
   const cam = {
     yaw:0.54, pitch:0.24, dist:27, target:[0,5.6,0],
@@ -1124,26 +1165,76 @@
     pos:[14,12,22], vp:m4Id(), invVP:m4Id(), right:[1,0,0], up:[0,1,0],
   };
   const crane = { jibYaw:0.35, targetYaw:0.35, cableLen:14.5, ballPos:[-11,10,5], ballVel:[0,0,0], ballR:1.8, dragging:false, swingTarget:null };
-  const dozer = { pos:[-14.5,0,3.2], yaw:0, vel:0, bladeY:0, targetX:-10, active:false };
+  const JCB_SPAWN = { pos:[-10.8, 0, 12.8], yaw: Math.atan2(10.8, -12.8) };
+  const BREAKER_SPAWN = { pos:[-4.8, 0, 13.8], yaw: Math.atan2(4.8, -13.8) };
+  const CANNON_SPAWN = { pos:[2.0, 0, 14.0], yaw: Math.atan2(-2.0, -14.0) };
+  const C4_SPAWN = { pos:[6.8, 0, 14.0] };
+  const DOZER_SPAWN = { pos:[11.6, 0, 12.6], yaw: Math.atan2(-12.6, -11.6) };
+  const CRANE_PAD = [-14.6, 0, -1.6];
+
+  const dozer = { pos:DOZER_SPAWN.pos.slice(), yaw:DOZER_SPAWN.yaw, vel:0, bladeY:0, targetX:0, active:false, trackPhase:0 };
   const c4Op  = { pos:[0, 0, 12.6], yaw:Math.PI };
-  // Hero articulated Hydraulic Excavator (JCB) — parked on the pad edge, fully driveable & operable in FPV!
+  // On-foot player operator (starts outside all tools on the staging apron!)
+  const player = { pos:[-1.2, 0, 18.0], yaw:Math.PI, walkPhase:0, moving:false };
+  // Hero articulated Hydraulic Excavator (JCB) — parked outside the site, tracks flush at y=0, straight forward drive!
   const excavator = {
-    pos:[-10.8, 0, 6.2],
-    bodyYaw: 0.42,
-    cabYaw: 0.32,
-    targetCabYaw: 0.32,
+    pos: JCB_SPAWN.pos.slice(),
+    bodyYaw: JCB_SPAWN.yaw,
+    cabYaw: JCB_SPAWN.yaw,
+    targetCabYaw: JCB_SPAWN.yaw,
     boomA: 0.62,
     stickA: -1.12,
     bucketA: -0.45,
     strikeT: 0,
     exhaustT: 0,
     smashing: false,
-    tipPos: [-9, 4, 10],
-    prevTipPos: [-9, 4, 10],
+    trackPhase: 0,
+    tipPos: [-8, 4, 9],
+    prevTipPos: [-8, 4, 9],
+  };
+  // Dedicated tracked Hydraulic Breaker Rig (FREE, parked beside JCB outside the site!)
+  const breakerRig = {
+    pos: BREAKER_SPAWN.pos.slice(),
+    yaw: BREAKER_SPAWN.yaw,
+    boomA: 0.56,
+    strikeT: 0,
+    smashing: false,
+    trackPhase: 0,
+    tipPos: [-4, 2.5, 11],
+    prevTipPos: [-4, 2.5, 11],
+  };
+  // Dedicated Wheeled Demolition Cannon (AD-LOCKED in Career, parked outside the site!)
+  const cannonRig = {
+    pos: CANNON_SPAWN.pos.slice(),
+    yaw: CANNON_SPAWN.yaw,
+    pitch: 0.24,
+    recoil: 0,
   };
   let fpvMode = false;
+  let nearStation = null;
+  let worldLabelEls = {};
   const ctrl = { fwd:0, turn:0, slew:0, boom:0, stick:0, curl:0, smash:0, cable:0, blade:0 };
   let crewFlinch = 0, crewCheer = 0;
+
+  function wrapAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+  function isToolUnlocked(id) {
+    if (id === 'onFoot' || id === 'jcb' || id === 'ball' || id === 'breaker') return true;
+    return !!adUnlocks[id];
+  }
+  function stationList() {
+    return [
+      { id:'jcb',     name:'JCB',     free:true,  radius:5.4, pos:excavator.pos,  labelY:4.9, prompt:'🚪 GET IN JCB',        adPrompt:'📺 AD: JCB' },
+      { id:'ball',    name:'CRANE',   free:true,  radius:5.4, pos:CRANE_PAD,      labelY:4.4, prompt:'🏗 CLIMB CRANE',       adPrompt:'📺 AD: CRANE' },
+      { id:'breaker', name:'BREAKER', free:true,  radius:4.5, pos:breakerRig.pos, labelY:3.8, prompt:'🔨 OPERATE BREAKER',   adPrompt:'📺 AD: BREAKER' },
+      { id:'cannon',  name:'CANNON',  free:false, radius:4.5, pos:cannonRig.pos,  labelY:3.2, prompt:'💥 USE CANNON',        adPrompt:'📺 AD: CANNON' },
+      { id:'dozer',   name:'DOZER',   free:false, radius:5.4, pos:dozer.pos,      labelY:4.4, prompt:'🚜 GET IN DOZER',      adPrompt:'📺 AD: DOZER' },
+      { id:'c4',      name:'C4',      free:false, radius:4.4, pos:C4_SPAWN.pos,   labelY:2.7, prompt:'💣 GRAB C4',           adPrompt:'📺 AD: C4' },
+    ];
+  }
 
   function rngFromSeed(seed) {
     let s = (seed >>> 0) || 1;
@@ -1172,27 +1263,27 @@
 
   function initCrew() {
     crew = [
-      // Lead Foreman with white hard hat & clipboard beside excavator
-      { name:'Foreman',   pos:[-6.4,0,9.5],  yaw:-2.5, hat:[0.96,0.96,0.94], vest:[0.98,0.44,0.08], shirt:[0.18,0.24,0.34], skin:[0.78,0.58,0.44], prop:'clipboard', phase:0.2 },
+      // Lead Foreman with white hard hat & clipboard watching staging line
+      { name:'Foreman',   pos:[-8.4,0,8.2],  yaw:-2.5, hat:[0.96,0.96,0.94], vest:[0.98,0.44,0.08], shirt:[0.18,0.24,0.34], skin:[0.78,0.58,0.44], prop:'clipboard', phase:0.2 },
       // Safety Spotter waving hazard wand near front right
-      { name:'Spotter',   pos:[8.6,0,8.8],   yaw:2.6,  hat:[0.98,0.82,0.08], vest:[0.62,0.98,0.14], shirt:[0.20,0.22,0.26], skin:[0.58,0.39,0.28], prop:'wand',      phase:1.4 },
+      { name:'Spotter',   pos:[8.6,0,8.0],   yaw:2.6,  hat:[0.98,0.82,0.08], vest:[0.62,0.98,0.14], shirt:[0.20,0.22,0.26], skin:[0.58,0.39,0.28], prop:'wand',      phase:1.4 },
       // Demolition Rigger inspecting concrete barriers
-      { name:'Rigger',    pos:[10.4,0,7.2],  yaw:2.3,  hat:[0.98,0.52,0.08], vest:[0.62,0.98,0.14], shirt:[0.16,0.20,0.28], skin:[0.84,0.66,0.52], prop:'radio',     phase:2.8 },
+      { name:'Rigger',    pos:[11.2,0,5.2],  yaw:2.3,  hat:[0.98,0.52,0.08], vest:[0.62,0.98,0.14], shirt:[0.16,0.20,0.28], skin:[0.84,0.66,0.52], prop:'radio',     phase:2.8 },
       // Site Engineer near Dump Truck
-      { name:'Engineer',  pos:[11.4,0,2.8],  yaw:1.9,  hat:[0.96,0.96,0.94], vest:[0.98,0.44,0.08], shirt:[0.22,0.32,0.48], skin:[0.68,0.48,0.36], prop:'tablet',    phase:4.1 },
-      // Heavy Operator walking safety line near shipping container
-      { name:'Safety',    pos:[-12.2,0,-1.8],yaw:-1.1, hat:[0.98,0.82,0.08], vest:[0.62,0.98,0.14], shirt:[0.28,0.22,0.18], skin:[0.74,0.55,0.42], prop:'shovel',    phase:5.2 },
+      { name:'Engineer',  pos:[14.8,0,-0.4], yaw:1.9,  hat:[0.96,0.96,0.94], vest:[0.98,0.44,0.08], shirt:[0.22,0.32,0.48], skin:[0.68,0.48,0.36], prop:'tablet',    phase:4.1 },
+      // Heavy Operator near crane boarding area
+      { name:'Safety',    pos:[-12.2,0,-3.2],yaw:-1.1, hat:[0.98,0.82,0.08], vest:[0.62,0.98,0.14], shirt:[0.28,0.22,0.18], skin:[0.74,0.55,0.42], prop:'shovel',    phase:5.2 },
     ];
   }
 
   function buildSiteProps(seed) {
     const r = rngFromSeed(seed + 313);
     siteProps = [];
-    // Concrete jersey barriers framing front safety line
-    for (const bx of [-9.5, -5.0, 5.0, 9.5]) siteProps.push({ kind:'barrier', pos:[bx,0,10.6], yaw:0 });
-    for (const bx of [-13.6, 13.6]) siteProps.push({ kind:'barrier', pos:[bx,0,6.2], yaw:Math.PI*0.5 });
-    // Traffic cones along hazard perimeter
-    for (const [cx,cz] of [[-12.4,9.8],[-7.2,10.2],[7.2,10.2],[12.4,9.8],[12.8,0.8],[-12.8,2.2]]) {
+    // Concrete jersey barriers framing the site perimeter (leaving staging apron z>10.5 wide open for parked tools!)
+    for (const bx of [-9.0, -4.5, 4.5, 9.0]) siteProps.push({ kind:'barrier', pos:[bx,0,8.6], yaw:0 });
+    for (const bx of [-12.8, 12.8]) siteProps.push({ kind:'barrier', pos:[bx,0,5.6], yaw:Math.PI*0.5 });
+    // Traffic cones along hazard line
+    for (const [cx,cz] of [[-12.2,8.4],[-6.8,8.4],[6.8,8.4],[12.2,8.4],[13.2,2.4],[-12.4,2.8]]) {
       siteProps.push({ kind:'cone', pos:[cx,0,cz], yaw:0 });
     }
     // Shipping containers (world-colored industrial storage)
@@ -1203,26 +1294,26 @@
       siteProps.push({ kind:'silo', pos:[21.0,0,-16.0], yaw:0 });
       siteProps.push({ kind:'silo', pos:[26.0,0,-14.0], yaw:0 });
     }
-    // Wooden pallet + stacked brick/oil drums + portable generator + cable reel
-    siteProps.push({ kind:'pallet', pos:[10.8,0,9.8], yaw:0.25 });
-    siteProps.push({ kind:'drums',  pos:[-11.8,0,10.0], yaw:0.4 });
-    siteProps.push({ kind:'generator', pos:[-15.2,0,3.8], yaw:0.4 });
-    siteProps.push({ kind:'reel', pos:[12.2,0,-4.6], yaw:0.5 });
+    // Wooden pallet + drums + generator + cable reel kept neatly on outer flanks
+    siteProps.push({ kind:'pallet', pos:[15.2,0,7.4], yaw:0.25 });
+    siteProps.push({ kind:'drums',  pos:[-15.6,0,7.6], yaw:0.4 });
+    siteProps.push({ kind:'generator', pos:[-17.4,0,3.8], yaw:0.4 });
+    siteProps.push({ kind:'reel', pos:[15.2,0,-6.6], yaw:0.5 });
 
     // World-specific foliage & terrain rocks
     if (cfg.worldId === 'suburb' || cfg.worldId === 'urban') {
-      for (const [tx,tz,s] of [[-21,4,1.2],[-23,-3,1.4],[22,6,1.15],[23,-4,1.35],[-16,19,1.1],[15,19,1.25]]) {
+      for (const [tx,tz,s] of [[-22,4,1.2],[-24,-3,1.4],[23,6,1.15],[24,-4,1.35],[-17,22,1.1],[16,22,1.25]]) {
         siteProps.push({ kind:'tree', pos:[tx,0,tz], yaw:r()*6.28, sc:s });
       }
     } else if (cfg.worldId === 'mountain') {
-      for (const [tx,tz,s] of [[-20,5,1.2],[-22,-6,1.5],[20,7,1.1],[22,-4,1.6],[-14,19,1.3],[14,19,1.2]]) {
+      for (const [tx,tz,s] of [[-22,5,1.2],[-24,-6,1.5],[22,7,1.1],[24,-4,1.6],[-16,22,1.3],[16,22,1.2]]) {
         siteProps.push({ kind:'pine', pos:[tx,0,tz], yaw:r()*6.28, sc:s });
       }
-      for (const [rx,rz,s] of [[-18,12,2.1],[19,13,2.4],[-25,-12,3.1],[24,-18,2.8]]) {
+      for (const [rx,rz,s] of [[-19,15,2.1],[20,15,2.4],[-25,-12,3.1],[24,-18,2.8]]) {
         siteProps.push({ kind:'boulder', pos:[rx,0,rz], yaw:r()*6.28, sc:s });
       }
     } else if (cfg.worldId === 'disaster') {
-      for (const [rx,rz,s] of [[-16,9,1.4],[17,11,1.7],[-19,-5,2.0],[18,-3,1.6]]) {
+      for (const [rx,rz,s] of [[-18,14,1.4],[18,14,1.7],[-19,-5,2.0],[18,-3,1.6]]) {
         siteProps.push({ kind:'boulder', pos:[rx,0,rz], yaw:r()*6.28, sc:s });
       }
     }
@@ -1432,25 +1523,52 @@
       b.w[0]*=0.965; b.w[1]*=0.965; b.w[2]*=0.965;
     }
 
-    // Compute JCB / Excavator bucket or breaker tip in world space
+    // 1. On-foot player walking outside all tools + proximity boarding check
+    if (mode === 'demo' && tool === 'onFoot') {
+      if (Math.abs(ctrl.turn) > 0.01) player.yaw += ctrl.turn * 2.2 * cfg.speedMult * dt;
+      if (Math.abs(ctrl.fwd) > 0.01) {
+        const spd = ctrl.fwd * 7.8 * cfg.speedMult;
+        player.pos[0] = clamp(player.pos[0] + Math.sin(player.yaw) * spd * dt, -20, 20);
+        player.pos[2] = clamp(player.pos[2] + Math.cos(player.yaw) * spd * dt, -10, 21);
+        player.walkPhase += Math.abs(spd) * dt * 1.45;
+        player.moving = true;
+      } else {
+        player.moving = false;
+      }
+      // Pick closest parked tool station within interaction radius
+      let bestSt = null, bestD = Infinity;
+      for (const st of stationList()) {
+        const d = Math.hypot(player.pos[0] - st.pos[0], player.pos[2] - st.pos[2]);
+        if (d <= st.radius && d < bestD) { bestD = d; bestSt = st; }
+      }
+      nearStation = bestSt;
+    } else {
+      nearStation = null;
+    }
+
+    // 2. Hero JCB / Excavator — ALWAYS drives straight forward where tracks & cab face!
     {
-      const cQ = qYaw(excavator.cabYaw);
-      const isJcb = (mode === 'demo' && (tool === 'jcb' || tool === 'breaker'));
+      const isJcb = (mode === 'demo' && tool === 'jcb');
       if (isJcb) {
         if (Math.abs(ctrl.turn) > 0.01) {
-          const dYaw = ctrl.turn * 1.45 * cfg.speedMult * dt;
+          const dYaw = ctrl.turn * 1.55 * cfg.speedMult * dt;
           excavator.bodyYaw += dYaw;
-          excavator.cabYaw += dYaw;
-          excavator.targetCabYaw = excavator.cabYaw;
+          excavator.cabYaw = excavator.bodyYaw;
+          excavator.targetCabYaw = excavator.bodyYaw;
         }
         if (Math.abs(ctrl.fwd) > 0.01 && (fuel > 0 || cfg.isSandbox)) {
-          const spd = ctrl.fwd * 6.8 * cfg.speedMult;
-          excavator.pos[0] = clamp(excavator.pos[0] + Math.sin(excavator.bodyYaw) * spd * dt, -19, 19);
-          excavator.pos[2] = clamp(excavator.pos[2] + Math.cos(excavator.bodyYaw) * spd * dt, -13, 15);
-          if (Math.random() < 0.35) spawnParts([excavator.pos[0], 0.25, excavator.pos[2]], 'dust', 1, 0.55, [0.58,0.54,0.48]);
+          // Force cabYaw to align with bodyYaw while driving so FPV ▲ FWD is ALWAYS straight ahead, never sideways!
+          const diff = wrapAngle(excavator.bodyYaw - excavator.cabYaw);
+          excavator.cabYaw += diff * Math.min(1, dt * 12);
+          excavator.targetCabYaw = excavator.bodyYaw;
+          const spd = ctrl.fwd * 7.2 * cfg.speedMult;
+          excavator.pos[0] = clamp(excavator.pos[0] + Math.sin(excavator.bodyYaw) * spd * dt, -20, 20);
+          excavator.pos[2] = clamp(excavator.pos[2] + Math.cos(excavator.bodyYaw) * spd * dt, -13, 19);
+          excavator.trackPhase += spd * dt / 0.48;
+          if (Math.random() < 0.35) spawnParts([excavator.pos[0], 0.18, excavator.pos[2]], 'dust', 1, 0.55, [0.58,0.54,0.48]);
           consumeFuel(0.9 * dt);
         }
-        if (Math.abs(ctrl.slew) > 0.01) {
+        if (Math.abs(ctrl.slew) > 0.01 && Math.abs(ctrl.fwd) <= 0.01) {
           excavator.cabYaw += ctrl.slew * 1.65 * cfg.speedMult * dt;
           excavator.targetCabYaw = excavator.cabYaw;
         }
@@ -1465,6 +1583,7 @@
           excavator.smashing = false;
         }
       }
+      const cQ = qYaw(excavator.cabYaw);
       const recoil = Math.sin(excavator.strikeT * 18.0) * Math.min(1, excavator.strikeT) * 0.32;
       const bAng = excavator.boomA + recoil * 0.45;
       const sAng = excavator.stickA - recoil * 0.85;
@@ -1473,15 +1592,15 @@
       const shoulder = xfPt(hOrigin, cQ, [0.46, 0.28, 1.32]);
       const elbow = xfPt(shoulder, cQ, [0, Math.sin(bAng)*4.9, Math.cos(bAng)*4.9]);
       const wrist = xfPt(elbow, cQ, [0, Math.sin(bAng+sAng)*3.6, Math.cos(bAng+sAng)*3.6]);
-      const reach = tool === 'breaker' ? 2.25 : 1.65;
+      const reach = 1.65;
       excavator.prevTipPos = excavator.tipPos.slice();
       excavator.tipPos = xfPt(wrist, cQ, [0, Math.sin(bAng+sAng+kAng)*reach, Math.cos(bAng+sAng+kAng)*reach]);
 
-      // Real 3D demolition collision at bucket/breaker tip (+ forward reach bonus on smash!)
+      // Real 3D demolition collision at bucket tip
       if (isJcb && (fuel > 0 || cfg.isSandbox)) {
         const tipV = V3.scale(V3.sub(excavator.tipPos, excavator.prevTipPos), 1 / Math.max(dt, 0.001));
         const tipSpd = V3.len(tipV);
-        const hitR = excavator.smashing ? 2.65 : 1.55;
+        const hitR = excavator.smashing ? 2.75 : 1.6;
         for (const b of blocks) {
           if (b.dead) continue;
           const dVec = V3.sub(b.pos, excavator.tipPos);
@@ -1493,7 +1612,7 @@
               const push = (excavator.smashing ? 11.5 : 4.2) * cfg.powerMult;
               b.vel = V3.add(b.vel, V3.scale(dir, push * dt * 8));
               b.w = V3.add(b.w, [(Math.random()-0.5)*3*dt*8, (Math.random()-0.5)*2*dt*8, (Math.random()-0.5)*3*dt*8]);
-              const dmg = (tool === 'breaker' ? 290 : 210) * (excavator.smashing ? 1.65 : 0.8) * cfg.powerMult * dt;
+              const dmg = 225 * (excavator.smashing ? 1.65 : 0.8) * cfg.powerMult * dt;
               damageBlock(b, dmg);
               if (Math.random() < 0.4) {
                 spawnParts(excavator.tipPos, 'spark', 2, 0.65);
@@ -1504,7 +1623,7 @@
             }
           }
         }
-        // Chassis push if you literally drive the JCB into ground-floor walls!
+        // Chassis push if you drive the JCB into ground-floor walls
         if (Math.abs(ctrl.fwd) > 0.05) {
           for (const b of blocks) {
             if (b.dead || b.pos[1] > 3.6) continue;
@@ -1519,7 +1638,64 @@
       }
     }
 
-    // Wrecking ball crane (cab controls + drag swing!)
+    // 3. Dedicated Tracked Hydraulic Breaker Rig (FREE, parked beside JCB!)
+    {
+      const isBrk = (mode === 'demo' && tool === 'breaker');
+      if (isBrk) {
+        if (Math.abs(ctrl.turn) > 0.01) breakerRig.yaw += ctrl.turn * 1.85 * cfg.speedMult * dt;
+        if (Math.abs(ctrl.fwd) > 0.01 && (fuel > 0 || cfg.isSandbox)) {
+          const spd = ctrl.fwd * 7.8 * cfg.speedMult;
+          breakerRig.pos[0] = clamp(breakerRig.pos[0] + Math.sin(breakerRig.yaw) * spd * dt, -20, 20);
+          breakerRig.pos[2] = clamp(breakerRig.pos[2] + Math.cos(breakerRig.yaw) * spd * dt, -13, 19);
+          breakerRig.trackPhase += spd * dt / 0.34;
+          if (Math.random() < 0.25) spawnParts([breakerRig.pos[0], 0.16, breakerRig.pos[2]], 'dust', 1, 0.45, [0.6,0.56,0.5]);
+          consumeFuel(0.75 * dt);
+        }
+        breakerRig.boomA = clamp(breakerRig.boomA + ctrl.boom * 1.15 * cfg.speedMult * dt, 0.06, 1.25);
+        if (ctrl.smash > 0.5) {
+          breakerRig.strikeT = Math.max(breakerRig.strikeT, 0.42);
+          breakerRig.smashing = true;
+          consumeFuel(1.5 * dt);
+        } else {
+          breakerRig.smashing = false;
+        }
+      }
+      if (breakerRig.strikeT > 0) breakerRig.strikeT = Math.max(0, breakerRig.strikeT - dt * 2.2);
+      const rQ = qYaw(breakerRig.yaw);
+      const jack = Math.sin(breakerRig.strikeT * 28.0) * Math.min(1, breakerRig.strikeT) * 0.28;
+      const shP = xfPt(breakerRig.pos, rQ, [0, 1.35, 0.65]);
+      const armL = 3.2 + (breakerRig.smashing ? 0.35 : 0) + jack;
+      breakerRig.prevTipPos = breakerRig.tipPos.slice();
+      breakerRig.tipPos = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA) * armL, Math.cos(breakerRig.boomA) * armL]);
+      if (isBrk && (fuel > 0 || cfg.isSandbox) && breakerRig.smashing) {
+        for (const b of blocks) {
+          if (b.dead) continue;
+          const dVec = V3.sub(b.pos, breakerRig.tipPos);
+          const dist = V3.len(dVec);
+          if (dist < broadR(b) + 2.5) {
+            b.sleeping = false; b.sleepT = 0; wakeAbove(b.pos, 9);
+            const dir = dist > 0.05 ? V3.scale(dVec, 1/dist) : [Math.sin(breakerRig.yaw), 0.2, Math.cos(breakerRig.yaw)];
+            b.vel = V3.add(b.vel, V3.scale(dir, 10.5 * cfg.powerMult * dt * 8));
+            damageBlock(b, 320 * cfg.powerMult * dt);
+            if (Math.random() < 0.45) {
+              spawnParts(breakerRig.tipPos, 'spark', 2, 0.7);
+              spawnParts(breakerRig.tipPos, 'dust', 2, 0.6);
+            }
+            shake = Math.max(shake, 0.22);
+            sfx.hammer(); triggerHaptic('medium');
+          }
+        }
+      }
+    }
+
+    // 4. Wheeled Demolition Cannon (aiming & recoil)
+    if (cannonRig.recoil > 0) cannonRig.recoil = Math.max(0, cannonRig.recoil - dt * 3.8);
+    if (mode === 'demo' && tool === 'cannon') {
+      if (Math.abs(ctrl.turn) > 0.01) cannonRig.yaw += ctrl.turn * 1.35 * cfg.speedMult * dt;
+      if (Math.abs(ctrl.boom) > 0.01) cannonRig.pitch = clamp(cannonRig.pitch + ctrl.boom * 0.8 * dt, -0.05, 0.68);
+    }
+
+    // 5. Wrecking ball crane (cab controls + drag swing!)
     if (mode==='demo' && tool==='ball') {
       if (Math.abs(ctrl.slew) > 0.01) crane.targetYaw -= ctrl.slew * 1.1 * cfg.speedMult * dt;
       if (Math.abs(ctrl.cable) > 0.01) crane.cableLen = clamp(crane.cableLen - ctrl.cable * 9.0 * dt, 7.0, 22.0);
@@ -1561,7 +1737,7 @@
         }
       }
     }
-    // Bulldozer (2D steerable cab controls + blade lift + tap target fallback!)
+    // 6. Bulldozer (2D steerable cab controls + rolling trackPhase + blade lift!)
     if (mode==='demo' && tool==='dozer') {
       if (Math.abs(ctrl.turn) > 0.01) dozer.yaw -= ctrl.turn * 1.65 * cfg.speedMult * dt;
       if (Math.abs(ctrl.blade) > 0.01) dozer.bladeY = clamp(dozer.bladeY + ctrl.blade * 1.6 * dt, -0.35, 1.35);
@@ -1574,9 +1750,10 @@
         if (Math.abs(dozer.vel)>0.3) dozer.yaw=dozer.vel>0?0:Math.PI;
       } else dozer.vel*=0.84;
       const dFx = Math.cos(dozer.yaw), dFz = Math.sin(dozer.yaw);
-      dozer.pos[0]=clamp(dozer.pos[0]+dFx*dozer.vel*dt,-19,19);
-      dozer.pos[2]=clamp(dozer.pos[2]+dFz*dozer.vel*dt,-13,15);
-      if (Math.abs(dozer.vel)>1.2 && Math.random()<0.3) spawnParts([dozer.pos[0],0.25,dozer.pos[2]],'dust',1,0.55,[0.58,0.54,0.48]);
+      dozer.pos[0]=clamp(dozer.pos[0]+dFx*dozer.vel*dt,-20,20);
+      dozer.pos[2]=clamp(dozer.pos[2]+dFz*dozer.vel*dt,-13,19);
+      dozer.trackPhase += dozer.vel * dt / 0.48;
+      if (Math.abs(dozer.vel)>1.2 && Math.random()<0.3) spawnParts([dozer.pos[0],0.2,dozer.pos[2]],'dust',1,0.55,[0.58,0.54,0.48]);
       const bx=dozer.pos[0]+dFx*2.7, bz=dozer.pos[2]+dFz*2.7;
       for (const b of blocks) {
         if (b.dead) continue;
@@ -1590,12 +1767,12 @@
         }
       }
     }
-    // C4 ground-level operator walking
+    // 7. C4 ground-level operator walking
     if (mode==='demo' && tool==='c4') {
       if (Math.abs(ctrl.turn) > 0.01) c4Op.yaw += ctrl.turn * 1.9 * dt;
       if (Math.abs(ctrl.fwd) > 0.01) {
-        c4Op.pos[0] = clamp(c4Op.pos[0] + Math.sin(c4Op.yaw) * ctrl.fwd * 7.5 * dt, -18, 18);
-        c4Op.pos[2] = clamp(c4Op.pos[2] + Math.cos(c4Op.yaw) * ctrl.fwd * 7.5 * dt, -12, 16);
+        c4Op.pos[0] = clamp(c4Op.pos[0] + Math.sin(c4Op.yaw) * ctrl.fwd * 7.5 * dt, -19, 19);
+        c4Op.pos[2] = clamp(c4Op.pos[2] + Math.cos(c4Op.yaw) * ctrl.fwd * 7.5 * dt, -12, 19);
       }
     }
     // Cannon shells
@@ -1764,27 +1941,30 @@
     popups.forEach(p=>p.el.remove()); popups=[];
     collectedMats={}; protectedIntact=true; finished=false; finishDelay=0; elapsed=0; combo=0; comboTimer=0; bestCombo=0;
     quakeT=0; autoSlow=0; shake=0; flash=0; crewFlinch=0; crewCheer=0;
+    // FREE: onFoot, jcb, ball (crane), breaker. AD-LOCKED in Career: cannon, dozer (unless owned), c4, superC4, quake.
     adUnlocks = {
-      quake: !!cfg.isSandbox,
-      superC4: !!cfg.isSandbox,
+      cannon: !!cfg.isSandbox,
       dozer: !!cfg.isSandbox || !!cfg.ownsDozer,
-      ball: !!cfg.isSandbox || !!cfg.ownsCrane,
+      c4: !!cfg.isSandbox,
+      superC4: !!cfg.isSandbox,
+      quake: !!cfg.isSandbox,
     };
     maxFuel = cfg.fuelLimit || 100; fuel = maxFuel;
     sfx.enabled = cfg.soundEnabled !== false;
     fpvMode = false;
-    if (cfg.recommendedTool === 'excavator' || cfg.recommendedTool === 'jcb') {
-      setTool('jcb', { keepCam: true });
-    } else if (cfg.recommendedTool === 'dozer' && adUnlocks.dozer) {
-      setTool('dozer', { keepCam: true });
-    } else if (cfg.recommendedTool === 'ball' && adUnlocks.ball) {
-      setTool('ball', { keepCam: true });
-    } else if (cfg.recommendedTool && ['cannon','c4','breaker'].includes(cfg.recommendedTool)) {
-      setTool(cfg.recommendedTool, { keepCam: true });
-    } else if (cfg.initialTool === 'wreckingCrane' && adUnlocks.ball) setTool('ball', { keepCam: true });
-    else if (cfg.initialTool === 'bulldozer' && adUnlocks.dozer) setTool('dozer', { keepCam: true });
-    else if (cfg.initialTool === 'excavator') setTool('jcb', { keepCam: true });
-    else setTool('cannon', { keepCam: true });
+    nearStation = null;
+
+    // Reset all parked tools cleanly OUTSIDE the site perimeter & spawn player ON FOOT behind them!
+    crane.ballPos=[-11,10,5]; crane.ballVel=[0,0,0]; crane.dragging=false; crane.cableLen=14.5; crane.jibYaw=0.35; crane.targetYaw=0.35;
+    dozer.pos=DOZER_SPAWN.pos.slice(); dozer.yaw=DOZER_SPAWN.yaw; dozer.vel=0; dozer.bladeY=0; dozer.active=false; dozer.trackPhase=0;
+    excavator.pos=JCB_SPAWN.pos.slice(); excavator.bodyYaw=JCB_SPAWN.yaw; excavator.cabYaw=JCB_SPAWN.yaw; excavator.targetCabYaw=JCB_SPAWN.yaw;
+    excavator.boomA=0.62; excavator.stickA=-1.12; excavator.bucketA=-0.45; excavator.strikeT=0; excavator.smashing=false; excavator.trackPhase=0;
+    breakerRig.pos=BREAKER_SPAWN.pos.slice(); breakerRig.yaw=BREAKER_SPAWN.yaw; breakerRig.boomA=0.56; breakerRig.strikeT=0; breakerRig.smashing=false; breakerRig.trackPhase=0;
+    cannonRig.pos=CANNON_SPAWN.pos.slice(); cannonRig.yaw=CANNON_SPAWN.yaw; cannonRig.pitch=0.24; cannonRig.recoil=0;
+    c4Op.pos=[C4_SPAWN.pos[0], 0, C4_SPAWN.pos[2]]; c4Op.yaw=Math.PI;
+    player.pos=[-1.2, 0, 18.0]; player.yaw=Math.PI; player.walkPhase=0; player.moving=false;
+
+    setTool('onFoot', { keepCam: true });
     setMode('demo');
     updateC4UI();
     updateAdUI();
@@ -1794,24 +1974,20 @@
     initCrew();
     generateMissionBuilding();
 
-    // Frame camera neatly around building height
+    // Frame camera behind on-foot player looking over all parked tools & the target building
     const topH = (cfg.floors || 3) * 3.72;
     camPresetIdx = 0;
     const p = CAM_PRESETS[0];
-    cam.tYaw = p.yaw; cam.tPitch = p.pitch; cam.tDist = Math.max(24, 18 + topH * 0.72);
-    cam.tTarget = [0, topH * 0.42, 0];
+    cam.tYaw = 0.0; cam.tPitch = 0.28; cam.tDist = Math.max(26, 20 + topH * 0.55);
+    cam.tTarget = [0, 3.8, 4.0];
     cam.yaw = cam.tYaw; cam.pitch = cam.tPitch; cam.dist = cam.tDist; cam.target = cam.tTarget.slice();
     userInteracted = false;
 
     document.getElementById('worldTag').textContent = (WORLDS[cfg.worldId] || WORLDS.suburb).label;
     document.getElementById('camBtn').textContent = `🎥 ${p.name}`;
-    crane.ballPos=[-11,10,5]; crane.ballVel=[0,0,0]; crane.dragging=false; crane.cableLen=14.5;
-    dozer.pos=[-14.5,0,3.2]; dozer.yaw=0; dozer.vel=0; dozer.bladeY=0; dozer.active=false;
-    excavator.pos=[-10.8,0,6.2]; excavator.bodyYaw=0.42; excavator.cabYaw=0.32; excavator.targetCabYaw=0.32;
-    excavator.boomA=0.62; excavator.stickA=-1.12; excavator.bucketA=-0.45; excavator.strikeT=0; excavator.smashing=false;
-    c4Op.pos=[0,0,12.6]; c4Op.yaw=Math.PI;
     Object.keys(ctrl).forEach(k => ctrl[k] = 0);
     if (cfg.adTurboActive) spawnPopup([0, 8, 0], 'TURBO +25% POWER!', '#fbbf24', 15);
+    spawnPopup([player.pos[0], 2.9, player.pos[2]], 'WALK TO A TOOL!', '#34d399', 14);
     sendHud();
   }
 
@@ -1832,13 +2008,23 @@
         spawnPopup([0, 7, 0], 'QUAKE UNLOCKED!', '#fbbf24', 16);
       } else if (item === 'superC4') {
         adUnlocks.superC4 = true;
+        adUnlocks.c4 = true;
         spawnPopup([0, 7, 0], '2× SUPER C4 ACTIVE!', '#f97316', 16);
+      } else if (item === 'cannon') {
+        adUnlocks.cannon = true;
+        setTool('cannon');
       } else if (item === 'dozer') {
         adUnlocks.dozer = true;
         setTool('dozer');
+      } else if (item === 'c4') {
+        adUnlocks.c4 = true;
+        setTool('c4');
       } else if (item === 'ball') {
-        adUnlocks.ball = true;
         setTool('ball');
+      } else if (item === 'jcb') {
+        setTool('jcb');
+      } else if (item === 'breaker') {
+        setTool('breaker');
       }
       sfx.win();
       updateAdUI();
@@ -1990,57 +2176,79 @@
     drawB(xfPt(cTop, jq, [19.0, -0.25, 0]), jq, [1.6, 0.62, 1.65], [0.22,0.24,0.28], 0.35, 0.82, TEX.hazard, 0.8);
 
     // =====================================================================
-    // 3. AAA ARTICULATED HYDRAULIC EXCAVATOR (Hero Vehicle!)
+    // 3. AAA ARTICULATED HYDRAULIC EXCAVATOR (JCB — Grounded Tracks & Spinning Spoked Wheels!)
     // =====================================================================
     {
       const eP = excavator.pos;
       const bQ = qYaw(excavator.bodyYaw);
       const cQ = qYaw(excavator.cabYaw);
-      // Twin caterpillar tracks (rounded sprockets + idler + bottom rollers + grouser frames)
+      const tPh = excavator.trackPhase || 0;
+      const trackLen = 4.0, beltR = 0.44;
       for (const sx of [-1.25, 1.25]) {
-        const tp = xfPt(eP, bQ, [sx, 0.56, 0]);
-        drawB(tp, bQ, [0.78, 0.72, 4.1], [0.12,0.13,0.15], 0.72, 0.58, TEX.steel, 1.1);
-        drawB(xfPt(eP, bQ, [sx, 0.96, 0]), bQ, [0.74, 0.14, 4.0], [0.20,0.21,0.24], 0.62, 0.70, TEX.steel, 1.4);
-        drawB(xfPt(eP, bQ, [sx, 0.16, 0]), bQ, [0.74, 0.14, 4.0], [0.14,0.15,0.17], 0.76, 0.55, TEX.steel, 1.4);
-        // Front idler & rear drive sprocket cylinders (axis along X)
-        const wheelQ = Quat.mul(bQ, qRotZ(Math.PI*0.5));
-        for (const sz of [-1.95, 1.95]) {
-          drawG(cylGeo, xfPt(eP, bQ, [sx, 0.56, sz]), wheelQ, [0.96, 0.82, 0.96], [0.16,0.17,0.20], 0.55, 0.72, TEX.steel, 1, 0,0,0,1,0,0.9,1);
-          drawG(cylGeo, xfPt(eP, bQ, [sx, 0.56, sz]), wheelQ, [0.46, 0.88, 0.46], [0.92,0.64,0.08], 0.36, 0.55, TEX.paint, 1, 0,0,0,1,0,0.5,1);
+        // Side track housing beam (slightly lighter gunmetal for crisp visibility)
+        drawB(xfPt(eP, bQ, [sx, 0.50, 0]), bQ, [0.76, 0.54, 3.85], [0.24,0.26,0.30], 0.58, 0.62, TEX.steel, 1.2);
+        // Bottom & top rubber/steel track belts flush at y = 0.0!
+        drawB(xfPt(eP, bQ, [sx, 0.055, 0]), bQ, [0.84, 0.11, trackLen], [0.20,0.22,0.25], 0.72, 0.45, TEX.steel, 1.8);
+        drawB(xfPt(eP, bQ, [sx, 0.945, 0]), bQ, [0.84, 0.11, trackLen], [0.22,0.24,0.28], 0.66, 0.55, TEX.steel, 1.8);
+        // Marching grouser cleats (top moves +Z with forward travel, bottom stays grounded & slides -Z)
+        const nCleats = 9, cStep = trackLen / nCleats;
+        for (let k=0; k<nCleats; k++) {
+          const tz = (((k * cStep + tPh * beltR) % trackLen) + trackLen) % trackLen - trackLen * 0.5;
+          const bz = (((k * cStep - tPh * beltR) % trackLen) + trackLen) % trackLen - trackLen * 0.5;
+          drawB(xfPt(eP, bQ, [sx, 1.015, tz]), bQ, [0.88, 0.055, 0.13], [0.36,0.39,0.44], 0.52, 0.68);
+          drawB(xfPt(eP, bQ, [sx, 0.025, bz]), bQ, [0.88, 0.05, 0.13], [0.34,0.37,0.42], 0.58, 0.62);
         }
-        // Bottom track rollers
-        for (const rz of [-1.1, -0.36, 0.36, 1.1]) {
-          drawG(cylGeo, xfPt(eP, bQ, [sx, 0.28, rz]), wheelQ, [0.34, 0.72, 0.34], [0.26,0.28,0.32], 0.42, 0.85, null, 1, 0,0,0,1,0,0,1);
+        // Front idler & rear drive sprocket (axis along X, visibly rotating with trackPhase!)
+        const spinQ = Quat.mul(bQ, qRotX(tPh));
+        const wheelQ = Quat.mul(spinQ, qRotZ(Math.PI * 0.5));
+        for (const sz of [-1.92, 1.92]) {
+          const wc = xfPt(eP, bQ, [sx, 0.50, sz]);
+          // Outer rubber/steel tread rim reaching flush to track belt (diameter 0.94, radius 0.47)
+          drawG(cylGeo, wc, wheelQ, [0.94, 0.80, 0.94], [0.22,0.24,0.28], 0.52, 0.62, TEX.steel, 1, 0,0,0,1,0,0.8,1);
+          // Bright recessed dish + yellow JCB center hub
+          drawG(cylGeo, wc, wheelQ, [0.66, 0.85, 0.66], [0.42,0.46,0.52], 0.34, 0.82, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, wc, wheelQ, [0.34, 0.91, 0.34], [0.96,0.68,0.09], 0.30, 0.48, null, 1, 0,0,0,1,0,0,1);
+          // Rotating spoke bars so wheel spin is unmistakably visible!
+          const spokeOff = sx < 0 ? -0.43 : 0.43;
+          drawB(xfPt(eP, bQ, [sx + spokeOff, 0.50, sz]), spinQ, [0.06, 0.72, 0.11], [0.96,0.72,0.12], 0.32, 0.55);
+          drawB(xfPt(eP, bQ, [sx + spokeOff, 0.50, sz]), spinQ, [0.06, 0.11, 0.72], [0.16,0.18,0.22], 0.38, 0.75);
+        }
+        // 5 bottom road rollers + 2 top carrier rollers rotating with trackPhase
+        for (const rz of [-1.2, -0.6, 0, 0.6, 1.2]) {
+          drawG(cylGeo, xfPt(eP, bQ, [sx, 0.22, rz]), wheelQ, [0.28, 0.82, 0.28], [0.44,0.48,0.54], 0.36, 0.82, null, 1, 0,0,0,1,0,0,1);
+        }
+        for (const rz of [-0.95, 0.95]) {
+          drawG(cylGeo, xfPt(eP, bQ, [sx, 0.82, rz]), wheelQ, [0.22, 0.80, 0.22], [0.44,0.48,0.54], 0.36, 0.82, null, 1, 0,0,0,1,0,0,1);
         }
       }
       // Undercarriage H-frame & slewing ring bearing
-      drawB(xfPt(eP, bQ, [0, 0.68, 0]), bQ, [2.1, 0.38, 2.4], [0.18,0.19,0.22], 0.48, 0.78, TEX.steel, 0.8);
-      drawG(torusGeo, xfPt(eP, bQ, [0, 1.0, 0]), bQ, [1.9, 0.85, 1.9], [0.28,0.30,0.34], 0.28, 0.92, null, 1, 0,0,0,1,0,0,1);
+      drawB(xfPt(eP, bQ, [0, 0.66, 0]), bQ, [2.1, 0.36, 2.3], [0.26,0.28,0.32], 0.45, 0.76, TEX.steel, 0.8);
+      drawG(torusGeo, xfPt(eP, bQ, [0, 0.98, 0]), bQ, [1.9, 0.85, 1.9], [0.34,0.36,0.40], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
 
       // Rotating upper house (engine deck + counterweight + vented sides + exhaust)
       const hOrigin = xfPt(eP, cQ, [0, 1.56, 0]);
-      drawB(xfPt(hOrigin, cQ, [0, 0.0, -0.25]), cQ, [2.65, 1.05, 3.65], [0.96,0.66,0.07], 0.30, 0.42, TEX.paint, 0.85);
+      drawB(xfPt(hOrigin, cQ, [0, 0.0, -0.25]), cQ, [2.65, 1.05, 3.65], [0.98,0.70,0.10], 0.28, 0.38, TEX.paint, 0.85);
       // Heavy curved counterweight with black/yellow hazard band
-      drawB(xfPt(hOrigin, cQ, [0, 0.16, -2.05]), cQ, [2.72, 1.32, 1.15], [0.18,0.20,0.23], 0.44, 0.65, TEX.steel, 0.9);
-      drawB(xfPt(hOrigin, cQ, [0, -0.28, -2.62]), cQ, [2.56, 0.34, 0.12], [0.96,0.72,0.10], 0.35, 0.35, TEX.hazard, 1.2);
+      drawB(xfPt(hOrigin, cQ, [0, 0.16, -2.05]), cQ, [2.72, 1.32, 1.15], [0.24,0.27,0.32], 0.40, 0.62, TEX.steel, 0.9);
+      drawB(xfPt(hOrigin, cQ, [0, -0.28, -2.62]), cQ, [2.56, 0.34, 0.12], [0.98,0.74,0.12], 0.32, 0.30, TEX.hazard, 1.2);
       // Engine hood & exhaust stack
-      drawB(xfPt(hOrigin, cQ, [0.42, 0.68, -0.82]), cQ, [1.45, 0.56, 1.85], [0.20,0.22,0.26], 0.40, 0.65, TEX.steel, 0.9);
-      drawG(cylGeo, xfPt(hOrigin, cQ, [0.85, 1.28, -1.25]), cQ, [0.18, 0.95, 0.18], [0.14,0.15,0.17], 0.42, 0.88, null, 1, 0,0,0,1,0,0,1);
+      drawB(xfPt(hOrigin, cQ, [0.42, 0.68, -0.82]), cQ, [1.45, 0.56, 1.85], [0.24,0.27,0.32], 0.38, 0.62, TEX.steel, 0.9);
+      drawG(cylGeo, xfPt(hOrigin, cQ, [0.85, 1.28, -1.25]), cQ, [0.18, 0.95, 0.18], [0.20,0.22,0.26], 0.40, 0.86, null, 1, 0,0,0,1,0,0,1);
       // Glazed operator cabin (hidden only in JCB FPV so lens looks cleanly out windshield!)
       const ecPos = xfPt(hOrigin, cQ, [-0.72, 0.96, 0.38]);
-      const hideEcCab = !isSh && fpvMode && mode === 'demo' && (tool === 'jcb' || tool === 'breaker');
+      const hideEcCab = !isSh && fpvMode && mode === 'demo' && tool === 'jcb';
       if (!hideEcCab) {
-        drawB(ecPos, cQ, [1.22, 1.56, 1.92], [0.96,0.66,0.07], 0.30, 0.40, TEX.paint, 0.9);
-        drawB(xfPt(ecPos, cQ, [0, 0.1, 0.08]), cQ, [1.28, 1.04, 1.66], [0.18,0.28,0.38], 0.08, 0.38, null, 1, 0,isNight?0.12:0,0.9,0.92);
+        drawB(ecPos, cQ, [1.22, 1.56, 1.92], [0.98,0.70,0.10], 0.28, 0.38, TEX.paint, 0.9);
+        drawB(xfPt(ecPos, cQ, [0, 0.1, 0.08]), cQ, [1.28, 1.04, 1.66], [0.26,0.40,0.54], 0.08, 0.35, null, 1, 0,isNight?0.16:0.05,0.9,0.92);
         drawG(sphereGeo, xfPt(ecPos, cQ, [0, 0.25, 0.08]), cQ, [0.36,0.36,0.36], [0.98,0.82,0.08], 0.26, 0.1, null, 1, 0,0,0,1,0,0,1);
-        drawG(cylGeo, xfPt(ecPos, cQ, [-0.36, 0.92, -0.58]), cQ, [0.22, 0.28, 0.22], beaconOn?[1.0,0.64,0.08]:[0.5,0.28,0.04], 0.18, 0.2, null, 1, 0,beaconOn?1.6:0,0,1,0,0,1);
+        drawG(cylGeo, xfPt(ecPos, cQ, [-0.36, 0.92, -0.58]), cQ, [0.22, 0.28, 0.22], beaconOn?[1.0,0.68,0.10]:[0.55,0.32,0.05], 0.18, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
       }
       // Twin front LED work headlights
       for (const lx of [-0.42, 0.42]) {
-        drawB(xfPt(ecPos, cQ, [lx, 0.72, 0.98]), cQ, [0.22, 0.16, 0.14], isNight?[1.0,0.96,0.82]:[0.86,0.90,0.96], 0.12, 0.3, null, 1, 0,isNight?1.8:0.25);
+        drawB(xfPt(ecPos, cQ, [lx, 0.72, 0.98]), cQ, [0.22, 0.16, 0.14], [1.0,0.96,0.82], 0.12, 0.2, null, 1, 0,isNight?1.9:0.45);
       }
 
-      // Articulated 3-stage Hydraulic Boom -> Stick -> Breaker/Bucket
+      // Articulated 3-stage Hydraulic Boom -> Stick -> Toothed Bucket
       const recoil = Math.sin(excavator.strikeT * 18.0) * Math.min(1, excavator.strikeT) * 0.26;
       const bAng = excavator.boomA + recoil * 0.45;
       const sAng = excavator.stickA - recoil * 0.85;
@@ -2049,124 +2257,247 @@
       const shoulder = xfPt(hOrigin, cQ, [0.46, 0.28, 1.32]);
       const bLen = 4.9;
       const elbow = xfPt(shoulder, cQ, [0, Math.sin(bAng)*bLen, Math.cos(bAng)*bLen]);
-      // Main curved boom (two tapered angled sections + steel hinge pin)
       const bMid = xfPt(shoulder, cQ, [0, Math.sin(bAng+0.18)*bLen*0.56, Math.cos(bAng+0.18)*bLen*0.56]);
-      drawCylLink(shoulder, bMid, 0.36, [0.96,0.66,0.07], 0.30, 0.48, TEX.paint);
-      drawCylLink(bMid, elbow, 0.30, [0.96,0.66,0.07], 0.30, 0.48, TEX.paint);
+      drawCylLink(shoulder, bMid, 0.36, [0.98,0.70,0.10], 0.28, 0.44, TEX.paint);
+      drawCylLink(bMid, elbow, 0.30, [0.98,0.70,0.10], 0.28, 0.44, TEX.paint);
       const pinQ = Quat.mul(cQ, qRotZ(Math.PI*0.5));
-      drawG(cylGeo, shoulder, pinQ, [0.42, 0.92, 0.42], [0.2,0.22,0.26], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
-      drawG(cylGeo, elbow, pinQ, [0.36, 0.78, 0.36], [0.2,0.22,0.26], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
-      // Twin boom hydraulic lift cylinders (real chrome rods!)
+      drawG(cylGeo, shoulder, pinQ, [0.42, 0.92, 0.42], [0.30,0.34,0.38], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
+      drawG(cylGeo, elbow, pinQ, [0.36, 0.78, 0.36], [0.30,0.34,0.38], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
       for (const ox of [-0.46, 0.46]) {
         drawHydraulic(xfPt(hOrigin, cQ, [0.46+ox, -0.05, 1.65]), xfPt(bMid, cQ, [ox*0.85, -0.25, 0.1]), 0.13);
       }
 
-      // Stick (dipper arm)
       const sLen = 3.6;
       const wrist = xfPt(elbow, cQ, [0, Math.sin(bAng+sAng)*sLen, Math.cos(bAng+sAng)*sLen]);
-      drawCylLink(elbow, wrist, 0.22, [0.96,0.66,0.07], 0.30, 0.48, TEX.paint);
+      drawCylLink(elbow, wrist, 0.22, [0.98,0.70,0.10], 0.28, 0.44, TEX.paint);
       drawHydraulic(xfPt(bMid, cQ, [0, 0.42, 0.25]), xfPt(elbow, cQ, [0, 0.65, -0.45]), 0.11);
-      drawG(cylGeo, wrist, pinQ, [0.28, 0.62, 0.28], [0.2,0.22,0.26], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
+      drawG(cylGeo, wrist, pinQ, [0.28, 0.62, 0.28], [0.30,0.34,0.38], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
 
-      // Attachment: Hydraulic Concrete Breaker / Toothed Bucket
-      const tip = xfPt(wrist, cQ, [0, Math.sin(bAng+sAng+kAng)*1.5, Math.cos(bAng+sAng+kAng)*1.5]);
       drawHydraulic(xfPt(elbow, cQ, [0, -0.2, 1.1]), xfPt(wrist, cQ, [0, 0.45, -0.35]), 0.085);
-      if (tool === 'breaker') {
-        drawCylLink(wrist, tip, 0.28, [0.22,0.24,0.28], 0.35, 0.80, TEX.steel);
-        const chiselTip = xfPt(wrist, cQ, [0, Math.sin(bAng+sAng+kAng)*2.2, Math.cos(bAng+sAng+kAng)*2.2]);
-        drawCylLink(tip, chiselTip, 0.085, [0.82,0.86,0.92], 0.20, 0.96);
-      } else {
-        const bQ2 = Quat.mul(cQ, qRotX(-(bAng+sAng+kAng)));
-        drawB(xfPt(wrist, bQ2, [0, 0.1, 0.68]), bQ2, [1.38, 0.92, 1.15], [0.24,0.26,0.30], 0.42, 0.82, TEX.steel, 0.9);
-        for (const tx of [-0.46, -0.15, 0.15, 0.46]) {
-          drawG(coneGeo, xfPt(wrist, bQ2, [tx, -0.32, 1.32]), Quat.mul(bQ2, qRotX(Math.PI*0.5)), [0.16, 0.48, 0.16], [0.76,0.80,0.86], 0.24, 0.92, null, 1, 0,0,0,1,0,0,1);
-        }
+      const bQ2 = Quat.mul(cQ, qRotX(-(bAng+sAng+kAng)));
+      drawB(xfPt(wrist, bQ2, [0, 0.1, 0.68]), bQ2, [1.38, 0.92, 1.15], [0.34,0.38,0.44], 0.38, 0.80, TEX.steel, 0.9);
+      for (const tx of [-0.46, -0.15, 0.15, 0.46]) {
+        drawG(coneGeo, xfPt(wrist, bQ2, [tx, -0.32, 1.32]), Quat.mul(bQ2, qRotX(Math.PI*0.5)), [0.16, 0.48, 0.16], [0.84,0.88,0.92], 0.22, 0.92, null, 1, 0,0,0,1,0,0,1);
       }
     }
 
     // =====================================================================
-    // 4. AAA HEAVY DUMP TRUCK (Parked Hauler Loaded with Rubble!)
+    // 3B. DEDICATED TRACKED HYDRAULIC BREAKER RIG (FREE, parked beside JCB!)
     // =====================================================================
     {
-      const dtP = [15.4, 0, 1.8];
-      const dtQ = qYaw(-0.32);
+      const rP = breakerRig.pos;
+      const rQ = qYaw(breakerRig.yaw);
+      const tPh = breakerRig.trackPhase || 0;
+      const spinQ = Quat.mul(rQ, qRotX(tPh));
+      const wheelQ = Quat.mul(spinQ, qRotZ(Math.PI * 0.5));
+      for (const sx of [-0.88, 0.88]) {
+        drawB(xfPt(rP, rQ, [sx, 0.34, 0]), rQ, [0.46, 0.42, 2.5], [0.22,0.24,0.28], 0.56, 0.62, TEX.steel, 1.3);
+        drawB(xfPt(rP, rQ, [sx, 0.045, 0]), rQ, [0.50, 0.09, 2.6], [0.18,0.20,0.24], 0.68, 0.48);
+        for (const sz of [-1.22, 1.22]) {
+          const wc = xfPt(rP, rQ, [sx, 0.34, sz]);
+          drawG(cylGeo, wc, wheelQ, [0.68, 0.52, 0.68], [0.24,0.26,0.30], 0.5, 0.65, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, wc, wheelQ, [0.32, 0.56, 0.32], [0.98,0.48,0.08], 0.3, 0.45, null, 1, 0,0,0,1,0,0,1);
+          drawB(xfPt(rP, rQ, [sx + (sx<0?-0.28:0.28), 0.34, sz]), spinQ, [0.05, 0.52, 0.08], [0.98,0.68,0.12], 0.3, 0.5);
+        }
+      }
+      // Bright orange demolition power unit & roll-cage operator stand
+      drawB(xfPt(rP, rQ, [0, 0.82, -0.25]), rQ, [1.45, 0.68, 2.05], [0.96,0.44,0.08], 0.30, 0.38, TEX.paint, 0.9);
+      drawB(xfPt(rP, rQ, [0, 1.22, -0.78]), rQ, [1.38, 0.20, 0.22], [0.98,0.74,0.10], 0.35, 0.35, TEX.hazard, 1.2);
+      if (!(!isSh && fpvMode && mode === 'demo' && tool === 'breaker')) {
+        drawB(xfPt(rP, rQ, [-0.15, 1.56, -0.35]), rQ, [0.95, 0.92, 1.05], [0.22,0.26,0.32], 0.36, 0.78, TEX.steel, 0.9);
+        drawG(cylGeo, xfPt(rP, rQ, [-0.15, 2.12, -0.35]), rQ, [0.22, 0.24, 0.22], beaconOn?[1.0,0.52,0.08]:[0.45,0.22,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
+      }
+      // Hydraulic jackhammer boom & gleaming chrome chisel tip
+      const jack = Math.sin(breakerRig.strikeT * 28.0) * Math.min(1, breakerRig.strikeT) * 0.28;
+      const shP = xfPt(rP, rQ, [0, 1.35, 0.65]);
+      const brkBody = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(2.1+jack), Math.cos(breakerRig.boomA)*(2.1+jack)]);
+      const chiselTip = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(3.35+jack), Math.cos(breakerRig.boomA)*(3.35+jack)]);
+      drawCylLink(shP, brkBody, 0.20, [0.96,0.44,0.08], 0.30, 0.50, TEX.paint);
+      drawCylLink(brkBody, chiselTip, 0.11, [0.88,0.92,0.96], 0.16, 0.96);
+      drawHydraulic(xfPt(rP, rQ, [0, 0.95, 0.85]), brkBody, 0.08);
+    }
+
+    // =====================================================================
+    // 3C. WHEELED DEMOLITION CANNON (AD-LOCKED in Career, parked outside!)
+    // =====================================================================
+    {
+      const gP = cannonRig.pos;
+      const gQ = qYaw(cannonRig.yaw);
+      const wheelQ = Quat.mul(gQ, qRotZ(Math.PI * 0.5));
+      // Twin heavy rubber wheels touching y = 0.0 flush + silver rims
+      for (const sx of [-1.05, 1.05]) {
+        drawG(cylGeo, xfPt(gP, gQ, [sx, 0.56, 0]), wheelQ, [1.12, 0.36, 1.12], [0.16,0.18,0.21], 0.82, 0.12, null, 1, 0,0,0,1,0,0,1);
+        drawG(cylGeo, xfPt(gP, gQ, [sx, 0.56, 0]), wheelQ, [0.58, 0.42, 0.58], [0.78,0.82,0.86], 0.28, 0.86, null, 1, 0,0,0,1,0,0,1);
+      }
+      // Steel axle, recoil spades & armored shield
+      drawB(xfPt(gP, gQ, [0, 0.56, 0]), gQ, [2.05, 0.28, 0.52], [0.28,0.32,0.38], 0.42, 0.80, TEX.steel, 0.9);
+      for (const sx of [-0.62, 0.62]) {
+        drawCylLink(xfPt(gP, gQ, [sx, 0.56, -0.15]), xfPt(gP, gQ, [sx*1.15, 0.08, -1.75]), 0.11, [0.36,0.40,0.46], 0.4, 0.82);
+      }
+      drawB(xfPt(gP, gQ, [0, 1.08, 0.28]), gQ, [1.72, 0.98, 0.16], [0.92,0.62,0.10], 0.34, 0.52, TEX.hazard, 1.2);
+      // Heavy recoiling cannon barrel
+      const pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
+      const bStart = xfPt(gP, pitchQ, [0, 1.08, -0.95 - cannonRig.recoil]);
+      const bEnd   = xfPt(gP, pitchQ, [0, 1.08,  2.15 - cannonRig.recoil]);
+      drawCylLink(bStart, bEnd, 0.24, [0.24,0.28,0.34], 0.28, 0.90, TEX.steel);
+      drawCylLink(xfPt(gP, pitchQ, [0, 1.08, 1.85 - cannonRig.recoil]), bEnd, 0.31, [0.96,0.66,0.10], 0.30, 0.68);
+      drawG(cylGeo, xfPt(gP, gQ, [0, 1.72, 0.24]), gQ, [0.20, 0.22, 0.20], beaconOn?[1.0,0.32,0.08]:[0.45,0.16,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.5:0.2,0,1,0,0,1);
+    }
+
+    // =====================================================================
+    // 3D. C4 BLASTER CRATE & DETONATOR STAND (AD-LOCKED in Career!)
+    // =====================================================================
+    {
+      const cP = C4_SPAWN.pos;
+      drawB([cP[0], 0.10, cP[2]], Quat.id(), [2.3, 0.20, 1.8], [0.70,0.50,0.30], 0.80, 0.05, TEX.wood, 1.2);
+      drawB([cP[0]-0.42, 0.56, cP[2]], qYaw(0.12), [1.15, 0.72, 0.86], [0.92,0.22,0.16], 0.38, 0.35, TEX.hazard, 1.2);
+      drawB([cP[0]+0.52, 0.44, cP[2]+0.12], qYaw(-0.18), [0.82, 0.50, 0.64], [0.22,0.26,0.30], 0.42, 0.65, TEX.steel, 0.9);
+      // Tall plunger detonator stand + blinking red strobe
+      drawG(cylGeo, [cP[0]+0.65, 0.82, cP[2]-0.45], Quat.id(), [0.10, 1.45, 0.10], [0.34,0.38,0.42], 0.4, 0.82, null, 1, 0,0,0,1,0,0,1);
+      drawB([cP[0]+0.65, 1.45, cP[2]-0.45], Quat.id(), [0.44, 0.34, 0.32], [0.86,0.18,0.14], 0.32, 0.4);
+      drawG(sphereGeo, [cP[0]+0.65, 1.78, cP[2]-0.45], Quat.id(), [0.28,0.28,0.28], strobeOn?[1.0,0.14,0.10]:[0.40,0.08,0.08], 0.2, 0.1, null, 1, 0,strobeOn?1.9:0.2,0,1,0,0,1);
+    }
+
+    // =====================================================================
+    // 3E. CRANE BOARDING PAD (Connected to Tower Crane Base!)
+    // =====================================================================
+    {
+      drawB([CRANE_PAD[0], 0.12, CRANE_PAD[2]], Quat.id(), [2.8, 0.24, 2.8], [0.34,0.38,0.44], 0.62, 0.55, TEX.steel, 1.0);
+      drawB([CRANE_PAD[0], 1.15, CRANE_PAD[2]-1.05], Quat.id(), [1.65, 2.1, 0.45], [0.96,0.68,0.10], 0.36, 0.45, TEX.hazard, 1.1);
+      drawCylLink([CRANE_PAD[0], 0.2, CRANE_PAD[2]-1.1], [cBase[0], 0.2, cBase[2]+2.2], 0.24, [0.96,0.68,0.10], 0.4, 0.55);
+      // Access ladder bars climbing crane mast
+      if (!isLow) {
+        for (let ly=2.0; ly<24.0; ly+=3.0) {
+          drawB([cBase[0], ly, cBase[2]+0.92], Quat.id(), [0.76, 0.09, 0.09], [0.96,0.74,0.12], 0.35, 0.65);
+        }
+      }
+    }
+
+    // =====================================================================
+    // 4. AAA HEAVY DUMP TRUCK (Parked Hauler Clear of Neighbor!)
+    // =====================================================================
+    {
+      const dtP = [18.2, 0, -2.6];
+      const dtQ = qYaw(-0.35);
       const wheelQ = Quat.mul(dtQ, qRotZ(Math.PI*0.5));
-      // 6 Heavy rubber tires with lugged steel rims
       for (const sx of [-1.22, 1.22]) {
         for (const sz of [-2.4, -0.95, 2.15]) {
-          drawG(cylGeo, xfPt(dtP, dtQ, [sx, 0.68, sz]), wheelQ, [1.36, 0.56, 1.36], [0.10,0.11,0.13], 0.88, 0.08, null, 1, 0,0,0,1,0,0,1);
-          drawG(cylGeo, xfPt(dtP, dtQ, [sx, 0.68, sz]), wheelQ, [0.72, 0.60, 0.72], [0.72,0.75,0.80], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, xfPt(dtP, dtQ, [sx, 0.68, sz]), wheelQ, [1.36, 0.56, 1.36], [0.16,0.18,0.20], 0.84, 0.08, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, xfPt(dtP, dtQ, [sx, 0.68, sz]), wheelQ, [0.72, 0.60, 0.72], [0.78,0.82,0.86], 0.28, 0.88, null, 1, 0,0,0,1,0,0,1);
         }
       }
-      // Heavy steel chassis rails & bumper
-      drawB(xfPt(dtP, dtQ, [0, 1.0, 0]), dtQ, [1.65, 0.46, 6.2], [0.16,0.17,0.20], 0.52, 0.75, TEX.steel, 0.9);
-      drawB(xfPt(dtP, dtQ, [0, 0.96, 3.12]), dtQ, [2.52, 0.42, 0.36], [0.95,0.70,0.10], 0.36, 0.55, TEX.hazard, 1.0);
-      // Armored cab + radiator grille + tinted windshield + side mirrors + exhaust + headlights
-      drawB(xfPt(dtP, dtQ, [0, 2.12, 1.88]), dtQ, [2.36, 1.82, 2.05], [0.95,0.68,0.10], 0.30, 0.40, TEX.paint, 0.85);
-      drawB(xfPt(dtP, dtQ, [0, 2.48, 2.86]), dtQ, [2.04, 0.84, 0.14], [0.18,0.28,0.38], 0.08, 0.38, null, 1, 0,0,0.9,0.9);
-      drawB(xfPt(dtP, dtQ, [0, 1.66, 2.94]), dtQ, [1.65, 0.72, 0.12], [0.16,0.18,0.22], 0.4, 0.82, TEX.steel, 1.4);
+      drawB(xfPt(dtP, dtQ, [0, 1.0, 0]), dtQ, [1.65, 0.46, 6.2], [0.22,0.24,0.28], 0.48, 0.75, TEX.steel, 0.9);
+      drawB(xfPt(dtP, dtQ, [0, 0.96, 3.12]), dtQ, [2.52, 0.42, 0.36], [0.96,0.72,0.12], 0.34, 0.50, TEX.hazard, 1.0);
+      drawB(xfPt(dtP, dtQ, [0, 2.12, 1.88]), dtQ, [2.36, 1.82, 2.05], [0.96,0.70,0.10], 0.28, 0.38, TEX.paint, 0.85);
+      drawB(xfPt(dtP, dtQ, [0, 2.48, 2.86]), dtQ, [2.04, 0.84, 0.14], [0.24,0.36,0.48], 0.08, 0.35, null, 1, 0,0,0.9,0.9);
+      drawB(xfPt(dtP, dtQ, [0, 1.66, 2.94]), dtQ, [1.65, 0.72, 0.12], [0.22,0.25,0.28], 0.4, 0.82, TEX.steel, 1.4);
       for (const lx of [-0.95, 0.95]) {
-        drawB(xfPt(dtP, dtQ, [lx, 1.50, 2.94]), dtQ, [0.32, 0.22, 0.12], isNight?[1,0.96,0.82]:[0.9,0.92,0.95], 0.12, 0.2, null, 1, 0,isNight?1.6:0.2);
-        drawB(xfPt(dtP, dtQ, [lx*1.38, 2.46, 2.28]), dtQ, [0.16, 0.48, 0.12], [0.15,0.16,0.18], 0.4, 0.8);
+        drawB(xfPt(dtP, dtQ, [lx, 1.50, 2.94]), dtQ, [0.32, 0.22, 0.12], [1,0.96,0.82], 0.12, 0.2, null, 1, 0,isNight?1.6:0.3);
+        drawB(xfPt(dtP, dtQ, [lx*1.38, 2.46, 2.28]), dtQ, [0.16, 0.48, 0.12], [0.18,0.20,0.24], 0.4, 0.8);
       }
-      drawG(cylGeo, xfPt(dtP, dtQ, [-1.18, 2.65, 0.82]), dtQ, [0.16, 2.0, 0.16], [0.70,0.74,0.80], 0.22, 0.92, null, 1, 0,0,0,1,0,0,1);
-      drawG(cylGeo, xfPt(dtP, dtQ, [0.0, 3.16, 2.05]), dtQ, [0.24, 0.24, 0.24], beaconOn?[1,0.6,0.08]:[0.45,0.26,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.4:0,0,1,0,0,1);
-      // Ribbed steel dump bed slightly filled with fractured concrete boulders!
-      drawB(xfPt(dtP, dtQ, [0, 2.08, -1.42]), dtQ, [2.56, 1.65, 4.15], [0.32,0.35,0.40], 0.45, 0.72, TEX.container, 1.2);
-      drawB(xfPt(dtP, dtQ, [0, 2.98, 0.78]),  dtQ, [2.56, 0.65, 0.85], [0.95,0.68,0.10], 0.34, 0.55, TEX.steel, 0.8); // cab protector shield
+      drawG(cylGeo, xfPt(dtP, dtQ, [-1.18, 2.65, 0.82]), dtQ, [0.16, 2.0, 0.16], [0.76,0.80,0.85], 0.22, 0.92, null, 1, 0,0,0,1,0,0,1);
+      drawG(cylGeo, xfPt(dtP, dtQ, [0.0, 3.16, 2.05]), dtQ, [0.24, 0.24, 0.24], beaconOn?[1,0.62,0.08]:[0.48,0.28,0.05], 0.2, 0.2, null, 1, 0,beaconOn?1.5:0.2,0,1,0,0,1);
+      drawB(xfPt(dtP, dtQ, [0, 2.08, -1.42]), dtQ, [2.56, 1.65, 4.15], [0.36,0.40,0.46], 0.42, 0.72, TEX.container, 1.2);
+      drawB(xfPt(dtP, dtQ, [0, 2.98, 0.78]),  dtQ, [2.56, 0.65, 0.85], [0.96,0.70,0.10], 0.32, 0.50, TEX.steel, 0.8);
       if (!isLow) {
-        drawG(rockGeo,  xfPt(dtP, dtQ, [-0.55, 2.92, -1.2]), qYaw(0.6), [1.3, 0.95, 1.3], [0.68,0.70,0.72], 0.9, 0.02, TEX.concrete, 0.8, 0.3,0,0,1,0,2.2,1);
-        drawG(rockGeo2, xfPt(dtP, dtQ, [ 0.48, 3.02, -1.8]), qYaw(1.9), [1.5, 1.05, 1.4], [0.64,0.42,0.36], 0.9, 0.02, TEX.brick, 0.8, 0.3,0,0,1,0,2.2,1);
+        drawG(rockGeo,  xfPt(dtP, dtQ, [-0.55, 2.92, -1.2]), qYaw(0.6), [1.3, 0.95, 1.3], [0.70,0.72,0.74], 0.9, 0.02, TEX.concrete, 0.8, 0.3,0,0,1,0,2.2,1);
+        drawG(rockGeo2, xfPt(dtP, dtQ, [ 0.48, 3.02, -1.8]), qYaw(1.9), [1.5, 1.05, 1.4], [0.66,0.44,0.38], 0.9, 0.02, TEX.brick, 0.8, 0.3,0,0,1,0,2.2,1);
       }
     }
 
     // =====================================================================
-    // 5. AAA LATTICE FLOODLIGHT TOWERS (Glowing LED arrays at Night/Storm)
+    // 5. AAA LATTICE FLOODLIGHT TOWERS (Framed wide outside tool line)
     // =====================================================================
-    for (const fx of [-13.4, 13.4]) {
-      const fBase = [fx, 0, 11.4];
-      drawB([fx, 0.35, 11.4], Quat.id(), [1.6, 0.7, 1.6], [0.46,0.48,0.52], 0.86, 0.1, TEX.concrete, 1.0);
+    for (const fx of [-17.2, 17.2]) {
+      drawB([fx, 0.35, 11.4], Quat.id(), [1.6, 0.7, 1.6], [0.48,0.50,0.54], 0.84, 0.1, TEX.concrete, 1.0);
       for (let i=0; i<4; i++) {
-        drawG(trussGeo, [fx, 0.7 + (i+0.5)*2.55, 11.4], Quat.id(), [0.58, 2.55, 0.58], [0.28,0.31,0.36], 0.42, 0.82, null, 1, 0,0,0,1,0,0,1);
+        drawG(trussGeo, [fx, 0.7 + (i+0.5)*2.55, 11.4], Quat.id(), [0.58, 2.55, 0.58], [0.34,0.38,0.44], 0.40, 0.82, null, 1, 0,0,0,1,0,0,1);
       }
-      drawB([fx, 11.05, 11.0], qRotX(0.32), [2.5, 0.82, 0.46], [0.16,0.18,0.22], 0.36, 0.85, TEX.steel, 0.8);
-      drawB([fx, 10.98, 10.72], qRotX(0.32), [2.15, 0.54, 0.12], isNight?[1.0,0.95,0.82]:[0.78,0.84,0.90], 0.12, 0.1, null, 1, 0,isNight?2.0:0.18);
+      drawB([fx, 11.05, 11.0], qRotX(0.32), [2.5, 0.82, 0.46], [0.22,0.24,0.28], 0.36, 0.85, TEX.steel, 0.8);
+      drawB([fx, 10.98, 10.72], qRotX(0.32), [2.15, 0.54, 0.12], [1.0,0.96,0.84], 0.12, 0.1, null, 1, 0,isNight?2.0:0.35);
     }
 
     // =====================================================================
-    // 6. AAA HEAVY BULLDOZER (Active when Dozer tool selected!)
+    // 6. AAA HEAVY BULLDOZER (ALWAYS VISIBLE parked outside site, grounded rolling tracks!)
     // =====================================================================
-    if (mode === 'demo' && tool === 'dozer') {
+    {
       const dq = qYaw(-dozer.yaw), dir = 1, bY = dozer.bladeY || 0;
-      const hideDzCab = !isSh && fpvMode;
-      const wheelQ = Quat.mul(dq, qRotX(Math.PI*0.5));
+      const hideDzCab = !isSh && fpvMode && mode === 'demo' && tool === 'dozer';
+      const dPh = dozer.trackPhase || 0;
+      const spinQ = Quat.mul(dq, qRotZ(-dPh));
+      const wheelQ = Quat.mul(spinQ, qRotX(Math.PI * 0.5));
       for (const sz of [-1.22, 1.22]) {
-        drawB(xfPt(dozer.pos, dq, [0, 0.62, sz]), dq, [3.95, 0.88, 0.86], [0.13,0.14,0.16], 0.75, 0.58, TEX.steel, 1.2);
-        for (const sx of [-1.92, 1.92]) {
-          drawG(cylGeo, xfPt(dozer.pos, dq, [sx, 0.62, sz]), wheelQ, [1.02, 0.90, 1.02], [0.16,0.17,0.20], 0.55, 0.72, null, 1, 0,0,0,1,0,0,1);
+        drawB(xfPt(dozer.pos, dq, [0, 0.48, sz]), dq, [3.75, 0.54, 0.82], [0.24,0.26,0.30], 0.58, 0.62, TEX.steel, 1.2);
+        drawB(xfPt(dozer.pos, dq, [0, 0.055, sz]), dq, [3.95, 0.11, 0.88], [0.20,0.22,0.25], 0.72, 0.45);
+        drawB(xfPt(dozer.pos, dq, [0, 0.905, sz]), dq, [3.95, 0.11, 0.88], [0.22,0.24,0.28], 0.66, 0.55);
+        for (const sx of [-1.86, 1.86]) {
+          drawG(cylGeo, xfPt(dozer.pos, dq, [sx, 0.48, sz]), wheelQ, [0.92, 0.86, 0.92], [0.22,0.24,0.28], 0.52, 0.64, null, 1, 0,0,0,1,0,0,1);
+          drawG(cylGeo, xfPt(dozer.pos, dq, [sx, 0.48, sz]), wheelQ, [0.36, 0.94, 0.36], [0.96,0.68,0.10], 0.30, 0.48, null, 1, 0,0,0,1,0,0,1);
+          drawB(xfPt(dozer.pos, dq, [sx, 0.48, sz + (sz<0?-0.46:0.46)]), spinQ, [0.68, 0.11, 0.06], [0.96,0.72,0.12], 0.3, 0.5);
         }
-        drawB(xfPt(dozer.pos, dq, [dir*1.45, 0.62 + bY*0.45, sz*1.08]), dq, [2.45, 0.24, 0.22], [0.95,0.68,0.08], 0.34, 0.65, TEX.paint, 0.8);
+        drawB(xfPt(dozer.pos, dq, [dir*1.45, 0.56 + bY*0.45, sz*1.08]), dq, [2.45, 0.24, 0.22], [0.96,0.70,0.10], 0.32, 0.62, TEX.paint, 0.8);
       }
-      // Engine hood, grille, exhaust
-      drawB(xfPt(dozer.pos, dq, [-dir*0.18, 1.56, 0]), dq, [3.5, 1.28, 1.96], [0.96,0.66,0.07], 0.30, 0.44, TEX.paint, 0.9);
-      drawB(xfPt(dozer.pos, dq, [dir*1.58, 1.52, 0]),  dq, [0.16, 1.06, 1.48], [0.14,0.16,0.19], 0.45, 0.82, TEX.steel, 1.4);
-      drawG(cylGeo, xfPt(dozer.pos, dq, [dir*0.85, 2.52, 0.45]), dq, [0.16, 0.85, 0.16], [0.14,0.15,0.17], 0.4, 0.88, null, 1, 0,0,0,1,0,0,1);
+      drawB(xfPt(dozer.pos, dq, [-dir*0.18, 1.48, 0]), dq, [3.5, 1.28, 1.96], [0.98,0.70,0.10], 0.28, 0.40, TEX.paint, 0.9);
+      drawB(xfPt(dozer.pos, dq, [dir*1.58, 1.44, 0]),  dq, [0.16, 1.06, 1.48], [0.20,0.22,0.26], 0.42, 0.82, TEX.steel, 1.4);
+      drawG(cylGeo, xfPt(dozer.pos, dq, [dir*0.85, 2.44, 0.45]), dq, [0.16, 0.85, 0.16], [0.20,0.22,0.26], 0.4, 0.88, null, 1, 0,0,0,1,0,0,1);
       if (!hideDzCab) {
-        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.75, 0]), dq, [1.85, 1.42, 1.82], [0.96,0.66,0.07], 0.30, 0.40, TEX.paint, 0.9);
-        drawB(xfPt(dozer.pos, dq, [-dir*0.66, 2.82, 0]), dq, [1.92, 0.92, 1.56], [0.18,0.28,0.38], 0.08, 0.35, null, 1, 0,0,0.9,0.9);
-        drawG(cylGeo, xfPt(dozer.pos, dq, [-dir*0.72, 3.56, 0]), dq, [0.22, 0.24, 0.22], beaconOn?[1,0.62,0.08]:[0.45,0.26,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.5:0,0,1,0,0,1);
+        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.66, 0]), dq, [1.85, 1.42, 1.82], [0.98,0.70,0.10], 0.28, 0.38, TEX.paint, 0.9);
+        drawB(xfPt(dozer.pos, dq, [-dir*0.66, 2.74, 0]), dq, [1.92, 0.92, 1.56], [0.26,0.40,0.54], 0.08, 0.35, null, 1, 0,0.05,0.9,0.9);
+        drawG(cylGeo, xfPt(dozer.pos, dq, [-dir*0.72, 3.48, 0]), dq, [0.22, 0.24, 0.22], beaconOn?[1,0.62,0.08]:[0.48,0.28,0.05], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
       }
-      // Curved heavy moldboard steel blade + wear cutting edge + hydraulic lift pistons
-      drawB(xfPt(dozer.pos, dq, [dir*2.65, 1.05 + bY, 0]), dq, [0.46, 2.15, 4.1], [0.95,0.70,0.10], 0.32, 0.78, TEX.steel, 0.8);
-      drawB(xfPt(dozer.pos, dq, [dir*2.82, 0.18 + bY, 0]), dq, [0.24, 0.36, 4.16], [0.76,0.80,0.86], 0.22, 0.92, TEX.steel, 1.0);
+      drawB(xfPt(dozer.pos, dq, [dir*2.65, 1.02 + bY, 0]), dq, [0.46, 2.15, 4.1], [0.98,0.72,0.12], 0.30, 0.74, TEX.steel, 0.8);
+      drawB(xfPt(dozer.pos, dq, [dir*2.82, 0.18 + bY, 0]), dq, [0.24, 0.36, 4.16], [0.84,0.88,0.92], 0.20, 0.92, TEX.steel, 1.0);
       for (const hz of [-0.72, 0.72]) {
-        drawHydraulic(xfPt(dozer.pos, dq, [dir*1.15, 1.95, hz]), xfPt(dozer.pos, dq, [dir*2.48, 1.08 + bY, hz]), 0.10);
+        drawHydraulic(xfPt(dozer.pos, dq, [dir*1.15, 1.86, hz]), xfPt(dozer.pos, dq, [dir*2.48, 1.05 + bY, hz]), 0.10);
       }
-      // Rear multi-shank steel ripper
-      drawB(xfPt(dozer.pos, dq, [-dir*2.15, 0.72, 0]), dq, [0.42, 0.26, 2.2], [0.22,0.24,0.28], 0.42, 0.82, TEX.steel, 0.8);
+      drawB(xfPt(dozer.pos, dq, [-dir*2.15, 0.68, 0]), dq, [0.42, 0.26, 2.2], [0.28,0.30,0.34], 0.40, 0.82, TEX.steel, 0.8);
       for (const rz of [-0.75, 0, 0.75]) {
-        drawB(xfPt(dozer.pos, dq, [-dir*2.25, 0.38, rz]), dq, [0.16, 0.72, 0.18], [0.16,0.17,0.20], 0.4, 0.9);
+        drawB(xfPt(dozer.pos, dq, [-dir*2.25, 0.36, rz]), dq, [0.16, 0.72, 0.18], [0.22,0.24,0.28], 0.4, 0.9);
       }
+    }
+
+    // =====================================================================
+    // 6B. GLOWING STATION RINGS & PLAYABLE ON-FOOT PLAYER OPERATOR
+    // =====================================================================
+    if (!isSh && mode === 'demo') {
+      const pulse = 1.0 + Math.sin(simTime * 4.2) * 0.06;
+      for (const st of stationList()) {
+        if (st.id === tool) continue;
+        const unlk = isToolUnlocked(st.id);
+        const isNear = nearStation && nearStation.id === st.id;
+        const col = st.free ? [0.16, 0.92, 0.56] : (unlk ? [0.22, 0.78, 0.98] : [0.98, 0.68, 0.12]);
+        const ringSc = (st.radius * 1.15) * (isNear ? 1.08 * pulse : 0.92);
+        drawG(torusGeo, [st.pos[0], 0.10, st.pos[2]], Quat.id(), [ringSc, 0.22, ringSc], col, 0.2, 0.1, null, 1, 0, isNear?1.6:0.85, 0, 1, 0, 0, 1, 1);
+      }
+    }
+    if (mode === 'demo' && tool === 'onFoot' && (!fpvMode || isSh)) {
+      const pq = qYaw(player.yaw);
+      const stride = player.moving ? Math.sin(player.walkPhase * 5.0) * 0.52 : 0;
+      const bob = player.moving ? Math.abs(Math.sin(player.walkPhase * 5.0)) * 0.08 : Math.sin(simTime * 2.5) * 0.02;
+      const wp = [player.pos[0], player.pos[1] + bob, player.pos[2]];
+      // Soft emerald ground highlight ring under the player so they stand out immediately
+      if (!isSh) drawG(torusGeo, [player.pos[0], 0.07, player.pos[2]], Quat.id(), [2.1, 0.16, 2.1], [0.20, 0.96, 0.62], 0.2, 0.1, null, 1, 0, 1.1, 0, 1, 0, 0, 1, 1);
+      // Legs & work boots
+      for (const side of [-1, 1]) {
+        const lq = Quat.mul(pq, qRotX(side * stride));
+        drawG(cylGeo, xfPt(wp, lq, [side * 0.15, 0.44, 0]), lq, [0.18, 0.72, 0.18], [0.16,0.22,0.34], 0.80, 0.02, null, 1, 0,0,0,1,0,0,1);
+        drawB(xfPt(wp, lq, [side * 0.15, 0.09, 0.05]), lq, [0.17, 0.18, 0.29], [0.22,0.14,0.09], 0.74, 0.08);
+      }
+      // High-visibility hero operator vest & torso
+      drawB(xfPt(wp, pq, [0, 1.14, 0]), pq, [0.48, 0.60, 0.30], [1.0,0.48,0.06], 0.44, 0.10, TEX.paint, 1.0);
+      drawB(xfPt(wp, pq, [0, 1.22, 0.16]), pq, [0.49, 0.065, 0.02], [0.95,0.98,1.0], 0.14, 0.6, null, 1, 0, 0.55);
+      drawB(xfPt(wp, pq, [0, 1.22, -0.16]), pq, [0.49, 0.065, 0.02], [0.95,0.98,1.0], 0.14, 0.6, null, 1, 0, 0.55);
+      // Arms
+      for (const side of [-1, 1]) {
+        const aq = Quat.mul(pq, qRotX(-side * stride * 0.9));
+        drawG(cylGeo, xfPt(wp, aq, [side * 0.32, 1.10, 0]), aq, [0.15, 0.52, 0.15], [0.18,0.24,0.36], 0.78, 0.02, null, 1, 0,0,0,1,0,0,1);
+        drawG(sphereGeo, xfPt(wp, aq, [side * 0.32, 0.80, 0]), aq, [0.13,0.13,0.13], [0.96,0.68,0.16], 0.68, 0.0, null, 1, 0,0,0,1,0,0,1);
+      }
+      // Head + Crisp white chief operator hard hat with glowing headlamp
+      drawG(sphereGeo, xfPt(wp, pq, [0, 1.62, 0]), pq, [0.30, 0.33, 0.30], [0.80,0.60,0.46], 0.66, 0.0, null, 1, 0,0,0,1,0,0,1);
+      drawG(domeGeo, xfPt(wp, pq, [0, 1.76, 0]), pq, [0.37, 0.19, 0.39], [0.98,0.98,0.96], 0.20, 0.10, null, 1, 0,0,0,1,0,0,1);
+      drawG(cylGeo, xfPt(wp, pq, [0, 1.69, 0.04]), pq, [0.41, 0.035, 0.46], [0.98,0.98,0.96], 0.22, 0.10, null, 1, 0,0,0,1,0,0,1);
+      drawB(xfPt(wp, pq, [0, 1.74, 0.19]), pq, [0.11, 0.07, 0.05], [1.0,0.98,0.88], 0.1, 0.2, null, 1, 0, isNight?2.0:0.4);
     }
 
     // =====================================================================
@@ -2422,25 +2753,36 @@
     let fovDeg = 48;
     if (fpvMode && mode === 'demo') {
       fovDeg = 60;
-      if (tool === 'jcb' || tool === 'breaker') {
+      if (tool === 'onFoot') {
+        const eye = [player.pos[0], 1.72 + (player.moving ? Math.abs(Math.sin(player.walkPhase*5))*0.06 : 0), player.pos[2]];
+        cam.pos = [eye[0] + sx*0.2, eye[1] + sy*0.2, eye[2]];
+        camTargetPt = [player.pos[0] + Math.sin(player.yaw)*10, 1.85, player.pos[2] + Math.cos(player.yaw)*10];
+        fovDeg = 62;
+      } else if (tool === 'jcb') {
         const cQ = qYaw(excavator.cabYaw);
         const hOrigin = xfPt(excavator.pos, cQ, [0, 1.56, 0]);
-        const eye = xfPt(hOrigin, cQ, [-0.62, 1.26, 0.52]);
-        const look = xfPt(hOrigin, cQ, [0.22, 0.85 + Math.sin(excavator.boomA) * 3.8, 12.0]);
-        cam.pos = [eye[0] + sx*0.35, Math.max(1.4, eye[1] + sy*0.35), eye[2]];
+        const eye = xfPt(hOrigin, cQ, [-0.62, 1.28, 0.56]);
+        const look = xfPt(hOrigin, cQ, [0.18, 0.90 + Math.sin(excavator.boomA) * 3.4, 12.0]);
+        cam.pos = [eye[0] + sx*0.3, Math.max(1.4, eye[1] + sy*0.3), eye[2]];
+        camTargetPt = [look[0], Math.max(0.8, look[1]), look[2]];
+      } else if (tool === 'breaker') {
+        const rQ = qYaw(breakerRig.yaw);
+        const eye = xfPt(breakerRig.pos, rQ, [-0.15, 1.88, -0.35]);
+        const look = xfPt(breakerRig.pos, rQ, [0.0, 1.25 + Math.sin(breakerRig.boomA)*2.8, 10.5]);
+        cam.pos = [eye[0] + sx*0.28, Math.max(1.4, eye[1] + sy*0.28), eye[2]];
         camTargetPt = [look[0], Math.max(0.8, look[1]), look[2]];
       } else if (tool === 'dozer') {
         const dq = qYaw(-dozer.yaw);
         const eye = xfPt(dozer.pos, dq, [-0.55, 3.05, 0]);
         const look = xfPt(dozer.pos, dq, [12.5, 1.7 + dozer.bladeY * 0.5, 0]);
-        cam.pos = [eye[0] + sx*0.35, Math.max(1.6, eye[1] + sy*0.35), eye[2]];
+        cam.pos = [eye[0] + sx*0.3, Math.max(1.6, eye[1] + sy*0.3), eye[2]];
         camTargetPt = [look[0], look[1], look[2]];
       } else if (tool === 'ball') {
         const jq = qYaw(-crane.jibYaw);
         const cTop = [-15, 25.0, -6];
         const eye = xfPt(cTop, jq, [2.1, -0.15, 1.3]);
         const jibEnd = xfPt(cTop, jq, [18.5, -6.5, 0]);
-        cam.pos = [eye[0] + sx*0.3, eye[1] + sy*0.3, eye[2]];
+        cam.pos = [eye[0] + sx*0.28, eye[1] + sy*0.28, eye[2]];
         camTargetPt = [
           jibEnd[0]*0.45 + crane.ballPos[0]*0.55,
           jibEnd[1]*0.45 + crane.ballPos[1]*0.55,
@@ -2453,12 +2795,25 @@
         camTargetPt = [c4Op.pos[0] + Math.sin(c4Op.yaw)*10, 2.2, c4Op.pos[2] + Math.cos(c4Op.yaw)*10];
         fovDeg = 62;
       } else {
-        // Cannon gun-barrel sight FPV
-        const yaw = cam.yaw;
-        cam.pos = [Math.sin(yaw)*18.5 + sx*0.3, 4.9 + sy*0.3, Math.cos(yaw)*18.5];
-        camTargetPt = [0, 5.4, 0];
+        // Cannon barrel sight FPV directly behind the wheeled cannon rig
+        const gQ = qYaw(cannonRig.yaw);
+        const pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
+        const eye = xfPt(cannonRig.pos, gQ, [0, 1.85, -1.55]);
+        const look = xfPt(cannonRig.pos, pitchQ, [0, 1.35, 18.0]);
+        cam.pos = [eye[0] + sx*0.28, eye[1] + sy*0.28, eye[2]];
+        camTargetPt = look;
         fovDeg = 52;
       }
+    } else if (mode === 'demo' && tool === 'onFoot' && userInteracted && !orbitMode) {
+      // Smooth 3rd-person follow cam behind player operator so walking & turning feel natural
+      const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+      cam.pos = [
+        player.pos[0] - fx * 9.8 + sx,
+        5.2 + sy,
+        player.pos[2] - fz * 9.8,
+      ];
+      camTargetPt = [player.pos[0] + fx * 6.0, 2.35, player.pos[2] + fz * 6.0];
+      fovDeg = 54;
     } else {
       cam.pos = [cam.target[0]+Math.cos(cam.pitch)*Math.sin(cam.yaw)*cam.dist+sx, Math.max(1.2,cam.target[1]+Math.sin(cam.pitch)*cam.dist+sy), cam.target[2]+Math.cos(cam.pitch)*Math.cos(cam.yaw)*cam.dist];
     }
@@ -2496,9 +2851,9 @@
 
     const pp = new Float32Array(16), pc = new Float32Array(12);
     const lts = dynLights.slice(0,4);
-    if (wt.night>0.4 && lts.length<4) lts.push({ pos:[-12,13,11], col:[1,0.92,0.74], intensity:14 });
-    if (wt.night>0.4 && lts.length<4) lts.push({ pos:[12,13,11],  col:[0.84,0.91,1], intensity:12 });
-    if (wt.night>0.4 && lts.length<4) lts.push({ pos:[excavator.pos[0]+1,3.5,excavator.pos[2]+1], col:[1,0.90,0.62], intensity:6 });
+    if (wt.night>0.4 && lts.length<4) lts.push({ pos:[-16,13,11], col:[1,0.92,0.74], intensity:16 });
+    if (wt.night>0.4 && lts.length<4) lts.push({ pos:[16,13,11],  col:[0.84,0.91,1], intensity:15 });
+    if (wt.night>0.4 && lts.length<4) lts.push({ pos:[0,5.5,14.5], col:[1,0.92,0.72], intensity:12 });
     for (let i=0;i<lts.length;i++) {
       pp[i*4]=lts[i].pos[0]; pp[i*4+1]=lts[i].pos[1]; pp[i*4+2]=lts[i].pos[2]; pp[i*4+3]=lts[i].intensity;
       pc[i*3]=lts[i].col[0]; pc[i*3+1]=lts[i].col[1]; pc[i*3+2]=lts[i].col[2];
@@ -2513,7 +2868,7 @@
       const ax=-15+Math.cos(crane.jibYaw)*19, az=-6+Math.sin(crane.jibYaw)*19;
       lv.push(ax,24.6,az,crane.ballPos[0],crane.ballPos[1]+crane.ballR*0.95,crane.ballPos[2]);
     }
-    drawLines(lv, [0.1,0.12,0.16,1]);
+    drawLines(lv, [0.14,0.16,0.20,1]);
     if (wt.rain) {
       const rv = [];
       for (let i=0;i<56;i++) {
@@ -2578,12 +2933,17 @@
       spawnParts([px,py,pz],'dust',3,0.55);
       return;
     }
+    if (tool === 'onFoot') return;
     if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([0,5,0],'LOW FUEL!','#ef4444',15); return; }
     if (tool === 'cannon') {
       const tgt = hit ? hit.point : V3.add(o, V3.scale(d, 35));
-      const start = V3.add(cam.pos, [0,-1,0]);
-      excavator.targetCabYaw = Math.atan2(tgt[0]-excavator.pos[0], tgt[2]-excavator.pos[2]);
-      excavator.strikeT = 0.55;
+      cannonRig.yaw = Math.atan2(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]);
+      const hDist = Math.max(1, Math.hypot(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]));
+      cannonRig.pitch = clamp(Math.atan2(tgt[1]-1.08, hDist), -0.05, 0.68);
+      cannonRig.recoil = 0.45;
+      const gQ = qYaw(cannonRig.yaw), pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
+      const start = xfPt(cannonRig.pos, pitchQ, [0, 1.08, 2.25]);
+      spawnParts(start, 'fire', 5, 0.55);
       projectiles.push({ pos:start, vel:V3.scale(V3.norm(V3.sub(tgt,start)), 46), life:2.2 });
       sfx.cannon(); shake=Math.max(shake,0.22); triggerHaptic('medium');
       consumeFuel(3.2);
@@ -2630,11 +2990,6 @@
     if (toolDown && mode==='demo' && fuel>0) {
       if (tool==='ball' && hit) { crane.swingTarget=[hit.point[0],Math.max(2,hit.point[1]),hit.point[2]]; crane.targetYaw=Math.atan2(crane.swingTarget[2]+6,crane.swingTarget[0]+15); }
       else if (tool==='dozer' && hit) dozer.targetX = hit.point[0];
-      else if (tool==='breaker' && hit && hit.block) {
-        hit.block.sleeping=false; damageBlock(hit.block, 42*cfg.powerMult);
-        spawnParts(hit.point,'spark',4,0.65); spawnParts(hit.point,'dust',2,0.45);
-        shake=Math.max(shake,0.12); sfx.hammer(); consumeFuel(0.18);
-      }
     }
   });
   function endPt(e) { pts.delete(e.pointerId); if (pts.size < 2) pinchDist0 = 0; if (pts.size === 0) { isOrbit=false; toolDown=false; crane.dragging=false; dozer.active=false; } }
@@ -2670,33 +3025,78 @@
   }
   function requestAdItem(item, label) {
     sfx.beep(420);
-    spawnPopup([0, 6.5, 0], `WATCH AD: ${label}`, '#fbbf24', 14);
+    spawnPopup([player.pos[0], 3.5, player.pos[2]], `WATCH AD: ${label}`, '#fbbf24', 14);
     sendToFlutter({ type: 'requestAdUnlock', item, label });
   }
   function updateAdUI() {
-    const ballBtn = document.getElementById('toolBallBtn');
-    const dozBtn  = document.getElementById('toolDozerBtn');
-    const qBtn    = document.getElementById('quakeBtn');
-    const sBtn    = document.getElementById('superC4Btn');
-    ballBtn.textContent = adUnlocks.ball ? '⚫ Crane' : '📺 Crane';
-    dozBtn.textContent  = adUnlocks.dozer ? '🚜 Dozer' : '📺 Dozer';
-    qBtn.textContent    = adUnlocks.quake ? 'Quake' : '📺 Quake';
-    sBtn.textContent    = adUnlocks.superC4 ? '🔥 2× C4' : '📺 2× C4';
-    sBtn.classList.toggle('alt', adUnlocks.superC4);
+    const canBtn = document.getElementById('toolCannonBtn');
+    const dozBtn = document.getElementById('toolDozerBtn');
+    const c4Btn  = document.getElementById('toolC4Btn');
+    const qBtn   = document.getElementById('quakeBtn');
+    const sBtn   = document.getElementById('superC4Btn');
+    if (canBtn) canBtn.textContent = adUnlocks.cannon ? '💥 Cannon' : '📺 Cannon';
+    if (dozBtn) dozBtn.textContent = adUnlocks.dozer  ? '🚜 Dozer'  : '📺 Dozer';
+    if (c4Btn)  c4Btn.textContent  = adUnlocks.c4     ? '💣 C4'     : '📺 C4';
+    if (qBtn)   qBtn.textContent   = adUnlocks.quake  ? 'Quake'     : '📺 Quake';
+    if (sBtn) {
+      sBtn.textContent = adUnlocks.superC4 ? '🔥 2× C4' : '📺 2× C4';
+      sBtn.classList.toggle('alt', adUnlocks.superC4);
+    }
     const lowFuel = !cfg.isSandbox && (fuel / maxFuel) <= 0.30;
     document.getElementById('fuelAdBtn').classList.toggle('hidden', !lowFuel);
   }
+  function updateNearPrompt() {
+    const btn = document.getElementById('nearPrompt');
+    if (!btn) return;
+    if (mode !== 'demo' || tool !== 'onFoot' || !nearStation) {
+      btn.classList.remove('show', 'ad-lock');
+      return;
+    }
+    const unlk = isToolUnlocked(nearStation.id);
+    btn.textContent = unlk ? nearStation.prompt : nearStation.adPrompt;
+    btn.classList.toggle('ad-lock', !unlk);
+    btn.classList.add('show');
+  }
+  function updateWorldLabels(cw, ch) {
+    const host = document.getElementById('worldLabels');
+    if (!host) return;
+    const visible = mode === 'demo' && !fpvMode && cw > 0 && ch > 0;
+    const list = stationList();
+    for (const st of list) {
+      let el = worldLabelEls[st.id];
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'wlbl';
+        host.appendChild(el);
+        worldLabelEls[st.id] = el;
+      }
+      if (!visible || st.id === tool) { el.style.display = 'none'; continue; }
+      const unlk = isToolUnlocked(st.id);
+      const cls = st.free ? 'free' : (unlk ? 'unlocked' : 'ad');
+      el.className = 'wlbl ' + cls;
+      el.textContent = st.free ? `${st.name} • FREE` : (unlk ? `${st.name} • READY` : `${st.name} • 📺 AD`);
+      const ndc = m4Pt(cam.vp, [st.pos[0], st.labelY, st.pos[2]]);
+      if (ndc[2] < -1 || ndc[2] > 1 || Math.abs(ndc[0]) > 1.05 || Math.abs(ndc[1]) > 1.05) {
+        el.style.display = 'none';
+      } else {
+        el.style.display = 'block';
+        el.style.left = ((ndc[0] * 0.5 + 0.5) * cw) + 'px';
+        el.style.top  = ((-ndc[1] * 0.5 + 0.5) * ch) + 'px';
+      }
+    }
+  }
   const FPV_LABELS = {
-    jcb:     'JCB CAB FPV • DRIVE + HYDRAULIC ARM',
-    breaker: 'BREAKER CAB FPV • CHIP & SMASH',
+    onFoot:  'OPERATOR VIEW • WALK TO ANY TOOL',
+    jcb:     'JCB CAB FPV • DRIVE STRAIGHT & DIG',
+    breaker: 'BREAKER RIG FPV • DRIVE & CHIP',
     dozer:   'DOZER CAB FPV • DRIVE & BLADE',
     ball:    'CRANE CAB FPV • 25M JIB & BALL',
-    cannon:  'CANNON SIGHT FPV • TAP TO FIRE',
-    c4:      'BLASTER OPERATOR FPV • WALK & PLANT C4',
+    cannon:  'CANNON SIGHT FPV • AIM & TAP TO FIRE',
+    c4:      'BLASTER FPV • WALK & PLANT C4',
   };
   function updateFpvUI() {
     const show = fpvMode && mode === 'demo';
-    document.getElementById('fpvOverlay').classList.toggle('show', show && tool !== 'cannon');
+    document.getElementById('fpvOverlay').classList.toggle('show', show && tool !== 'onFoot' && tool !== 'cannon');
     document.getElementById('fpvCross').classList.toggle('show', show && (tool === 'cannon' || tool === 'c4' || tool === 'breaker'));
     document.getElementById('fpvTag').classList.toggle('show', show);
     document.getElementById('fpvLabel').textContent = FPV_LABELS[tool] || 'OPERATOR FPV';
@@ -2708,7 +3108,7 @@
     const b = document.createElement('button');
     b.className = 'cbtn' + (extraCls ? ' ' + extraCls : '');
     b.innerHTML = `${label}${sub ? `<span>${sub}</span>` : ''}`;
-    const down = (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); ctrl[key] = val; b.classList.add('held'); };
+    const down = (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); userInteracted = true; ctrl[key] = val; b.classList.add('held'); };
     const up   = (e) => { e.preventDefault(); e.stopPropagation(); if (ctrl[key] === val) ctrl[key] = 0; b.classList.remove('held'); };
     b.addEventListener('pointerdown', down);
     b.addEventListener('pointerup', up);
@@ -2716,34 +3116,80 @@
     b.addEventListener('pointerleave', up);
     return b;
   }
+  function mkExitBtn() {
+    const b = document.createElement('button');
+    b.className = 'cbtn exit';
+    b.id = 'exitToolBtn';
+    b.textContent = '🚪 EXIT';
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); exitActiveTool(); };
+    return b;
+  }
+  function exitActiveTool() {
+    if (tool === 'jcb') {
+      player.pos = [clamp(excavator.pos[0] + 3.6, -20, 20), 0, clamp(excavator.pos[2] + 1.2, -10, 21)];
+      player.yaw = Math.atan2(excavator.pos[0] - player.pos[0], excavator.pos[2] - player.pos[2]);
+    } else if (tool === 'breaker') {
+      player.pos = [clamp(breakerRig.pos[0] + 2.8, -20, 20), 0, clamp(breakerRig.pos[2] + 1.0, -10, 21)];
+    } else if (tool === 'cannon') {
+      player.pos = [clamp(cannonRig.pos[0], -20, 20), 0, clamp(cannonRig.pos[2] + 2.8, -10, 21)];
+    } else if (tool === 'dozer') {
+      player.pos = [clamp(dozer.pos[0] - 3.6, -20, 20), 0, clamp(dozer.pos[2] + 1.4, -10, 21)];
+    } else if (tool === 'ball') {
+      player.pos = [CRANE_PAD[0] + 2.4, 0, CRANE_PAD[2] + 2.2];
+    } else if (tool === 'c4') {
+      player.pos = [clamp(c4Op.pos[0], -20, 20), 0, clamp(c4Op.pos[2], -10, 21)];
+    }
+    setTool('onFoot');
+    spawnPopup([player.pos[0], 2.7, player.pos[2]], 'ON FOOT', '#34d399', 13);
+  }
   function buildCabControls(t) {
     const L = document.getElementById('cabLeft'), R = document.getElementById('cabRight');
     L.innerHTML = ''; R.innerHTML = '';
     Object.keys(ctrl).forEach(k => ctrl[k] = 0);
     const addRow = (host, items) => { const row = document.createElement('div'); row.className='cab-row'; items.forEach(x=>row.appendChild(x)); host.appendChild(row); };
 
-    if (mode === 'demo' && (t === 'jcb' || t === 'breaker')) {
+    if (mode === 'demo' && t === 'onFoot') {
+      addRow(L, [mkHoldBtn('▲','WALK','fwd',1)]);
+      addRow(L, [mkHoldBtn('◀','LEFT','turn',1), mkHoldBtn('▼','BACK','fwd',-1), mkHoldBtn('▶','RIGHT','turn',-1)]);
+      L.classList.add('show'); R.classList.remove('show');
+    } else if (mode === 'demo' && t === 'jcb') {
       addRow(L, [mkHoldBtn('▲','FWD','fwd',1)]);
       addRow(L, [mkHoldBtn('◀','LEFT','turn',1), mkHoldBtn('▼','REV','fwd',-1), mkHoldBtn('▶','RIGHT','turn',-1)]);
+      addRow(R, [mkExitBtn()]);
       addRow(R, [mkHoldBtn('↺','SLEW L','slew',1), mkHoldBtn('↻','SLEW R','slew',-1)]);
       addRow(R, [mkHoldBtn('⬆','BOOM','boom',1), mkHoldBtn('⬇','BOOM','boom',-1), mkHoldBtn('↗','REACH','stick',1), mkHoldBtn('↙','PULL','stick',-1)]);
-      addRow(R, [mkHoldBtn('💥 ' + (t==='breaker'?'CHIP':'SMASH'), 'HOLD TO HIT', 'smash', 1, 'smash')]);
+      addRow(R, [mkHoldBtn('💥 SMASH', 'HOLD TO DIG', 'smash', 1, 'smash')]);
+      L.classList.add('show'); R.classList.add('show');
+    } else if (mode === 'demo' && t === 'breaker') {
+      addRow(L, [mkHoldBtn('▲','FWD','fwd',1)]);
+      addRow(L, [mkHoldBtn('◀','LEFT','turn',1), mkHoldBtn('▼','REV','fwd',-1), mkHoldBtn('▶','RIGHT','turn',-1)]);
+      addRow(R, [mkExitBtn()]);
+      addRow(R, [mkHoldBtn('⬆','BOOM','boom',1), mkHoldBtn('⬇','BOOM','boom',-1)]);
+      addRow(R, [mkHoldBtn('🔨 CHIP', 'HOLD TO BREAK', 'smash', 1, 'smash')]);
+      L.classList.add('show'); R.classList.add('show');
+    } else if (mode === 'demo' && t === 'cannon') {
+      addRow(L, [mkHoldBtn('▲','AIM UP','boom',1)]);
+      addRow(L, [mkHoldBtn('◀','LEFT','turn',1), mkHoldBtn('▼','DOWN','boom',-1), mkHoldBtn('▶','RIGHT','turn',-1)]);
+      addRow(R, [mkExitBtn()]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'dozer') {
       addRow(L, [mkHoldBtn('▲','FWD','fwd',1)]);
       addRow(L, [mkHoldBtn('◀','LEFT','turn',1), mkHoldBtn('▼','REV','fwd',-1), mkHoldBtn('▶','RIGHT','turn',-1)]);
+      addRow(R, [mkExitBtn()]);
       addRow(R, [mkHoldBtn('⬆','BLADE','blade',1), mkHoldBtn('⬇','BLADE','blade',-1)]);
       addRow(R, [mkHoldBtn('🚜 RAM','PUSH WALL','smash',1,'smash')]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'ball') {
       addRow(L, [mkHoldBtn('↺','SWING L','slew',1), mkHoldBtn('↻','SWING R','slew',-1)]);
+      addRow(R, [mkExitBtn()]);
       addRow(R, [mkHoldBtn('⬆','REEL IN','cable',1), mkHoldBtn('⬇','DROP','cable',-1)]);
       addRow(R, [mkHoldBtn('⚫ SWING','RELEASE','smash',1,'smash')]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'c4') {
       addRow(L, [mkHoldBtn('▲','WALK','fwd',1)]);
       addRow(L, [mkHoldBtn('◀','TURN L','turn',1), mkHoldBtn('▼','BACK','fwd',-1), mkHoldBtn('▶','TURN R','turn',-1)]);
-      L.classList.add('show'); R.classList.remove('show');
+      addRow(R, [mkExitBtn()]);
+      L.classList.add('show'); R.classList.add('show');
     } else {
       L.classList.remove('show'); R.classList.remove('show');
     }
@@ -2752,20 +3198,27 @@
     tool = t; orbitMode = false;
     document.getElementById('orbitBtn').classList.remove('alt');
     document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool===t));
+    // Align JCB cab with tracks upon boarding so ▲ FWD NEVER moves sideways!
+    if (t === 'jcb') {
+      excavator.cabYaw = excavator.bodyYaw;
+      excavator.targetCabYaw = excavator.bodyYaw;
+    } else if (t === 'c4') {
+      c4Op.pos = [player.pos[0], 0, player.pos[2]];
+      c4Op.yaw = player.yaw;
+    }
     if (!opts.keepCam) {
-      if (t === 'jcb' || t === 'breaker' || t === 'dozer' || t === 'ball') {
+      if (t === 'jcb' || t === 'breaker' || t === 'dozer' || t === 'ball' || t === 'cannon') {
         fpvMode = true; userInteracted = true;
-        spawnPopup(
-          t === 'ball' ? [-15, 25, -6] : (t === 'dozer' ? [dozer.pos[0], 3.5, dozer.pos[2]] : [excavator.pos[0], 3.6, excavator.pos[2]]),
-          t === 'dozer' ? 'DOZER CAB' : (t === 'ball' ? 'CRANE CAB' : 'JCB GRABBED!'),
-          '#fbbf24', 15
-        );
+        const msg = t === 'jcb' ? 'JCB CAB!' : t === 'breaker' ? 'BREAKER RIG!' : t === 'dozer' ? 'DOZER CAB!' : t === 'ball' ? 'CRANE CAB!' : 'CANNON SIGHT!';
+        const mp = t === 'ball' ? [-15, 25, -6] : t === 'dozer' ? [dozer.pos[0], 3.5, dozer.pos[2]] : t === 'breaker' ? [breakerRig.pos[0], 3.0, breakerRig.pos[2]] : t === 'cannon' ? [cannonRig.pos[0], 2.5, cannonRig.pos[2]] : [excavator.pos[0], 3.8, excavator.pos[2]];
+        spawnPopup(mp, msg, '#fbbf24', 15);
       } else {
         fpvMode = false;
       }
     }
     buildCabControls(t);
     updateFpvUI();
+    updateNearPrompt();
   }
   function setMode(m) {
     mode = m;
@@ -2774,13 +3227,22 @@
     if (m === 'build') { fpvMode = false; }
     buildCabControls(tool);
     updateFpvUI();
+    updateNearPrompt();
   }
+  function tryEnterTool(t) {
+    if (t === 'cannon' && !adUnlocks.cannon) { requestAdItem('cannon', 'UNLOCK CANNON'); return false; }
+    if (t === 'dozer'  && !adUnlocks.dozer)  { requestAdItem('dozer',  'UNLOCK BULLDOZER'); return false; }
+    if (t === 'c4'     && !adUnlocks.c4)     { requestAdItem('c4',     'UNLOCK C4'); return false; }
+    setTool(t);
+    return true;
+  }
+  document.getElementById('nearPrompt').onclick = () => {
+    sfx.unlock();
+    if (nearStation) tryEnterTool(nearStation.id);
+  };
   document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
     sfx.unlock();
-    const t = b.dataset.tool;
-    if (t === 'dozer' && !adUnlocks.dozer) { requestAdItem('dozer', 'RENT BULLDOZER'); return; }
-    if (t === 'ball' && !adUnlocks.ball) { requestAdItem('ball', 'RENT WRECKING CRANE'); return; }
-    setTool(t);
+    tryEnterTool(b.dataset.tool);
   });
   document.querySelectorAll('[data-mat]').forEach(b => b.onclick = () => {
     buildMat = b.dataset.mat;
@@ -2881,8 +3343,8 @@
       if (comboTimer > 0) { comboTimer -= rawDt; if (comboTimer <= 0) { combo = 0; document.getElementById('comboBadge').classList.remove('show'); } }
     }
 
-    // Gentle cinematic orbit before player touches screen
-    if (!userInteracted) cam.tYaw += rawDt * 0.08;
+    // Gentle sway before player touches screen (keep front apron framing intact!)
+    if (!userInteracted) cam.tYaw = Math.sin(simTime * 0.28) * 0.14;
     const cd = Math.min(1, rawDt * 6.5);
     cam.yaw += (cam.tYaw-cam.yaw)*cd; cam.pitch += (cam.tPitch-cam.pitch)*cd; cam.dist += (cam.tDist-cam.dist)*cd;
     cam.target = [cam.target[0]+(cam.tTarget[0]-cam.target[0])*cd, cam.target[1]+(cam.tTarget[1]-cam.target[1])*cd, cam.target[2]+(cam.tTarget[2]-cam.target[2])*cd];
@@ -2897,8 +3359,8 @@
     dynLights = dynLights.filter(l=>l.life>0);
     if (shake > 0) shake = Math.max(0, shake - rawDt*2.4);
     if (flash > 0) { flash = Math.max(0, flash - rawDt*2.1); document.getElementById('flash').style.opacity = flash.toFixed(2); }
-    // Living AAA machinery & crew animations
-    excavator.cabYaw += (excavator.targetCabYaw - excavator.cabYaw) * Math.min(1, rawDt * 4.2);
+    // Living AAA machinery & crew animations (use wrapped shortest angle!)
+    excavator.cabYaw += wrapAngle(excavator.targetCabYaw - excavator.cabYaw) * Math.min(1, rawDt * 4.2);
     if (excavator.strikeT > 0) excavator.strikeT = Math.max(0, excavator.strikeT - rawDt * 1.4);
     excavator.exhaustT += rawDt;
     if (!paused && excavator.exhaustT > 0.28 && cfg.quality !== 'low') {
@@ -2913,8 +3375,10 @@
 
     renderFrame();
 
-    // Update 3D-projected floating popups
+    // Update 3D-projected floating station labels, contextual prompt & popups
     const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    updateWorldLabels(cw, ch);
+    updateNearPrompt();
     for (const pp of popups) {
       pp.life -= rawDt; pp.pos[1] += rawDt * 2.2;
       const ndc = m4Pt(cam.vp, pp.pos);
@@ -2963,13 +3427,35 @@
         side: 'bottom',
         onShow: () => {
           fpvMode = false; updateFpvUI();
-          const p = CAM_PRESETS[0];
-          cam.tYaw = p.yaw; cam.tPitch = p.pitch; cam.tDist = p.dist; cam.tTarget = [0, 5.2, 0];
+          cam.tYaw = 0.0; cam.tPitch = 0.28; cam.tDist = 26; cam.tTarget = [0, 3.8, 4.0];
         },
       },
       {
-        title: '2. Hit Base Columns & TNT',
-        body: `Strike the <b>ground-floor columns</b> and the <b>red TNT drum inside</b> first — weakening the base lets gravity collapse the whole tower.`,
+        title: '2. Walk Up & Board Any Tool',
+        body: `You start <b>on foot</b> outside the site! Walk near any parked machine with <b>▲/◀/▶</b> and tap the glowing <b>GET IN / OPERATE</b> button. Tap <b>🚪 EXIT</b> anytime.`,
+        el: () => document.getElementById('toolWalkBtn'),
+        side: 'top',
+        onShow: () => {
+          fpvMode = false; updateFpvUI();
+          cam.tYaw = 0.0; cam.tPitch = 0.26; cam.tDist = 24; cam.tTarget = [0, 2.2, 12.0];
+          spawnPopup([player.pos[0], 2.8, player.pos[2]], 'WALK TO A TOOL!', '#34d399', 14);
+        },
+      },
+      {
+        title: '3. Free Trio: JCB, Crane & Breaker',
+        body: `<b>🦾 JCB</b>, <b>⚫ Crane</b>, and <b>🔨 Breaker</b> are <b>FREE</b> first! Drive forward with <b>▲</b>, raise the boom, and hold <b>SMASH / CHIP</b> to collapse columns.`,
+        el: () => document.getElementById('toolJcbBtn'),
+        side: 'top',
+        onShow: () => {
+          fpvMode = false; updateFpvUI();
+          cam.tYaw = -0.35; cam.tPitch = 0.22; cam.tDist = 13.5; cam.tTarget = [excavator.pos[0], 2.2, excavator.pos[2]];
+          excavator.strikeT = 0.55;
+          spawnPopup([excavator.pos[0], 3.8, excavator.pos[2]], 'FREE TO DRIVE!', '#34d399', 14);
+        },
+      },
+      {
+        title: '4. Hit Base Columns & TNT',
+        body: `Break the <b>ground-floor columns</b> and the <b>red TNT drum inside</b> first — weakening the base lets gravity collapse the whole tower.`,
         rect: () => {
           const cx = window.innerWidth * 0.5, cy = window.innerHeight * 0.54;
           return { left: cx - 108, top: cy - 62, width: 216, height: 124 };
@@ -2982,32 +3468,9 @@
         },
       },
       {
-        title: '3. Grab the JCB & Drive FPV',
-        body: `Tap <b>🦾 JCB</b> (or <b>🔨 Breaker</b>) to jump inside the parked excavator cab. Drive with <b>▲/◀/▶</b>, raise the boom, reach out, and hold <b>SMASH</b>!`,
-        el: () => document.querySelector('[data-tool="jcb"]'),
-        side: 'top',
-        onShow: () => {
-          fpvMode = false; updateFpvUI();
-          cam.tYaw = -0.52; cam.tPitch = 0.22; cam.tDist = 12.5; cam.tTarget = [excavator.pos[0], 2.2, excavator.pos[2]];
-          excavator.strikeT = 0.55;
-          spawnPopup([excavator.pos[0], 3.8, excavator.pos[2]], 'DRIVE ME!', '#fbbf24', 14);
-        },
-      },
-      {
-        title: '4. Chain C4 & Combos',
-        body: `Plant <b>💣 C4</b> on 2–3 lower supports, then tap <b>Blast</b> to fire them together! Rapid collapses build <b>CHAIN ×N</b> combos.`,
-        el: () => document.getElementById('detonateBtn'),
-        side: 'top',
-        onShow: () => {
-          fpvMode = false; updateFpvUI();
-          const p = CAM_PRESETS[0];
-          cam.tYaw = p.yaw; cam.tPitch = p.pitch; cam.tDist = p.dist; cam.tTarget = [0, 5.2, 0];
-        },
-      },
-      {
-        title: '5. Ad-Only Super Gear & Fuel',
-        body: `Tough level? Watch a quick optional ad to unlock <b>📺 2× C4</b>, <b>📺 Quake 7.5</b>, rent the <b>Crane/Dozer</b>, or grab <b>+50% Fuel</b> when low.`,
-        el: () => document.getElementById('quakeBtn'),
+        title: '5. Ad-Unlock Heavy Gear & Fuel',
+        body: `Need extra firepower? Watch an optional ad to unlock <b>📺 Cannon</b>, <b>📺 Dozer</b>, <b>📺 C4</b>, <b>2× C4</b>, <b>Quake 7.5</b>, or <b>+50% Fuel</b> when low.`,
+        el: () => document.getElementById('toolCannonBtn'),
         side: 'top',
         onShow: () => {},
       },
@@ -3018,8 +3481,7 @@
         side: 'bottom',
         onShow: () => {
           fpvMode = false; updateFpvUI();
-          const p = CAM_PRESETS[0];
-          cam.tYaw = p.yaw; cam.tPitch = p.pitch; cam.tDist = p.dist; cam.tTarget = [0, 5.2, 0];
+          cam.tYaw = 0.0; cam.tPitch = 0.28; cam.tDist = 26; cam.tTarget = [0, 3.8, 4.0];
         },
       },
     ];
@@ -3083,8 +3545,7 @@
     document.getElementById('tourBackdrop').classList.remove('show');
     document.getElementById('tourRing').classList.remove('show');
     document.getElementById('tourCard').classList.remove('show');
-    const p = CAM_PRESETS[0];
-    cam.tYaw = p.yaw; cam.tPitch = p.pitch; cam.tDist = p.dist; cam.tTarget = [0, 5.2, 0];
+    cam.tYaw = 0.0; cam.tPitch = 0.28; cam.tDist = 26; cam.tTarget = [0, 3.8, 4.0];
   }
   document.getElementById('guideBtn').onclick = () => { sfx.unlock(); startTour(true); };
   document.getElementById('tourSkipTop').onclick = () => stopTour(true);

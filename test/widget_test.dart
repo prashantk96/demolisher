@@ -36,7 +36,7 @@ void main() {
         expect(m.storyWhy, isNotEmpty);
         expect(m.methodHow, isNotEmpty);
         expect(m.tacticalSteps.length, 3);
-        expect(['cannon', 'ball', 'c4', 'breaker', 'dozer'], contains(m.recommendedTool));
+        expect(['jcb', 'ball', 'breaker'], contains(m.recommendedTool));
         expect(m.foremanCallout, isNotEmpty);
         expect(m.debriefNote, isNotEmpty);
       }

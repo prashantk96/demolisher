@@ -19,11 +19,12 @@ class _WorldContractsScreenState extends State<WorldContractsScreen> {
 
   void _showContractBriefing(BuildContext context, MissionDefinition m, WorldDefinition w, int stars) {
     final toolLabel = switch (m.recommendedTool) {
-      'c4' => 'C4 Charges',
-      'ball' => 'Wrecking Ball',
-      'breaker' => 'Hydraulic Breaker',
-      'dozer' => 'Bulldozer',
-      _ => 'Demolition Cannon',
+      'jcb' => 'JCB Excavator (Free)',
+      'ball' => 'Wrecking Crane (Free)',
+      'breaker' => 'Hydraulic Breaker (Free)',
+      'c4' => 'C4 Charges (Ad)',
+      'dozer' => 'Bulldozer (Ad/Owned)',
+      _ => 'Demolition Cannon (Ad)',
     };
     showDialog<void>(
       context: context,

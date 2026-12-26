@@ -48,11 +48,12 @@ class MissionRepository {
   );
 
   static String _toolLabel(String tool) => switch (tool) {
-    'c4' => 'C4 Charges',
-    'ball' => 'Wrecking Ball',
-    'breaker' => 'Hydraulic Breaker',
-    'dozer' => 'Bulldozer',
-    _ => 'Demolition Cannon',
+    'jcb' => 'JCB Excavator (Free)',
+    'ball' => 'Wrecking Crane (Free)',
+    'breaker' => 'Hydraulic Breaker (Free)',
+    'c4' => 'C4 Charges (Ad Unlock)',
+    'dozer' => 'Bulldozer (Ad/Owned)',
+    _ => 'Demolition Cannon (Ad Unlock)',
   };
 
   static List<MissionDefinition> _buildCatalog() {
@@ -183,15 +184,14 @@ class MissionRepository {
             : null;
         final baseName = names[i % names.length];
 
-        // Choose recommended 3D tool to match the contract's tactical problem
+        // Choose recommended FREE 3D tool (JCB, Crane, Breaker) to match the contract's tactical problem
         final recTool = switch (type) {
-          MissionType.protectNeighbor || MissionType.precisionDemolition => 'c4',
-          MissionType.selectiveWall => 'breaker',
-          MissionType.debrisClearance => 'dozer',
-          MissionType.equipmentChallenge => reqMachine == MachineType.bulldozer ? 'dozer' : 'ball',
-          MissionType.timedDemolition => 'c4',
-          MissionType.limitedFuel => 'c4',
-          _ => (world.index >= 2 || mat == MaterialType.steel) ? 'c4' : (i.isEven ? 'cannon' : 'ball'),
+          MissionType.selectiveWall || MissionType.precisionDemolition => 'breaker',
+          MissionType.debrisClearance => 'jcb',
+          MissionType.equipmentChallenge => reqMachine == MachineType.bulldozer ? 'jcb' : 'ball',
+          MissionType.timedDemolition => 'ball',
+          MissionType.limitedFuel => 'breaker',
+          _ => i % 3 == 0 ? 'jcb' : (i % 3 == 1 ? 'ball' : 'breaker'),
         };
 
         final targetWhat =
@@ -202,38 +202,36 @@ class MissionRepository {
 
         final methodHow = switch (type) {
           MissionType.protectNeighbor =>
-            'Surgical drop! Place C4 on the FAR side away from the green-shielded neighbor so the tower tilts inward cleanly.',
+            'Surgical drop! Walk to the Breaker or JCB outside, knock out the FAR side away from the green-shielded neighbor so the tower tilts inward cleanly.',
           MissionType.timedDemolition =>
-            'Fast sequence: stack C4 across the lower columns first, detonate together to trigger a chain collapse under ${timeLimit}s.',
+            'Fast sequence: climb the free Wrecking Crane or drive the JCB straight into lower columns to trigger a chain collapse under ${timeLimit}s.',
           MissionType.limitedFuel =>
-            'Conserve fuel: skip random cannon shots—use 2–3 well-placed C4 charges or interior TNT drums to drop the entire frame.',
+            'Conserve fuel: walk to the Hydraulic Breaker rig and fracture load-bearing base piers directly—or unlock C4 via an optional ad.',
           MissionType.selectiveWall =>
-            'Controlled strip-out: use the Hydraulic Breaker on upper infill walls and glass bays to reach $target% cleanly.',
+            'Controlled strip-out: operate the free Hydraulic Breaker rig on upper infill walls and glass bays to reach $target% cleanly.',
           MissionType.debrisClearance =>
-            'Ram and clear: drive the Bulldozer through the base piers and scatter collapsed masonry until $target% is down.',
+            'Drive in and clear: hop into the free JCB (or unlock the Bulldozer via ad/garage) and push through collapsed masonry until $target% is down.',
           MissionType.materialRecycling =>
-            'Salvage priority: shatter brittle bays cleanly with ${_toolLabel(recTool)} so steel, brick, and concrete go straight to recycling.',
+            'Salvage priority: break bays cleanly with ${_toolLabel(recTool)} so steel, brick, and concrete go straight to recycling.',
           MissionType.precisionDemolition =>
-            'Bottom-up implosion: knock out corner load-bearing columns in sequence so gravity pancakes every upper floor.',
+            'Bottom-up collapse: knock out corner load-bearing columns in sequence so gravity pancakes every upper floor.',
           _ =>
-            'Lead with ${_toolLabel(recTool)} against the ground-floor columns and chain into the interior TNT barrels for a full collapse.',
+            'Walk up to your free ${_toolLabel(recTool)} outside the site, clear ground-floor columns, and chain into interior TNT barrels (or watch an ad for Cannon/Dozer/C4).',
         };
 
         final tacticalSteps = <String>[
           if (type == MissionType.protectNeighbor)
             'Avoid blasting near the green-shielded neighboring building'
-          else if (recTool == 'c4')
-            'Select C4 and tag the ground-floor support columns first'
+          else if (recTool == 'jcb')
+            'Walk to the free JCB outside, press GET IN, and dig the ground-floor columns'
           else if (recTool == 'ball')
-            'Drag the Wrecking Ball back and swing hard into the mid-span columns'
-          else if (recTool == 'dozer')
-            'Drive the Bulldozer straight through lower piers and debris piles'
+            'Walk to the free Crane pad, press CLIMB CRANE, and swing into mid-span columns'
           else if (recTool == 'breaker')
-            'Hold the Hydraulic Breaker over cracked walls & glass bays'
+            'Walk to the free Breaker rig, press OPERATE, and chip base columns & glass bays'
           else
-            'Aim Cannon shells at base piers or the red TNT drums inside',
+            'Unlock Cannon, Dozer, or C4 via optional ad for extra demolition firepower',
           if (type == MissionType.timedDemolition)
-            'Hit DETONATE together to beat the ${timeLimit}s timer'
+            'Chain base column collapses fast to beat the ${timeLimit}s timer'
           else if (type == MissionType.limitedFuel)
             'Watch the fuel bar—one smart TNT chain saves half your tank'
           else
