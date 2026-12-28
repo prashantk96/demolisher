@@ -1418,19 +1418,41 @@
       return uploadGeo(P, N, U, I);
     };
 
-    const n1 = [0.92, -0.34, 0.14], d1 = 0.08;
-    const n2 = [0.20,  0.95, -0.18], d2 = 0.05;
+    const n1 = V3.norm([0.92, -0.34, 0.14]), d1 = 0.08;
+    const n2 = V3.norm([0.20,  0.95, -0.18]), d2 = 0.05;
     const leftFaces  = slicePoly(unitCubeFaces(), V3.scale(n1, -1), -d1);
     const rightFaces = slicePoly(unitCubeFaces(), n1, d1);
     const topRFaces  = slicePoly(rightFaces, n2, d2);
     const botRFaces  = slicePoly(rightFaces, V3.scale(n2, -1), -d2);
-    return [
-      { geo: buildShardGeo(leftFaces, 11), off: [-0.55,  0.05,  0.05], tilt: [ 0.04, 0.0,  0.08] },
-      { geo: buildShardGeo(topRFaces, 23), off: [ 0.42,  0.38, -0.06], tilt: [-0.05, 0.0, -0.09] },
-      { geo: buildShardGeo(botRFaces, 37), off: [ 0.38, -0.22,  0.14], tilt: [ 0.07, 0.0, -0.05] },
-    ];
+
+    // Tall reinforced concrete pillar 4-piece diagonal shear set (topCap, midLeft, midRight, botCap)
+    const pn1 = V3.norm([0.46,  0.87,  0.16]), pd1 = -0.14;
+    const pn2 = V3.norm([-0.48, 0.85, -0.18]), pd2 =  0.16;
+    const pn3 = V3.norm([0.90, -0.28,  0.34]), pd3 =  0.02;
+    const pTop   = slicePoly(unitCubeFaces(), pn1, pd1);
+    const pLow   = slicePoly(unitCubeFaces(), V3.scale(pn1, -1), -pd1);
+    const pBot   = slicePoly(pLow, V3.scale(pn2, -1), -pd2);
+    const pMid   = slicePoly(pLow, pn2, pd2);
+    const pMidR  = slicePoly(pMid, pn3, pd3);
+    const pMidL  = slicePoly(pMid, V3.scale(pn3, -1), -pd3);
+
+    return {
+      block: [
+        { geo: buildShardGeo(leftFaces, 11), off: [-0.55,  0.05,  0.05], tilt: [ 0.04, 0.0,  0.08] },
+        { geo: buildShardGeo(topRFaces, 23), off: [ 0.42,  0.38, -0.06], tilt: [-0.05, 0.0, -0.09] },
+        { geo: buildShardGeo(botRFaces, 37), off: [ 0.38, -0.22,  0.14], tilt: [ 0.07, 0.0, -0.05] },
+      ],
+      pillar: {
+        top:  { geo: buildShardGeo(pTop,  43), off: [ 0.08,  0.42,  0.04], tilt: [ 0.03, 0.0, -0.05] },
+        midL: { geo: buildShardGeo(pMidL, 59), off: [-0.62,  0.02,  0.18], tilt: [ 0.05, 0.0,  0.09] },
+        midR: { geo: buildShardGeo(pMidR, 71), off: [ 0.62, -0.04, -0.16], tilt: [-0.05, 0.0, -0.09] },
+        bot:  { geo: buildShardGeo(pBot,  83), off: [-0.06, -0.28, -0.03], tilt: [-0.02, 0.0,  0.03] },
+      },
+    };
   }
-  const fracShards = mkFracturedBlockSet();
+  const _fracSets = mkFracturedBlockSet();
+  const fracShards = _fracSets.block;
+  const pillarShards = _fracSets.pillar;
 
   const skyBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
@@ -2937,16 +2959,34 @@
       }
       resolveActorCollision(c4Op.pos, 0.48, 1.85, 'c4', { minX:-20.2, maxX:20.2, minZ:-12.5, maxZ:21.0 });
     }
-    // Cannon shells
+    // Cannon shells (precise swept ray-OBB impact so shells never detonate early or tunnel!)
     for (const p of projectiles) {
-      p.life-=dt; p.vel[1]-=9.5*dt; p.pos=V3.add(p.pos,V3.scale(p.vel,dt));
-      if (Math.random()<0.6) spawnParts(p.pos,'dust',1,0.35,[0.9,0.88,0.84]);
-      if (p.pos[1]<=0.4) { explode([p.pos[0],0.5,p.pos[2]],7.5,0.85*cfg.powerMult); p.life=0; continue; }
-      for (const b of blocks) {
-        if (b.dead) continue;
-        if (V3.len(V3.sub(p.pos,b.pos)) < Math.max(b.half[0],b.half[1],b.half[2])+0.55) {
-          explode(p.pos,7.0,0.78*cfg.powerMult); p.life=0; break;
+      const prev = p.pos.slice();
+      p.life -= dt;
+      // Midpoint velocity integration matches ballistic solver closely
+      const halfVy = p.vel[1] - 4.75 * dt;
+      p.vel[1] -= 9.5 * dt;
+      p.pos = [prev[0] + p.vel[0] * dt, prev[1] + halfVy * dt, prev[2] + p.vel[2] * dt];
+      if (Math.random() < 0.6) spawnParts(p.pos, 'dust', 1, 0.35, [0.9,0.88,0.84]);
+      const seg = V3.sub(p.pos, prev);
+      const segLen = V3.len(seg);
+      let bestHit = null;
+      if (segLen > 1e-4) {
+        const dir = V3.scale(seg, 1 / segLen);
+        for (const b of blocks) {
+          if (b.dead) continue;
+          const h = rayOBB(prev, dir, b);
+          if (h && h.t <= segLen + 0.32 && (!bestHit || h.t < bestHit.t)) bestHit = h;
         }
+      }
+      if (bestHit) {
+        explode(bestHit.point, 7.0, 0.85 * cfg.powerMult);
+        p.life = 0;
+        continue;
+      }
+      if (p.pos[1] <= 0.4) {
+        explode([p.pos[0], 0.5, p.pos[2]], 7.5, 0.85 * cfg.powerMult);
+        p.life = 0;
       }
     }
     projectiles = projectiles.filter(p=>p.life>0);
@@ -3942,43 +3982,43 @@
         drawB(xfPt(gP, gQ, [sx, 1.88, 0.0]), gQ, [0.28, 0.88, 0.68], [0.22,0.24,0.28], 0.40, 0.78, TEX.steel, 0.9);
         drawPivotPin(xfPt(gP, gQ, [sx, 2.36, 0.0]), cPinQ, 0.16, 0.46);
       }
-      // Pivoting Massive Cylindrical Impact Cannon Barrel w/ Hazard Stripes, Ribbed X-Cap Muzzle & Octagonal Breech!
+      // Pivoting Massive Cylindrical Impact Cannon Barrel around TRUE trunnion pivot [gP[0], 2.36, gP[2]]!
       const pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
       const rOff = cannonRig.recoil || 0;
       const bAxis = Quat.mul(pitchQ, qRotX(Math.PI * 0.5));
-      const bY0 = 2.36;
+      const trunnion = [gP[0], 2.36, gP[2]];
       // Dual hydraulic elevation rams tilting the cannon barrel cradle
       for (const sx of [-0.58, 0.58]) {
-        drawHydraulic(xfPt(gP, gQ, [sx, 1.42, 0.95]), xfPt(gP, pitchQ, [sx, bY0 - 0.52, 1.15]), 0.09);
+        drawHydraulic(xfPt(gP, gQ, [sx, 1.42, 0.95]), xfPt(trunnion, pitchQ, [sx, -0.52, 1.15]), 0.09);
       }
       // Main striped yellow barrel (sheet-2 bold diagonal charcoal stripes!)
-      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, 0.82 - rOff]), bAxis, [1.56, 3.60, 1.56], [0.98,0.74,0.14], 0.30, 0.44, TEX.cannonStripe, 1.0, 0,0,0,1,0,0.8,1);
+      drawG(cylGeo, xfPt(trunnion, pitchQ, [0, 0, 0.82 - rOff]), bAxis, [1.56, 3.60, 1.56], [0.98,0.74,0.14], 0.30, 0.44, TEX.cannonStripe, 1.0, 0,0,0,1,0,0.8,1);
       // Dark-charcoal central trunnion collar & mid reinforcing ring
-      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, -0.05 - rOff]), bAxis, [1.74, 0.52, 1.74], [0.22,0.24,0.28], 0.36, 0.84, TEX.steel, 1.0, 0,0,0,1,0,0.9,1);
-      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, 1.45 - rOff]),  bAxis, [1.66, 0.32, 1.66], [0.22,0.24,0.28], 0.36, 0.84, TEX.steel, 1.0, 0,0,0,1,0,0.9,1);
+      drawG(cylGeo, xfPt(trunnion, pitchQ, [0, 0, -0.05 - rOff]), bAxis, [1.74, 0.52, 1.74], [0.22,0.24,0.28], 0.36, 0.84, TEX.steel, 1.0, 0,0,0,1,0,0.9,1);
+      drawG(cylGeo, xfPt(trunnion, pitchQ, [0, 0, 1.45 - rOff]),  bAxis, [1.66, 0.32, 1.66], [0.22,0.24,0.28], 0.36, 0.84, TEX.steel, 1.0, 0,0,0,1,0,0.9,1);
       // Ribbed dark-charcoal muzzle collar + raised X-cap front plate!
-      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, 2.74 - rOff]), bAxis, [1.86, 0.62, 1.86], [0.24,0.26,0.30], 0.34, 0.86, TEX.steel, 1.2, 0,0,0,1,0,1.0,1);
-      drawG(cylGeo, xfPt(gP, pitchQ, [0, bY0, 3.06 - rOff]), bAxis, [1.60, 0.14, 1.60], [0.16,0.18,0.21], 0.42, 0.82, null, 1, 0,0,0,1,0,0,1);
-      drawB(xfPt(gP, pitchQ, [0, bY0, 3.12 - rOff]), Quat.mul(pitchQ, qRotZ(Math.PI*0.25)), [1.44, 0.16, 0.08], [0.28,0.30,0.34], 0.36, 0.84);
-      drawB(xfPt(gP, pitchQ, [0, bY0, 3.12 - rOff]), Quat.mul(pitchQ, qRotZ(-Math.PI*0.25)), [1.44, 0.16, 0.08], [0.28,0.30,0.34], 0.36, 0.84);
+      drawG(cylGeo, xfPt(trunnion, pitchQ, [0, 0, 2.74 - rOff]), bAxis, [1.86, 0.62, 1.86], [0.24,0.26,0.30], 0.34, 0.86, TEX.steel, 1.2, 0,0,0,1,0,1.0,1);
+      drawG(cylGeo, xfPt(trunnion, pitchQ, [0, 0, 3.06 - rOff]), bAxis, [1.60, 0.14, 1.60], [0.16,0.18,0.21], 0.42, 0.82, null, 1, 0,0,0,1,0,0,1);
+      drawB(xfPt(trunnion, pitchQ, [0, 0, 3.12 - rOff]), Quat.mul(pitchQ, qRotZ(Math.PI*0.25)), [1.44, 0.16, 0.08], [0.28,0.30,0.34], 0.36, 0.84);
+      drawB(xfPt(trunnion, pitchQ, [0, 0, 3.12 - rOff]), Quat.mul(pitchQ, qRotZ(-Math.PI*0.25)), [1.44, 0.16, 0.08], [0.28,0.30,0.34], 0.36, 0.84);
       // Side steel recoil arm rails + dynamic coiled helical recoil buffer springs!
       for (const sx of [-0.84, 0.84]) {
-        drawB(xfPt(gP, pitchQ, [sx, bY0, 0.35 - rOff]), pitchQ, [0.14, 0.24, 1.75], [0.24,0.26,0.30], 0.38, 0.84);
+        drawB(xfPt(trunnion, pitchQ, [sx, 0, 0.35 - rOff]), pitchQ, [0.14, 0.24, 1.75], [0.24,0.26,0.30], 0.38, 0.84);
         drawSpringLink(
-          xfPt(gP, pitchQ, [sx*1.04, bY0 - 0.34, -0.68 - rOff*0.85]),
-          xfPt(gP, pitchQ, [sx*1.04, bY0 - 0.34,  0.65]),
+          xfPt(trunnion, pitchQ, [sx*1.04, -0.34, -0.68 - rOff*0.85]),
+          xfPt(trunnion, pitchQ, [sx*1.04, -0.34,  0.65]),
           0.11, [0.34,0.38,0.44]
         );
       }
       // Huge octagonal rear counterweight breech block with vertical yellow stripe bands!
-      drawB(xfPt(gP, pitchQ, [0, bY0, -1.62 - rOff]), pitchQ, [1.64, 1.88, 1.38], [0.22,0.24,0.28], 0.38, 0.78, TEX.steel, 0.9);
-      drawB(xfPt(gP, pitchQ, [0, bY0, -1.62 - rOff]), Quat.mul(pitchQ, qRotZ(Math.PI*0.25)), [1.56, 1.56, 1.32], [0.22,0.24,0.28], 0.38, 0.78, TEX.steel, 0.9);
+      drawB(xfPt(trunnion, pitchQ, [0, 0, -1.62 - rOff]), pitchQ, [1.64, 1.88, 1.38], [0.22,0.24,0.28], 0.38, 0.78, TEX.steel, 0.9);
+      drawB(xfPt(trunnion, pitchQ, [0, 0, -1.62 - rOff]), Quat.mul(pitchQ, qRotZ(Math.PI*0.25)), [1.56, 1.56, 1.32], [0.22,0.24,0.28], 0.38, 0.78, TEX.steel, 0.9);
       for (const sx of [-0.42, 0.42]) {
-        drawB(xfPt(gP, pitchQ, [sx, bY0, -1.62 - rOff]), pitchQ, [0.18, 1.92, 1.42], [0.95,0.70,0.12], 0.30, 0.44);
+        drawB(xfPt(trunnion, pitchQ, [sx, 0, -1.62 - rOff]), pitchQ, [0.18, 1.92, 1.42], [0.95,0.70,0.12], 0.30, 0.44);
       }
       // Top glowing optical sight bezel + warning beacon
-      drawB(xfPt(gP, pitchQ, [0, bY0 + 0.92, 0.22]), pitchQ, [0.46, 0.22, 0.52], [0.95,0.70,0.12], 0.30, 0.46);
-      drawG(sphereGeo, xfPt(gP, pitchQ, [0, bY0 + 1.06, 0.46]), pitchQ, [0.16,0.16,0.16], [1.0,0.24,0.12], 0.18, 0.1, null, 1, 0,1.6,0,1,0,0,1);
+      drawB(xfPt(trunnion, pitchQ, [0, 0.92, 0.22]), pitchQ, [0.46, 0.22, 0.52], [0.95,0.70,0.12], 0.30, 0.46);
+      drawG(sphereGeo, xfPt(trunnion, pitchQ, [0, 1.06, 0.46]), pitchQ, [0.16,0.16,0.16], [1.0,0.24,0.12], 0.18, 0.1, null, 1, 0,1.6,0,1,0,0,1);
       drawG(cylGeo, xfPt(gP, gQ, [0, 3.60, -0.10]), gQ, [0.20, 0.22, 0.20], beaconOn?[1.0,0.52,0.08]:[0.45,0.22,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
     }
 
@@ -4472,12 +4512,81 @@
       const dmg = 1 - b.hp / b.maxHp;
       const glow = (remActive && !b.dead && b.isOrig && !b.protected) ? Math.max(b.flash, remPulse) : b.flash;
       const isSplitMat = (b.mat === 'concrete' || b.mat === 'brick' || b.mat === 'wood' || b.mat === 'mixedWaste');
+      const isPillar = (b.mat === 'concrete' && !b.protected && b.size[1] > Math.max(b.size[0], b.size[2]) * 1.65);
       if (b.mat === 'tnt') {
         // High-res cylindrical steel explosive drum with crisp wrapped TNT label!
         drawG(cylGeo, b.pos, b.q, [b.size[0], b.size[1], b.size[2]], m.tint, m.rough, m.metal, TEX.tnt, 1, dmg, glow, 0, 1, 0, m.bump, 1);
       } else if (b.mat === 'steel' && b.size[1] > b.size[0] * 1.4) {
         // True structural steel I-beam column!
         drawG(ibeamGeo, b.pos, b.q, b.size, m.tint, m.rough, m.metal, TEX.steel, m.tile, dmg, glow, 0, 1, b.protected?1:0, m.bump, 0);
+      } else if (isPillar) {
+        // 6-STAGE PROGRESSIVE REINFORCED CONCRETE PILLAR (Pedestal + Top Starter Rebars + 4-Shard Shear + Internal Rebar Cage & Stirrups!)
+        const [pw, ph, pd] = b.size;
+        const baseQ = (b.id & 1) ? Quat.mul(b.q, qYaw(Math.PI)) : b.q;
+        const texObj = m.tex ? TEX[m.tex] : null;
+        // Concrete pedestal footing collar at column base
+        drawB(xfPt(b.pos, b.q, [0, -ph * 0.43, 0]), b.q, [pw * 1.24, ph * 0.14, pd * 1.24], m.tint, m.rough, m.metal, texObj, m.tile, Math.min(1, dmg * 0.85), glow, 0, 1, 0, m.bump);
+        // Protruding top rusted starter rebar rods (4 corners + 2 side bars)
+        if (!isSh && !isLow) {
+          const rBar = Math.max(0.036, Math.min(pw, pd) * 0.045);
+          const barCol = [0.40, 0.21, 0.12];
+          for (const [rx, rz] of [[-0.36,-0.36],[0.36,-0.36],[-0.36,0.36],[0.36,0.36],[0,-0.36],[0,0.36]]) {
+            drawG(cylGeo, xfPt(b.pos, b.q, [rx*pw, ph*0.5 + 0.14, rz*pd]), b.q, [rBar, 0.34, rBar], barCol, 0.68, 0.72, null, 1, 0,0,0,1,0,0,1);
+          }
+        }
+        if (dmg < 0.20) {
+          // Stage 1: Intact column with razor-sharp diagonal hairline cracks wrapping all 4 faces
+          drawB(b.pos, b.q, b.size, m.tint, m.rough, m.metal, texObj, m.tile, dmg, glow, 0, 1, 0, m.bump);
+        } else {
+          const t = clamp((dmg - 0.20) / 0.80, 0, 1);
+          const sep = 0.015 + t * 0.115;
+          // Darkened narrowed crushed concrete inner core + real 3D rusted rebar cage & horizontal stirrup hoops!
+          if (dmg >= 0.36) {
+            drawB(b.pos, b.q, [pw * 0.56, ph * 0.94, pd * 0.56], [0.42, 0.41, 0.40], 0.97, 0.0, texObj, m.tile * 0.8, 0.85, glow * 0.35, 0, 1, 0, m.bump * 1.4);
+            if (!isSh) {
+              const rCol = [0.38, 0.18, 0.10];
+              const vDia = Math.max(0.044, Math.min(pw, pd) * 0.056);
+              const sDia = vDia * 0.72;
+              const rxE = pw * 0.35, rzE = pd * 0.35;
+              // 4 vertical corner bars + 2 middle face bars spanning full damaged height
+              for (const [rx, rz] of [[-rxE,-rzE],[rxE,-rzE],[-rxE,rzE],[rxE,rzE],[-rxE,0],[rxE,0]]) {
+                drawG(cylGeo, xfPt(b.pos, b.q, [rx, 0, rz]), b.q, [vDia, ph * 0.92, vDia], rCol, 0.68, 0.74, null, 1, 0,0,0,1,0,0,1);
+              }
+              // Horizontal rectangular steel stirrup tie rings wrapping the rebar cage
+              const nRings = isLow ? 3 : 5;
+              for (let ri = 0; ri < nRings; ri++) {
+                const ry = -ph * 0.30 + (ri / (nRings - 1)) * (ph * 0.60);
+                drawCylLink(xfPt(b.pos, b.q, [-rxE, ry, -rzE]), xfPt(b.pos, b.q, [ rxE, ry, -rzE]), sDia*0.5, rCol, 0.68, 0.74);
+                drawCylLink(xfPt(b.pos, b.q, [-rxE, ry,  rzE]), xfPt(b.pos, b.q, [ rxE, ry,  rzE]), sDia*0.5, rCol, 0.68, 0.74);
+                drawCylLink(xfPt(b.pos, b.q, [-rxE, ry, -rzE]), xfPt(b.pos, b.q, [-rxE, ry,  rzE]), sDia*0.5, rCol, 0.68, 0.74);
+                drawCylLink(xfPt(b.pos, b.q, [ rxE, ry, -rzE]), xfPt(b.pos, b.q, [ rxE, ry,  rzE]), sDia*0.5, rCol, 0.68, 0.74);
+              }
+            }
+          } else if (!isSh) {
+            // Stage 2: pitch-dark interior shadow core visible strictly inside the narrow diagonal shear crack
+            drawG(boxGeo, b.pos, b.q, [pw * 0.88, ph * 0.92, pd * 0.88], [0.055,0.052,0.056], 0.99, 0.0, null, 1, 0, glow*0.2, 0, 1, 0, 0, 1);
+          }
+          // Render 4 jagged interlocking shards; progressively drop midL (Stage 5) & midR (Stage 6)!
+          const pieces = [pillarShards.top, pillarShards.bot];
+          if (dmg < 0.72) pieces.push(pillarShards.midL);
+          if (dmg < 0.85) pieces.push(pillarShards.midR);
+          for (const sh of pieces) {
+            const offW = Quat.rotVec(baseQ, [sh.off[0]*sep*pw, sh.off[1]*sep*ph*0.42, sh.off[2]*sep*pd]);
+            const tiltScale = 0.35 + t * 1.25;
+            const shQ = Quat.mul(baseQ, Quat.mul(qRotX(sh.tilt[0]*tiltScale), qRotZ(sh.tilt[2]*tiltScale)));
+            drawG(sh.geo, [b.pos[0]+offW[0], b.pos[1]+offW[1], b.pos[2]+offW[2]], shQ, b.size, m.tint, m.rough, m.metal, texObj, m.tile, dmg, glow, 0, 1, 0, m.bump * 1.25, 1);
+          }
+          // Spalled concrete rubble chunks pooling around the column footing!
+          if (!isSh && !isLow && dmg >= 0.42) {
+            const nChips = dmg >= 0.78 ? 5 : 3;
+            for (let ci = 0; ci < nChips; ci++) {
+              const ang = ci * 1.32 + (b.id % 5) * 0.7;
+              const rad = Math.max(pw, pd) * (0.64 + (ci % 2) * 0.24);
+              const cSz = 0.18 + (ci % 3) * 0.08 + (dmg > 0.78 ? 0.08 : 0);
+              drawG(ci % 2 === 0 ? rockGeo : rockGeo2, xfPt(b.pos, b.q, [Math.cos(ang)*rad, -ph*0.48 + cSz*0.35, Math.sin(ang)*rad]), Quat.mul(b.q, qYaw(ang)), [cSz*1.3, cSz*0.75, cSz*1.1], m.tint, 0.94, 0, texObj, 1, 0.45, 0, 0, 1, 0, 1.8, 1);
+            }
+          }
+        }
       } else if (isSplitMat && !b.protected && dmg >= 0.24) {
         // REAL 3D split-fractured block! Interlocking jagged shards physically separate & step-tilt with a dark inner crevice!
         const t = clamp((dmg - 0.24) / 0.76, 0, 1);
@@ -4499,8 +4608,8 @@
       } else {
         drawB(b.pos, b.q, b.size, m.tint, m.rough, m.metal, m.tex?TEX[m.tex]:null, m.tile, dmg, glow, 0, 1, b.protected?1:0, m.bump);
       }
-      // Exposed rusted rebar spikes popping out of heavily damaged concrete!
-      if (!isSh && !isLow && b.mat === 'concrete' && dmg > 0.56) {
+      // Exposed rusted rebar spikes popping out of heavily damaged non-pillar concrete slabs!
+      if (!isSh && !isLow && !isPillar && b.mat === 'concrete' && dmg > 0.56) {
         for (const ox of [-0.28, 0.28]) {
           drawG(cylGeo, xfPt(b.pos, b.q, [ox*b.size[0], 0.5*b.size[1]+0.16, 0]), b.q, [0.07, 0.52, 0.07], [0.46,0.20,0.12], 0.65, 0.72, null, 1, 0,0,0,1,0,0,1);
         }
@@ -4655,11 +4764,12 @@
         rawLook = [c4Op.pos[0] + Math.sin(c4Op.yaw)*12, 2.2, c4Op.pos[2] + Math.cos(c4Op.yaw)*12];
         fovDeg = fpvVertFov(122, asp);
       } else {
-        // Wide elevated 6x6 Impact Cannon sight clear above the striped barrel & X-cap muzzle!
+        // Wide elevated 6x6 Impact Cannon sight aligned cleanly with trunnion pivot!
         const gQ = qYaw(cannonRig.yaw);
         const pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
-        const eye = xfPt(cannonRig.pos, gQ, [0, 4.12, -2.25]);
-        const look = xfPt(cannonRig.pos, pitchQ, [0, 2.35, 20.0]);
+        const trunnion = [cannonRig.pos[0], 2.36, cannonRig.pos[2]];
+        const eye = xfPt(cannonRig.pos, gQ, [0, 3.92, -2.15]);
+        const look = xfPt(trunnion, pitchQ, [0, 0.25, 28.0]);
         cam.pos = [eye[0] + sx*0.24, eye[1] + sy*0.24, eye[2]];
         rawLook = look;
         fovDeg = fpvVertFov(120, asp);
@@ -4782,20 +4892,51 @@
 
   function fireCannonToward(tgt) {
     if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([0,5,0],'LOW FUEL!','#ef4444',15); return; }
-    cannonRig.yaw = Math.atan2(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]);
-    const hDist = Math.max(1, Math.hypot(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]));
-    cannonRig.pitch = clamp(Math.atan2(tgt[1]-2.36, hDist), -0.05, 0.68);
+    const trunnion = [cannonRig.pos[0], 2.36, cannonRig.pos[2]];
+    const yaw = Math.atan2(tgt[0] - trunnion[0], tgt[2] - trunnion[2]);
+    const spd = 56.0, g = 9.5;
+    const estPitch = clamp(Math.atan2(tgt[1] - trunnion[1], Math.max(0.5, Math.hypot(tgt[0]-trunnion[0], tgt[2]-trunnion[2]))), -0.15, 0.72);
+    let gQ = qYaw(yaw), pitchQ = Quat.mul(gQ, qRotX(-estPitch));
+    let start = xfPt(trunnion, pitchQ, [0, 0, 3.12]);
+    // Exact low-arc ballistic elevation from muzzle to target (compensates for gravity drop!)
+    const solveBallistic = (sPt) => {
+      const dx = tgt[0] - sPt[0], dy = tgt[1] - sPt[1], dz = tgt[2] - sPt[2];
+      const r = Math.hypot(dx, dz);
+      if (r < 0.8) {
+        const dVec = V3.norm([dx, dy, dz]);
+        return { theta: clamp(Math.asin(clamp(dVec[1], -0.9, 0.9)), -0.15, 0.72), vel: V3.scale(dVec, spd) };
+      }
+      const v2 = spd * spd, v4 = v2 * v2;
+      const disc = v4 - g * (g * r * r + 2 * dy * v2);
+      const theta = disc >= 0 ? Math.atan((v2 - Math.sqrt(disc)) / (g * r)) : 0.68;
+      const vh = spd * Math.cos(theta), vy = spd * Math.sin(theta);
+      return { theta, vel: [(dx / r) * vh, vy, (dz / r) * vh] };
+    };
+    let sol = solveBallistic(start);
+    // One refinement pass using the solved ballistic pitch so muzzle position matches the visual barrel exactly
+    const finalPitch = clamp(sol.theta, -0.15, 0.72);
+    pitchQ = Quat.mul(gQ, qRotX(-finalPitch));
+    start = xfPt(trunnion, pitchQ, [0, 0, 3.12]);
+    sol = solveBallistic(start);
+    cannonRig.yaw = yaw;
+    cannonRig.pitch = finalPitch;
     cannonRig.recoil = 0.45;
-    const gQ = qYaw(cannonRig.yaw), pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
-    const start = xfPt(cannonRig.pos, pitchQ, [0, 2.36, 3.12]);
     spawnParts(start, 'fire', 5, 0.55);
-    projectiles.push({ pos:start, vel:V3.scale(V3.norm(V3.sub(tgt,start)), 46), life:2.2 });
-    sfx.cannon(); shake=Math.max(shake,0.22); triggerHaptic('medium');
+    projectiles.push({ pos: start, vel: sol.vel, life: 2.6 });
+    sfx.cannon(); shake = Math.max(shake, 0.22); triggerHaptic('medium');
     consumeFuel(3.2);
   }
   function fireCannonForward() {
+    if (fpvMode && mode === 'demo') {
+      const r = canvas.getBoundingClientRect();
+      const { hit, o, d } = rayScene(r.left + r.width * 0.5, r.top + r.height * 0.5);
+      const tgt = hit ? hit.point : V3.add(o, V3.scale(d, 48));
+      fireCannonToward(tgt);
+      return;
+    }
     const gQ = qYaw(cannonRig.yaw), pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
-    const tgt = xfPt(cannonRig.pos, pitchQ, [0, 2.36, 34.0]);
+    const trunnion = [cannonRig.pos[0], 2.36, cannonRig.pos[2]];
+    const tgt = xfPt(trunnion, pitchQ, [0, 0, 32.0]);
     fireCannonToward(tgt);
   }
 
