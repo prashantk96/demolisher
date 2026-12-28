@@ -1687,50 +1687,10 @@
   let fpvMode = false;
   let followMode = true;
   let followZoom = 1.0;
-  const swipeLook = { yaw: 0, pitch: 0 };
-  const fpvLook = { yaw: 0, pitch: 0 };
-  function resetLookOffsets() {
-    swipeLook.yaw = 0; swipeLook.pitch = 0;
-    fpvLook.yaw = 0; fpvLook.pitch = 0;
-  }
   function fpvVertFov(targetHFovDeg, aspect, maxVFov = 95) {
     const hRad = targetHFovDeg * Math.PI / 180;
     const vRad = 2 * Math.atan(Math.tan(hRad * 0.5) / Math.max(1.1, aspect || 1.777));
     return clamp(vRad * 180 / Math.PI, 68, maxVFov);
-  }
-  function applyFpvLook(eye, look) {
-    if (Math.abs(fpvLook.yaw) < 1e-4 && Math.abs(fpvLook.pitch) < 1e-4) return look;
-    const dx = look[0] - eye[0], dy = look[1] - eye[1], dz = look[2] - eye[2];
-    const hLen = Math.hypot(dx, dz) || 1;
-    const len = Math.hypot(hLen, dy) || 1;
-    const basePitch = Math.atan2(dy, hLen);
-    const pitch = clamp(basePitch + fpvLook.pitch, -0.52, 0.62);
-    const cY = Math.cos(fpvLook.yaw), sY = Math.sin(fpvLook.yaw);
-    // Positive fpvLook.yaw rotates look direction clockwise (to the right) from top-down
-    const rx = (dx * cY - dz * sY) / hLen;
-    const rz = (dx * sY + dz * cY) / hLen;
-    const cP = Math.cos(pitch), sP = Math.sin(pitch);
-    return [eye[0] + rx * cP * len, eye[1] + sP * len, eye[2] + rz * cP * len];
-  }
-  function applySwipeLookToPose(pose) {
-    if (Math.abs(swipeLook.yaw) < 1e-4 && Math.abs(swipeLook.pitch) < 1e-4) return pose;
-    const ox = pose.pos[0] - pose.tgt[0];
-    const oy = pose.pos[1] - pose.tgt[1];
-    const oz = pose.pos[2] - pose.tgt[2];
-    const hDist = Math.hypot(ox, oz) || 1;
-    const dist = Math.hypot(hDist, oy) || 1;
-    const basePitch = Math.atan2(oy, hDist);
-    const pitch = clamp(basePitch + swipeLook.pitch, 0.04, 1.18);
-    const cY = Math.cos(swipeLook.yaw), sY = Math.sin(swipeLook.yaw);
-    const rx = (ox * cY - oz * sY) / hDist;
-    const rz = (ox * sY + oz * cY) / hDist;
-    const cP = Math.cos(pitch), sP = Math.sin(pitch);
-    pose.pos = [
-      pose.tgt[0] + rx * cP * dist,
-      Math.max(1.3, pose.tgt[1] + sP * dist),
-      pose.tgt[2] + rz * cP * dist,
-    ];
-    return pose;
   }
   function getFollowPose(t) {
     const z = clamp(followZoom, 0.55, 1.9);
@@ -1793,7 +1753,7 @@
         fov: 54,
       };
     }
-    return applySwipeLookToPose(pose);
+    return pose;
   }
   let nearStation = null;
   let worldLabelEls = {};
@@ -3187,7 +3147,6 @@
     fpvMode = false;
     followMode = true;
     followZoom = 1.0;
-    resetLookOffsets();
     cam.followPos = null; cam.followTgt = null;
     nearStation = null;
 
@@ -4528,7 +4487,7 @@
         rawLook = look;
         fovDeg = fpvVertFov(120, asp);
       }
-      camTargetPt = applyFpvLook(cam.pos, rawLook);
+      camTargetPt = rawLook;
     } else if (mode === 'demo' && followMode && !orbitMode) {
       // Unified AAA spring-damped Follow Camera (DEFAULT ON for player & every vehicle!)
       const fp = getFollowPose(tool);
@@ -4642,8 +4601,7 @@
   }
 
   const pts = new Map();
-  let pinchDist0 = 0, lastOne = null, isOrbit = false, toolDown = false;
-  let swipeStart = null, swipeMoved = false, wasMultiTouch = false;
+  let pinchDist0 = 0, lastOne = null, isOrbit = false, toolDown = false, wasMultiTouch = false;
 
   function fireCannonToward(tgt) {
     if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([0,5,0],'LOW FUEL!','#ef4444',15); return; }
@@ -4679,8 +4637,6 @@
       return;
     }
     lastOne = { x:e.clientX, y:e.clientY };
-    swipeStart = { x:e.clientX, y:e.clientY };
-    swipeMoved = false;
     wasMultiTouch = false;
     if (e.button === 2 || e.altKey || orbitMode) { isOrbit = true; return; }
 
@@ -4714,39 +4670,19 @@
         }
       }
       pinchDist0 = dist;
-      if (lastOne) {
-        const mdx = mid.x - lastOne.x, mdy = mid.y - lastOne.y;
-        if (followMode && !fpvMode && !orbitMode && mode === 'demo') {
-          swipeLook.yaw = wrapAngle(swipeLook.yaw - mdx * 0.0075);
-          swipeLook.pitch = clamp(swipeLook.pitch + mdy * 0.006, -0.26, 0.72);
-        } else {
-          cam.tYaw -= mdx * 0.008;
-          cam.tPitch = clamp(cam.tPitch + mdy * 0.007, 0.05, 1.38);
-        }
+      if (lastOne && !(followMode && !fpvMode && !orbitMode && mode === 'demo')) {
+        cam.tYaw -= (mid.x - lastOne.x) * 0.008;
+        cam.tPitch = clamp(cam.tPitch + (mid.y - lastOne.y) * 0.007, 0.05, 1.38);
       }
       lastOne = mid;
       return;
     }
-    if (lastOne && (isOrbit || (toolDown && mode === 'demo'))) {
-      const dx = e.clientX - lastOne.x, dy = e.clientY - lastOne.y;
-      if (swipeStart && !swipeMoved && Math.hypot(e.clientX - swipeStart.x, e.clientY - swipeStart.y) > 8) {
-        swipeMoved = true;
-      }
-      if (isOrbit || swipeMoved) {
-        const sens = cfg.sensitivity || 1.0;
-        if (mode === 'demo' && fpvMode) {
-          fpvLook.yaw = clamp(fpvLook.yaw - dx * 0.0075 * sens, -1.65, 1.65);
-          fpvLook.pitch = clamp(fpvLook.pitch + dy * 0.0065 * sens, -0.48, 0.58);
-        } else if (mode === 'demo' && followMode && !orbitMode) {
-          swipeLook.yaw = wrapAngle(swipeLook.yaw - dx * 0.0075 * sens);
-          swipeLook.pitch = clamp(swipeLook.pitch + dy * 0.0060 * sens, -0.26, 0.72);
-        } else {
-          cam.tYaw -= dx * 0.0075 * sens;
-          cam.tPitch = clamp(cam.tPitch + dy * 0.0065 * sens, 0.05, 1.38);
-        }
-        lastOne = { x:e.clientX, y:e.clientY };
-        return;
-      }
+    if (isOrbit && lastOne) {
+      const sens = cfg.sensitivity || 1.0;
+      cam.tYaw -= (e.clientX - lastOne.x) * 0.0075 * sens;
+      cam.tPitch = clamp(cam.tPitch + (e.clientY - lastOne.y) * 0.0065 * sens, 0.05, 1.38);
+      lastOne = { x:e.clientX, y:e.clientY };
+      return;
     }
     lastOne = { x:e.clientX, y:e.clientY };
     if (mode === 'build') {
@@ -4758,7 +4694,7 @@
     }
   });
   function endPt(e) {
-    const wasTap = toolDown && !isOrbit && !swipeMoved && !wasMultiTouch && mode === 'demo';
+    const wasTap = toolDown && !isOrbit && !wasMultiTouch && mode === 'demo';
     pts.delete(e.pointerId);
     if (wasTap && (tool === 'cannon' || tool === 'c4')) {
       if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([0,5,0],'LOW FUEL!','#ef4444',15); }
@@ -4776,7 +4712,7 @@
       }
     }
     if (pts.size < 2) pinchDist0 = 0;
-    if (pts.size === 0) { isOrbit=false; toolDown=false; swipeStart=null; swipeMoved=false; wasMultiTouch=false; crane.dragging=false; dozer.active=false; }
+    if (pts.size === 0) { isOrbit=false; toolDown=false; wasMultiTouch=false; crane.dragging=false; dozer.active=false; }
   }
   canvas.addEventListener('pointerup', endPt);
   canvas.addEventListener('pointercancel', endPt);
@@ -4950,13 +4886,13 @@
     }
   }
   const FPV_LABELS = {
-    onFoot:  'WIDE FPV • WALK & SWIPE TO LOOK',
-    jcb:     'JCB WIDE FPV • DRIVE • BOOM • SWIPE LOOK',
-    breaker: 'BREAKER WIDE FPV • DRIVE • AIM • SWIPE LOOK',
-    dozer:   'DOZER WIDE FPV • DRIVE • BLADE • SWIPE LOOK',
-    ball:    'CRANE WIDE FPV • SLEW • BALL • SWIPE LOOK',
-    cannon:  'CANNON WIDE FPV • AIM • TAP/FIRE • SWIPE',
-    c4:      'BLASTER WIDE FPV • WALK • SWIPE TO LOOK',
+    onFoot:  'WIDE FPV • WALK TO ANY TOOL',
+    jcb:     'JCB WIDE FPV • DRIVE • BOOM & BUCKET',
+    breaker: 'BREAKER WIDE FPV • DRIVE • BOOM & AIM',
+    dozer:   'DOZER WIDE FPV • DRIVE • BLADE & ANGLE',
+    ball:    'CRANE WIDE FPV • SLEW • CABLE & SWAY',
+    cannon:  'CANNON WIDE FPV • AIM • TAP OR FIRE',
+    c4:      'BLASTER WIDE FPV • WALK & PLANT C4',
   };
   function updateFpvUI() {
     const show = fpvMode && mode === 'demo';
@@ -5120,7 +5056,6 @@
   }
   function setTool(t, opts={}) {
     tool = t; orbitMode = false;
-    resetLookOffsets();
     document.getElementById('orbitBtn').classList.remove('alt');
     document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool===t));
     // Align JCB cab with tracks upon boarding so ▲ FWD NEVER moves sideways!
@@ -5198,13 +5133,11 @@
   document.getElementById('fpvBtn').onclick = () => {
     sfx.unlock(); userInteracted = true;
     fpvMode = !fpvMode;
-    resetLookOffsets();
     if (!fpvMode) { followMode = true; orbitMode = false; document.getElementById('orbitBtn').classList.remove('alt'); cam.followPos = null; cam.followTgt = null; }
     updateFpvUI();
   };
   document.getElementById('camBtn').onclick = () => {
     userInteracted = true; fpvMode = false; followMode = false; orbitMode = false;
-    resetLookOffsets();
     document.getElementById('orbitBtn').classList.remove('alt');
     cam.followPos = null; cam.followTgt = null;
     updateFpvUI();
@@ -5215,7 +5148,6 @@
   };
   document.getElementById('orbitBtn').onclick = () => {
     orbitMode = !orbitMode;
-    resetLookOffsets();
     if (orbitMode) { fpvMode = false; cam.followPos = null; cam.followTgt = null; }
     else { followMode = true; cam.followPos = null; cam.followTgt = null; }
     document.getElementById('orbitBtn').classList.toggle('alt', orbitMode);
