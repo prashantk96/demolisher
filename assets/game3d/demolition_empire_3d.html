@@ -89,23 +89,26 @@
       position: fixed; bottom: 60px; left: 10px; z-index: 13;
       display: flex; gap: 4px;
     }
-    /* Ultra-clean unobstructed FPV corner reticle brackets (maximum windshield clarity!) */
+    /* Ultra-clean unobstructed edge-hugging FPV reticle (maximum wide view window!) */
     #fpvOverlay {
       pointer-events: none; position: fixed; inset: 0; z-index: 7; display: none;
     }
     #fpvOverlay.show { display: block; }
     #fpvOverlay .strut {
-      position: absolute; width: 28px; height: 28px; background: none; box-shadow: none;
-      border-color: rgba(251,191,36,0.45); border-style: solid; border-width: 0;
+      position: absolute; width: 18px; height: 18px; background: none; box-shadow: none;
+      border-color: rgba(251,191,36,0.34); border-style: solid; border-width: 0;
     }
-    #fpvOverlay .strut-l { top: 56px; left: 12px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 6px; }
-    #fpvOverlay .strut-r { top: 56px; right: 12px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 6px; }
-    #fpvOverlay .strut-t { bottom: 60px; left: 12px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 6px; }
+    #fpvOverlay .strut-l { top: 44px; left: 8px; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 4px; }
+    #fpvOverlay .strut-r { top: 44px; right: 8px; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 4px; }
+    #fpvOverlay .strut-t { bottom: 48px; left: 8px; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 4px; }
     #fpvOverlay .dash {
-      position: absolute; bottom: 60px; right: 12px; width: 28px; height: 28px;
-      background: none; border-bottom: 2px solid rgba(251,191,36,0.45); border-right: 2px solid rgba(251,191,36,0.45);
-      border-bottom-right-radius: 6px; transform: none;
+      position: absolute; bottom: 48px; right: 8px; width: 18px; height: 18px;
+      background: none; border-bottom: 1.5px solid rgba(251,191,36,0.34); border-right: 1.5px solid rgba(251,191,36,0.34);
+      border-bottom-right-radius: 4px; transform: none;
     }
+    body.in-fpv #camStrip { bottom: 46px; left: 8px; opacity: 0.86; transform: scale(0.92); transform-origin: bottom left; }
+    body.in-fpv #bottomBar { padding: 3px 6px; bottom: 4px; transform: translateX(-50%) scale(0.90); opacity: 0.86; }
+    body.in-fpv .cab-pad { bottom: 48px; }
     #worldLabels { pointer-events: none; position: fixed; inset: 0; overflow: hidden; z-index: 6; }
     .wlbl {
       position: absolute; transform: translate(-50%, -100%);
@@ -138,23 +141,23 @@
       50% { transform: translateY(-50%) scale(1.05); }
     }
     #fpvTag {
-      position: fixed; top: 52px; left: 12px; z-index: 12;
-      padding: 4px 10px; border-radius: 9px; font-size: 10px; font-weight: 900;
-      letter-spacing: 0.9px; color: #fbbf24;
-      background: rgba(11,15,24,0.82); border: 1px solid rgba(245,158,11,0.55);
+      position: fixed; top: 44px; left: 10px; z-index: 12;
+      padding: 2px 8px; border-radius: 7px; font-size: 9px; font-weight: 900;
+      letter-spacing: 0.7px; color: #fbbf24; opacity: 0.78;
+      background: rgba(11,15,24,0.68); border: 1px solid rgba(245,158,11,0.40);
       display: none; pointer-events: none;
     }
-    #fpvTag.show { display: flex; align-items: center; gap: 6px; }
+    #fpvTag.show { display: flex; align-items: center; gap: 5px; }
     #fpvCross {
       position: fixed; left: 50%; top: 48%; transform: translate(-50%,-50%);
-      width: 46px; height: 46px; border: 1.5px solid rgba(251,191,36,0.75); border-radius: 50%;
+      width: 34px; height: 34px; border: 1.5px solid rgba(251,191,36,0.62); border-radius: 50%;
       pointer-events: none; z-index: 8; display: none;
     }
     #fpvCross::before, #fpvCross::after {
-      content: ''; position: absolute; background: rgba(251,191,36,0.85);
+      content: ''; position: absolute; background: rgba(251,191,36,0.72);
     }
-    #fpvCross::before { left: 50%; top: -8px; bottom: -8px; width: 1.5px; transform: translateX(-50%); }
-    #fpvCross::after  { top: 50%; left: -8px; right: -8px; height: 1.5px; transform: translateY(-50%); }
+    #fpvCross::before { left: 50%; top: -6px; bottom: -6px; width: 1.5px; transform: translateX(-50%); }
+    #fpvCross::after  { top: 50%; left: -6px; right: -6px; height: 1.5px; transform: translateY(-50%); }
     #fpvCross.show { display: block; }
     /* Dual-side Multitouch Cab Controls (Drive on Left, Boom/Action on Right) */
     .cab-pad {
@@ -334,7 +337,6 @@
 
   <div id="camStrip">
     <button class="btn glass" id="fpvBtn" title="Toggle First-Person Operator View">👁 FPV</button>
-    <button class="btn glass alt" id="followBtn" title="Toggle Smooth Follow Camera">🎯 Follow</button>
     <button class="btn glass" id="camBtn" title="Cycle 3D Camera Angle">🎥 Hero</button>
     <button class="btn glass" id="orbitBtn" title="Toggle 1-Finger Orbit">🧭 Orbit</button>
     <button class="btn glass" id="slowBtn" title="Bullet Time Slow-Mo">⏱ 1×</button>
@@ -3583,40 +3585,40 @@
     let camTargetPt = [cam.target[0]+sx*0.5, cam.target[1]+sy*0.5, cam.target[2]];
     let fovDeg = 48;
     if (fpvMode && mode === 'demo') {
-      fovDeg = 66;
+      fovDeg = 76;
       if (tool === 'onFoot') {
         const mv = player.moveAmt || 0;
         const headDip = mv > 0.01 ? (0.5 - 0.5 * Math.cos(player.walkPhase * 2.0)) * 0.028 * mv : 0;
-        const eye = [player.pos[0], 1.78 - headDip, player.pos[2]];
+        const eye = [player.pos[0], 1.80 - headDip, player.pos[2]];
         cam.pos = [eye[0] + sx*0.18, eye[1] + sy*0.18, eye[2]];
-        camTargetPt = [player.pos[0] + Math.sin(player.yaw)*12, 1.95 - headDip * 0.4, player.pos[2] + Math.cos(player.yaw)*12];
-        fovDeg = 66;
+        camTargetPt = [player.pos[0] + Math.sin(player.yaw)*12, 1.98 - headDip * 0.4, player.pos[2] + Math.cos(player.yaw)*12];
+        fovDeg = 76;
       } else if (tool === 'jcb') {
         const cQ = qYaw(excavator.cabYaw);
         const hOrigin = xfPt(excavator.pos, cQ, [0, 1.56, 0]);
-        const eye = xfPt(hOrigin, cQ, [-0.60, 1.62, 0.92]);
-        const look = xfPt(hOrigin, cQ, [0.24, 1.05 + Math.sin(excavator.boomA) * 3.8, 13.5]);
-        cam.pos = [eye[0] + sx*0.24, Math.max(2.0, eye[1] + sy*0.24), eye[2]];
+        const eye = xfPt(hOrigin, cQ, [-0.56, 1.72, 1.08]);
+        const look = xfPt(hOrigin, cQ, [0.22, 1.15 + Math.sin(excavator.boomA) * 3.8, 13.5]);
+        cam.pos = [eye[0] + sx*0.24, Math.max(2.1, eye[1] + sy*0.24), eye[2]];
         camTargetPt = [look[0], Math.max(0.9, look[1]), look[2]];
-        fovDeg = 66;
+        fovDeg = 78;
       } else if (tool === 'breaker') {
         const rQ = qYaw(breakerRig.yaw);
-        const eye = xfPt(breakerRig.pos, rQ, [-0.15, 2.28, -0.05]);
-        const look = xfPt(breakerRig.pos, rQ, [0.0, 1.25 + Math.sin(breakerRig.boomA)*3.0, 12.0]);
-        cam.pos = [eye[0] + sx*0.22, Math.max(1.8, eye[1] + sy*0.22), eye[2]];
+        const eye = xfPt(breakerRig.pos, rQ, [-0.15, 2.38, 0.12]);
+        const look = xfPt(breakerRig.pos, rQ, [0.0, 1.30 + Math.sin(breakerRig.boomA)*3.0, 12.0]);
+        cam.pos = [eye[0] + sx*0.22, Math.max(1.9, eye[1] + sy*0.22), eye[2]];
         camTargetPt = [look[0], Math.max(0.8, look[1]), look[2]];
-        fovDeg = 66;
+        fovDeg = 78;
       } else if (tool === 'dozer') {
         const dq = qYaw(-dozer.yaw);
-        const eye = xfPt(dozer.pos, dq, [-0.28, 3.42, 0]);
-        const look = xfPt(dozer.pos, dq, [14.0, 1.65 + dozer.bladeY * 0.5, 0]);
-        cam.pos = [eye[0] + sx*0.24, Math.max(2.1, eye[1] + sy*0.24), eye[2]];
+        const eye = xfPt(dozer.pos, dq, [-0.18, 3.55, 0.0]);
+        const look = xfPt(dozer.pos, dq, [14.0, 1.75 + dozer.bladeY * 0.5, 0]);
+        cam.pos = [eye[0] + sx*0.24, Math.max(2.2, eye[1] + sy*0.24), eye[2]];
         camTargetPt = [look[0], look[1], look[2]];
-        fovDeg = 66;
+        fovDeg = 78;
       } else if (tool === 'ball') {
         const jq = qYaw(-crane.jibYaw);
         const cCab = [CRANE_BASE[0], 3.15, CRANE_BASE[2]];
-        const eye = xfPt(cCab, jq, [2.25, 0.55, 2.25]);
+        const eye = xfPt(cCab, jq, [2.45, 0.85, 2.55]);
         const jibEnd = [CRANE_BASE[0] + Math.cos(crane.jibYaw)*CRANE_TIP_R, CRANE_TIP_Y, CRANE_BASE[2] + Math.sin(crane.jibYaw)*CRANE_TIP_R];
         cam.pos = [eye[0] + sx*0.22, eye[1] + sy*0.22, eye[2]];
         camTargetPt = [
@@ -3624,24 +3626,24 @@
           jibEnd[1]*0.25 + crane.ballPos[1]*0.75,
           jibEnd[2]*0.32 + crane.ballPos[2]*0.68,
         ];
-        fovDeg = 64;
+        fovDeg = 76;
       } else if (tool === 'c4') {
-        const eye = [c4Op.pos[0], 1.88, c4Op.pos[2]];
+        const eye = [c4Op.pos[0], 1.90, c4Op.pos[2]];
         cam.pos = [eye[0] + sx*0.20, eye[1] + sy*0.20, eye[2]];
         camTargetPt = [c4Op.pos[0] + Math.sin(c4Op.yaw)*12, 2.2, c4Op.pos[2] + Math.cos(c4Op.yaw)*12];
-        fovDeg = 66;
+        fovDeg = 76;
       } else {
-        // Elevated 6x6 Impact Cannon sight clear above the striped barrel & X-cap muzzle!
+        // Wide elevated 6x6 Impact Cannon sight clear above the striped barrel & X-cap muzzle!
         const gQ = qYaw(cannonRig.yaw);
         const pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
-        const eye = xfPt(cannonRig.pos, gQ, [0, 3.85, -1.75]);
+        const eye = xfPt(cannonRig.pos, gQ, [0, 4.05, -1.85]);
         const look = xfPt(cannonRig.pos, pitchQ, [0, 2.35, 20.0]);
         cam.pos = [eye[0] + sx*0.24, eye[1] + sy*0.24, eye[2]];
         camTargetPt = look;
-        fovDeg = 60;
+        fovDeg = 74;
       }
-    } else if (mode === 'demo' && followMode && userInteracted && !orbitMode) {
-      // Unified AAA spring-damped Follow Camera for on-foot player AND every vehicle!
+    } else if (mode === 'demo' && followMode && !orbitMode) {
+      // Unified AAA spring-damped Follow Camera (DEFAULT ON for player & every vehicle!)
       const fp = getFollowPose(tool);
       if (!cam.followPos) { cam.followPos = fp.pos.slice(); cam.followTgt = fp.tgt.slice(); }
       const fl = 1.0 - Math.exp(-8.5 * Math.min(0.05, Math.max(0.004, frameDt || 1/60)));
@@ -3657,7 +3659,8 @@
       cam.pos = [cam.target[0]+Math.cos(cam.pitch)*Math.sin(cam.yaw)*cam.dist+sx, Math.max(1.2,cam.target[1]+Math.sin(cam.pitch)*cam.dist+sy), cam.target[2]+Math.cos(cam.pitch)*Math.cos(cam.yaw)*cam.dist];
     }
     const view = m4Look(cam.pos, camTargetPt);
-    cam.vp = m4Mul(m4Persp(fovDeg*Math.PI/180, w/h, 0.45, 220), view);
+    const nearP = (fpvMode && mode === 'demo') ? 0.25 : 0.45;
+    cam.vp = m4Mul(m4Persp(fovDeg*Math.PI/180, w/h, nearP, 220), view);
     cam.invVP = m4Inv(cam.vp); cam.right=[view[0],view[4],view[8]]; cam.up=[view[1],view[5],view[9]];
 
     gl.disable(gl.DEPTH_TEST); gl.useProgram(skyProg);
@@ -3955,6 +3958,7 @@
   };
   function updateFpvUI() {
     const show = fpvMode && mode === 'demo';
+    if (document.body && document.body.classList) document.body.classList.toggle('in-fpv', show);
     document.getElementById('fpvOverlay').classList.toggle('show', show && tool !== 'onFoot' && tool !== 'cannon');
     document.getElementById('fpvCross').classList.toggle('show', show && (tool === 'cannon' || tool === 'c4' || tool === 'breaker'));
     document.getElementById('fpvTag').classList.toggle('show', show);
@@ -3962,8 +3966,6 @@
     const fb = document.getElementById('fpvBtn');
     fb.classList.toggle('alt', fpvMode);
     fb.textContent = fpvMode ? '🎥 3rd' : '👁 FPV';
-    const folB = document.getElementById('followBtn');
-    if (folB) folB.classList.toggle('alt', followMode && !fpvMode && !orbitMode && mode === 'demo');
   }
   function mkHoldBtn(label, sub, key, val, extraCls='') {
     const b = document.createElement('button');
@@ -4181,21 +4183,7 @@
   document.getElementById('fpvBtn').onclick = () => {
     sfx.unlock(); userInteracted = true;
     fpvMode = !fpvMode;
-    if (!fpvMode) { cam.followPos = null; cam.followTgt = null; }
-    updateFpvUI();
-  };
-  document.getElementById('followBtn').onclick = () => {
-    sfx.unlock(); userInteracted = true;
-    followMode = !followMode;
-    if (followMode) {
-      fpvMode = false; orbitMode = false;
-      document.getElementById('orbitBtn').classList.remove('alt');
-      cam.followPos = null; cam.followTgt = null;
-      const fp = getFollowPose(tool);
-      spawnPopup([fp.tgt[0], fp.tgt[1] + 1.8, fp.tgt[2]], 'FOLLOW CAM ON', '#38bdf8', 13);
-    } else {
-      cam.followPos = null; cam.followTgt = null;
-    }
+    if (!fpvMode) { followMode = true; orbitMode = false; document.getElementById('orbitBtn').classList.remove('alt'); cam.followPos = null; cam.followTgt = null; }
     updateFpvUI();
   };
   document.getElementById('camBtn').onclick = () => {
@@ -4211,6 +4199,7 @@
   document.getElementById('orbitBtn').onclick = () => {
     orbitMode = !orbitMode;
     if (orbitMode) { fpvMode = false; cam.followPos = null; cam.followTgt = null; }
+    else { followMode = true; cam.followPos = null; cam.followTgt = null; }
     document.getElementById('orbitBtn').classList.toggle('alt', orbitMode);
     updateFpvUI();
   };
