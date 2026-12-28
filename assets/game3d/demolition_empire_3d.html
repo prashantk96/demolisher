@@ -2,9 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Demolition Empire 3D</title>
   <style>
+    :root {
+      --sa-l: 0px; --sa-t: 0px; --sa-r: 0px; --sa-b: 0px;
+      --safe-l: max(var(--sa-l), env(safe-area-inset-left, 0px));
+      --safe-t: max(var(--sa-t), env(safe-area-inset-top, 0px));
+      --safe-r: max(var(--sa-r), env(safe-area-inset-right, 0px));
+      --safe-b: max(var(--sa-b), env(safe-area-inset-bottom, 0px));
+    }
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
@@ -39,13 +46,13 @@
       border: 1px solid rgba(255,255,255,0.14);
     }
     #topBadge {
-      position: fixed; top: 10px; left: 10px; z-index: 12;
+      position: fixed; top: calc(10px + var(--safe-t)); left: calc(10px + var(--safe-l)); z-index: 12;
       display: flex; align-items: center; gap: 8px;
       padding: 5px 10px; border-radius: 11px; font-size: 11px; font-weight: 800;
       pointer-events: none;
     }
     #comboBadge {
-      position: fixed; top: 52px; left: 50%; transform: translateX(-50%) scale(0.85);
+      position: fixed; top: calc(52px + var(--safe-t)); left: 50%; transform: translateX(-50%) scale(0.85);
       z-index: 14; padding: 4px 12px; border-radius: 999px;
       background: linear-gradient(90deg, #f59e0b, #ef4444);
       color: #0b0f18; font-weight: 900; font-size: 12px; letter-spacing: 0.8px;
@@ -55,7 +62,7 @@
     }
     #comboBadge.show { opacity: 1; transform: translateX(-50%) scale(1); }
     #detonateFloat {
-      position: fixed; top: 56px; right: 12px; z-index: 16;
+      position: fixed; top: calc(56px + var(--safe-t)); right: calc(12px + var(--safe-r)); z-index: 16;
       padding: 9px 14px; border-radius: 12px;
       background: #dc2626; color: #fff; font-weight: 900; font-size: 12px;
       border: 1.5px solid rgba(254,202,202,0.8);
@@ -68,9 +75,9 @@
       50% { box-shadow: 0 0 0 10px rgba(239,68,68,0); }
     }
     #bottomBar {
-      position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+      position: fixed; bottom: calc(10px + var(--safe-b)); left: 50%; transform: translateX(-50%);
       z-index: 15; display: flex; align-items: center; gap: 5px;
-      padding: 5px; border-radius: 14px; max-width: calc(100vw - 20px);
+      padding: 5px; border-radius: 14px; max-width: calc(100vw - 20px - var(--safe-l) - var(--safe-r));
       overflow-x: auto; scrollbar-width: none;
     }
     #bottomBar::-webkit-scrollbar { display: none; }
@@ -86,7 +93,7 @@
     .btn.build-active { background: #22c55e; color: #052e16; border-color: #86efac; }
     .sep { width: 1px; height: 22px; background: rgba(255,255,255,0.15); flex-shrink: 0; }
     #camStrip {
-      position: fixed; bottom: 60px; left: 10px; z-index: 13;
+      position: fixed; bottom: calc(60px + var(--safe-b)); left: calc(10px + var(--safe-l)); z-index: 13;
       display: flex; gap: 4px;
     }
     /* Ultra-clean unobstructed edge-hugging FPV reticle (maximum wide view window!) */
@@ -98,18 +105,18 @@
       position: absolute; width: 18px; height: 18px; background: none; box-shadow: none;
       border-color: rgba(251,191,36,0.34); border-style: solid; border-width: 0;
     }
-    #fpvOverlay .strut-l { top: 44px; left: 8px; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 4px; }
-    #fpvOverlay .strut-r { top: 44px; right: 8px; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 4px; }
-    #fpvOverlay .strut-t { bottom: 48px; left: 8px; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 4px; }
+    #fpvOverlay .strut-l { top: calc(44px + var(--safe-t)); left: calc(8px + var(--safe-l)); border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 4px; }
+    #fpvOverlay .strut-r { top: calc(44px + var(--safe-t)); right: calc(8px + var(--safe-r)); border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 4px; }
+    #fpvOverlay .strut-t { bottom: calc(48px + var(--safe-b)); left: calc(8px + var(--safe-l)); border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 4px; }
     #fpvOverlay .dash {
-      position: absolute; bottom: 48px; right: 8px; width: 18px; height: 18px;
+      position: absolute; bottom: calc(48px + var(--safe-b)); right: calc(8px + var(--safe-r)); width: 18px; height: 18px;
       background: none; border-bottom: 1.5px solid rgba(251,191,36,0.34); border-right: 1.5px solid rgba(251,191,36,0.34);
       border-bottom-right-radius: 4px; transform: none;
     }
-    body.in-fpv #camStrip { bottom: 46px; left: 8px; opacity: 0.86; transform: scale(0.88); transform-origin: bottom left; }
-    body.in-fpv #bottomBar { padding: 3px 6px; bottom: 4px; transform: translateX(-50%) scale(0.88); opacity: 0.86; }
-    body.in-fpv #cabLeft { left: 8px; bottom: 82px; gap: 4px; }
-    body.in-fpv #cabRight { right: 8px; bottom: 46px; gap: 4px; }
+    body.in-fpv #camStrip { bottom: calc(46px + var(--safe-b)); left: calc(8px + var(--safe-l)); opacity: 0.86; transform: scale(0.88); transform-origin: bottom left; }
+    body.in-fpv #bottomBar { padding: 3px 6px; bottom: calc(4px + var(--safe-b)); transform: translateX(-50%) scale(0.88); opacity: 0.86; }
+    body.in-fpv #cabLeft { left: calc(8px + var(--safe-l)); bottom: calc(82px + var(--safe-b)); gap: 4px; }
+    body.in-fpv #cabRight { right: calc(8px + var(--safe-r)); bottom: calc(46px + var(--safe-b)); gap: 4px; }
     body.in-fpv .cab-row { gap: 4px; }
     body.in-fpv .joy-wrap { width: 100px; height: 100px; }
     body.in-fpv .joy-ring { width: 56px; height: 56px; }
@@ -128,7 +135,7 @@
     .wlbl.unlocked { background: rgba(14, 116, 144, 0.88); color: #cffafe; border-color: rgba(56,189,248,0.8); }
     .wlbl.ad { background: rgba(120, 53, 15, 0.90); color: #fde68a; border-color: rgba(251,191,36,0.82); }
     #nearPrompt {
-      position: fixed; right: 16px; top: 52%; transform: translateY(-50%) scale(0.92);
+      position: fixed; right: calc(16px + var(--safe-r)); top: 52%; transform: translateY(-50%) scale(0.92);
       z-index: 18; padding: 11px 16px; border-radius: 14px;
       font-size: 13px; font-weight: 900; letter-spacing: 0.4px;
       display: none; align-items: center; gap: 7px; cursor: pointer;
@@ -147,7 +154,7 @@
       50% { transform: translateY(-50%) scale(1.05); }
     }
     #fpvTag {
-      position: fixed; top: 44px; left: 10px; z-index: 12;
+      position: fixed; top: calc(44px + var(--safe-t)); left: calc(10px + var(--safe-l)); z-index: 12;
       padding: 2px 8px; border-radius: 7px; font-size: 9px; font-weight: 900;
       letter-spacing: 0.7px; color: #fbbf24; opacity: 0.78;
       background: rgba(11,15,24,0.68); border: 1px solid rgba(245,158,11,0.40);
@@ -167,7 +174,7 @@
     #fpvCross.show { display: block; }
     /* Remaining pieces indicator (>=70% complete) */
     #remBadge {
-      position: fixed; top: 44px; left: 50%; transform: translateX(-50%); z-index: 15;
+      position: fixed; top: calc(44px + var(--safe-t)); left: 50%; transform: translateX(-50%); z-index: 15;
       padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 900;
       letter-spacing: 0.6px; color: #fef3c7; white-space: nowrap;
       background: rgba(180, 83, 9, 0.90); border: 1.5px solid #fbbf24;
@@ -200,12 +207,12 @@
     }
     /* Dual-side Multitouch Cab Controls (Drive on Left, Boom/Action on Right) */
     .cab-pad {
-      position: fixed; bottom: 64px; z-index: 16;
+      position: fixed; bottom: calc(64px + var(--safe-b)); z-index: 16;
       display: none; flex-direction: column; gap: 6px;
     }
     .cab-pad.show { display: flex; }
-    #cabLeft { left: 12px; bottom: 102px; }
-    #cabRight { right: 12px; bottom: 64px; align-items: flex-end; }
+    #cabLeft { left: calc(12px + var(--safe-l)); bottom: calc(102px + var(--safe-b)); }
+    #cabRight { right: calc(12px + var(--safe-r)); bottom: calc(64px + var(--safe-b)); align-items: flex-end; }
     .cab-row { display: flex; gap: 6px; }
     .cbtn {
       width: 50px; height: 44px; border-radius: 12px;
@@ -3392,7 +3399,18 @@
     Object.keys(ctrl).forEach(k => ctrl[k] = 0);
     if (cfg.adTurboActive) spawnPopup([0, 8, 0], 'TURBO +25% POWER!', '#fbbf24', 15);
     spawnPopup([player.pos[0], 2.9, player.pos[2]], 'WALK TO A TOOL!', '#34d399', 14);
+    if (cfg.safeArea) applySafeArea(cfg.safeArea.left, cfg.safeArea.top, cfg.safeArea.right, cfg.safeArea.bottom);
     sendHud();
+  }
+
+  function applySafeArea(l, t, r, b) {
+    const root = document.documentElement;
+    if (!root || !root.style || typeof root.style.setProperty !== 'function') return;
+    const px = v => `${Math.max(0, Math.round(Number(v) || 0))}px`;
+    root.style.setProperty('--sa-l', px(l));
+    root.style.setProperty('--sa-t', px(t));
+    root.style.setProperty('--sa-r', px(r));
+    root.style.setProperty('--sa-b', px(b));
   }
 
   // Expose Flutter bridge API
@@ -3402,6 +3420,7 @@
     resetMission: () => loadMission(cfg),
     setSound: (v) => { sfx.enabled = !!v; },
     setQuality: (q) => { cfg.quality = q || 'high'; },
+    setSafeArea: (l, t, r, b) => applySafeArea(l, t, r, b),
     finishEarly: () => completeMission(true),
     grantAdUnlock: (item) => {
       if (item === 'fuelRefill') {

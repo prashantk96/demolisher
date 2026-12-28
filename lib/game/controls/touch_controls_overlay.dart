@@ -31,9 +31,10 @@ class TouchControlsOverlay extends StatelessWidget {
     final isExcavator = activeMachine == MachineType.excavator;
     return IgnorePointer(
       ignoring: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-        child: Row(
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -180,6 +181,7 @@ class TouchControlsOverlay extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

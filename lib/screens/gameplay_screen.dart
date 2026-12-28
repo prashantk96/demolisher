@@ -45,6 +45,8 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
   int _earnedCash = 0;
   int _bestCombo = 0;
   bool _doubleClaimed = false;
+  double _safeL = 0, _safeT = 0, _safeR = 0, _safeB = 0;
+  String _lastSafeKey = '';
 
   @override
   void initState() {
@@ -157,7 +159,20 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
       'adTurboActive': turboActive,
       'initialTool': mach.name,
       'recommendedTool': m.recommendedTool,
+      'safeArea': {
+        'left': _safeL.round(),
+        'top': _safeT.round(),
+        'right': _safeR.round(),
+        'bottom': _safeB.round(),
+      },
     };
+  }
+
+  void _pushSafeAreaTo3D() {
+    final wc = _webCtrl;
+    if (wc == null) return;
+    final l = _safeL.round(), t = _safeT.round(), r = _safeR.round(), b = _safeB.round();
+    wc.runJavaScript('window.EmpireEngine && window.EmpireEngine.setSafeArea($l,$t,$r,$b);');
   }
 
   void _pushMissionTo3D() {
@@ -300,6 +315,19 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
   @override
   Widget build(BuildContext context) {
     final target = widget.mission.destructionTargetPct;
+    final pad = MediaQuery.paddingOf(context);
+    final vpad = MediaQuery.viewPaddingOf(context);
+    _safeL = pad.left > vpad.left ? pad.left : vpad.left;
+    _safeT = pad.top > vpad.top ? pad.top : vpad.top;
+    _safeR = pad.right > vpad.right ? pad.right : vpad.right;
+    _safeB = pad.bottom > vpad.bottom ? pad.bottom : vpad.bottom;
+    final safeKey = '${_safeL.round()}_${_safeT.round()}_${_safeR.round()}_${_safeB.round()}';
+    if (!_use2D && _webReady && safeKey != _lastSafeKey) {
+      _lastSafeKey = safeKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pushSafeAreaTo3D();
+      });
+    }
     return Scaffold(
       backgroundColor: const Color(0xFF090C12),
       body: Stack(
