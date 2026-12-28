@@ -106,9 +106,15 @@
       background: none; border-bottom: 1.5px solid rgba(251,191,36,0.34); border-right: 1.5px solid rgba(251,191,36,0.34);
       border-bottom-right-radius: 4px; transform: none;
     }
-    body.in-fpv #camStrip { bottom: 46px; left: 8px; opacity: 0.86; transform: scale(0.92); transform-origin: bottom left; }
-    body.in-fpv #bottomBar { padding: 3px 6px; bottom: 4px; transform: translateX(-50%) scale(0.90); opacity: 0.86; }
-    body.in-fpv .cab-pad { bottom: 48px; }
+    body.in-fpv #camStrip { bottom: 46px; left: 8px; opacity: 0.86; transform: scale(0.88); transform-origin: bottom left; }
+    body.in-fpv #bottomBar { padding: 3px 6px; bottom: 4px; transform: translateX(-50%) scale(0.88); opacity: 0.86; }
+    body.in-fpv #cabLeft { left: 8px; bottom: 82px; gap: 4px; }
+    body.in-fpv #cabRight { right: 8px; bottom: 46px; gap: 4px; }
+    body.in-fpv .cab-row { gap: 4px; }
+    body.in-fpv .joy-wrap { width: 100px; height: 100px; }
+    body.in-fpv .joy-ring { width: 56px; height: 56px; }
+    body.in-fpv .joy-knob { width: 42px; height: 42px; margin-left: -21px; margin-top: -21px; }
+    body.in-fpv .cbtn.smash { width: 96px; height: 36px; font-size: 10px; }
     #worldLabels { pointer-events: none; position: fixed; inset: 0; overflow: hidden; z-index: 6; }
     .wlbl {
       position: absolute; transform: translate(-50%, -100%);
@@ -270,6 +276,20 @@
       letter-spacing: 0.7px; color: rgba(248,250,252,0.82);
       text-shadow: 0 1px 4px rgba(0,0,0,0.85); pointer-events: none;
     }
+    .joy-outer { display: flex; flex-direction: column; align-items: center; }
+    .joy-wrap.fn .joy-base {
+      box-shadow: 0 6px 24px rgba(0,0,0,0.52), inset 0 0 18px rgba(56,189,248,0.12);
+    }
+    .joy-wrap.fn.active .joy-base {
+      border-color: rgba(56,189,248,0.94);
+      box-shadow: 0 6px 26px rgba(0,0,0,0.58), 0 0 18px rgba(56,189,248,0.42), inset 0 0 22px rgba(56,189,248,0.18);
+    }
+    .joy-wrap.fn .joy-dir { color: rgba(186,230,253,0.78); }
+    .joy-wrap.fn .joy-knob {
+      background: radial-gradient(circle at 35% 30%, #e0f2fe, #38bdf8 52%, #0369a1 100%);
+      border-color: rgba(224,242,254,0.94);
+    }
+    .joy-wrap.fn + .joy-cap { color: rgba(186,230,253,0.92); }
     /* Interactive Guided Tooltip Demo ("How to Finish a Level") */
     #tourBackdrop {
       display: none; position: fixed; inset: 0; z-index: 40;
@@ -1470,38 +1490,81 @@
   let fpvMode = false;
   let followMode = true;
   let followZoom = 1.0;
+  const swipeLook = { yaw: 0, pitch: 0 };
+  const fpvLook = { yaw: 0, pitch: 0 };
+  function resetLookOffsets() {
+    swipeLook.yaw = 0; swipeLook.pitch = 0;
+    fpvLook.yaw = 0; fpvLook.pitch = 0;
+  }
+  function fpvVertFov(targetHFovDeg, aspect, maxVFov = 95) {
+    const hRad = targetHFovDeg * Math.PI / 180;
+    const vRad = 2 * Math.atan(Math.tan(hRad * 0.5) / Math.max(1.1, aspect || 1.777));
+    return clamp(vRad * 180 / Math.PI, 68, maxVFov);
+  }
+  function applyFpvLook(eye, look) {
+    if (Math.abs(fpvLook.yaw) < 1e-4 && Math.abs(fpvLook.pitch) < 1e-4) return look;
+    const dx = look[0] - eye[0], dy = look[1] - eye[1], dz = look[2] - eye[2];
+    const hLen = Math.hypot(dx, dz) || 1;
+    const len = Math.hypot(hLen, dy) || 1;
+    const basePitch = Math.atan2(dy, hLen);
+    const pitch = clamp(basePitch + fpvLook.pitch, -0.52, 0.62);
+    const cY = Math.cos(fpvLook.yaw), sY = Math.sin(fpvLook.yaw);
+    // Positive fpvLook.yaw rotates look direction clockwise (to the right) from top-down
+    const rx = (dx * cY - dz * sY) / hLen;
+    const rz = (dx * sY + dz * cY) / hLen;
+    const cP = Math.cos(pitch), sP = Math.sin(pitch);
+    return [eye[0] + rx * cP * len, eye[1] + sP * len, eye[2] + rz * cP * len];
+  }
+  function applySwipeLookToPose(pose) {
+    if (Math.abs(swipeLook.yaw) < 1e-4 && Math.abs(swipeLook.pitch) < 1e-4) return pose;
+    const ox = pose.pos[0] - pose.tgt[0];
+    const oy = pose.pos[1] - pose.tgt[1];
+    const oz = pose.pos[2] - pose.tgt[2];
+    const hDist = Math.hypot(ox, oz) || 1;
+    const dist = Math.hypot(hDist, oy) || 1;
+    const basePitch = Math.atan2(oy, hDist);
+    const pitch = clamp(basePitch + swipeLook.pitch, 0.04, 1.18);
+    const cY = Math.cos(swipeLook.yaw), sY = Math.sin(swipeLook.yaw);
+    const rx = (ox * cY - oz * sY) / hDist;
+    const rz = (ox * sY + oz * cY) / hDist;
+    const cP = Math.cos(pitch), sP = Math.sin(pitch);
+    pose.pos = [
+      pose.tgt[0] + rx * cP * dist,
+      Math.max(1.3, pose.tgt[1] + sP * dist),
+      pose.tgt[2] + rz * cP * dist,
+    ];
+    return pose;
+  }
   function getFollowPose(t) {
     const z = clamp(followZoom, 0.55, 1.9);
+    let pose;
     if (t === 'jcb') {
       const fx = Math.sin(excavator.cabYaw), fz = Math.cos(excavator.cabYaw);
-      return {
+      pose = {
         pos: [excavator.pos[0] - fx * 13.5 * z, Math.max(2.6, 7.2 * z), excavator.pos[2] - fz * 13.5 * z],
         tgt: [excavator.pos[0] + fx * 6.8, 3.0, excavator.pos[2] + fz * 6.8],
         fov: 54,
       };
-    }
-    if (t === 'breaker') {
+    } else if (t === 'breaker') {
       const fx = Math.sin(breakerRig.yaw), fz = Math.cos(breakerRig.yaw);
-      return {
+      pose = {
         pos: [breakerRig.pos[0] - fx * 10.8 * z, Math.max(2.2, 5.8 * z), breakerRig.pos[2] - fz * 10.8 * z],
         tgt: [breakerRig.pos[0] + fx * 5.8, 2.4, breakerRig.pos[2] + fz * 5.8],
         fov: 54,
       };
-    }
-    if (t === 'dozer') {
+    } else if (t === 'dozer') {
       // Bulldozer forward faces +X at yaw=0
       const fx = Math.cos(dozer.yaw), fz = Math.sin(dozer.yaw);
-      return {
+      pose = {
         pos: [dozer.pos[0] - fx * 12.2 * z, Math.max(2.4, 6.2 * z), dozer.pos[2] - fz * 12.2 * z],
         tgt: [dozer.pos[0] + fx * 6.2, 2.4, dozer.pos[2] + fz * 6.2],
         fov: 54,
       };
-    }
-    if (t === 'ball') {
+    } else if (t === 'ball') {
       const fx = Math.cos(crane.jibYaw), fz = Math.sin(crane.jibYaw);
       const jibTipX = CRANE_BASE[0] + fx * CRANE_TIP_R;
       const jibTipZ = CRANE_BASE[2] + fz * CRANE_TIP_R;
-      return {
+      pose = {
         pos: [CRANE_BASE[0] - fx * 16.5 * z - fz * 6.5 * z, Math.max(6.0, 12.5 * z), CRANE_BASE[2] - fz * 16.5 * z + fx * 6.5 * z],
         tgt: [
           jibTipX * 0.42 + crane.ballPos[0] * 0.58,
@@ -1510,34 +1573,34 @@
         ],
         fov: 56,
       };
-    }
-    if (t === 'cannon') {
+    } else if (t === 'cannon') {
       const fx = Math.sin(cannonRig.yaw), fz = Math.cos(cannonRig.yaw);
-      return {
+      pose = {
         pos: [cannonRig.pos[0] - fx * 11.4 * z, Math.max(2.8, 5.8 * z), cannonRig.pos[2] - fz * 11.4 * z],
         tgt: [cannonRig.pos[0] + fx * 10.0, 2.4 + Math.sin(cannonRig.pitch) * 6.0, cannonRig.pos[2] + fz * 10.0],
         fov: 54,
       };
-    }
-    if (t === 'c4') {
+    } else if (t === 'c4') {
       const fx = Math.sin(c4Op.yaw), fz = Math.cos(c4Op.yaw);
-      return {
+      pose = {
         pos: [c4Op.pos[0] - fx * 9.4 * z, Math.max(2.0, 4.9 * z), c4Op.pos[2] - fz * 9.4 * z],
         tgt: [c4Op.pos[0] + fx * 5.6, 2.2, c4Op.pos[2] + fz * 5.6],
         fov: 54,
       };
+    } else {
+      // Default: on-foot chief operator chase framing
+      const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+      pose = {
+        pos: [player.pos[0] - fx * 9.6 * z, Math.max(2.0, 5.0 * z), player.pos[2] - fz * 9.6 * z],
+        tgt: [player.pos[0] + fx * 5.6, 2.2, player.pos[2] + fz * 5.6],
+        fov: 54,
+      };
     }
-    // Default: on-foot chief operator chase framing
-    const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-    return {
-      pos: [player.pos[0] - fx * 9.6 * z, Math.max(2.0, 5.0 * z), player.pos[2] - fz * 9.6 * z],
-      tgt: [player.pos[0] + fx * 5.6, 2.2, player.pos[2] + fz * 5.6],
-      fov: 54,
-    };
+    return applySwipeLookToPose(pose);
   }
   let nearStation = null;
   let worldLabelEls = {};
-  const ctrl = { fwd:0, turn:0, slew:0, boom:0, stick:0, curl:0, smash:0, cable:0, blade:0 };
+  const ctrl = { fwd:0, turn:0, slew:0, boom:0, stick:0, curl:0, smash:0, cable:0, blade:0, ballLat:0 };
   let crewFlinch = 0, crewCheer = 0;
 
   function wrapAngle(a) {
@@ -2162,6 +2225,7 @@
       const isBrk = (mode === 'demo' && tool === 'breaker');
       if (isBrk) {
         if (Math.abs(ctrl.turn) > 0.01) breakerRig.yaw += ctrl.turn * 1.85 * cfg.speedMult * dt;
+        if (Math.abs(ctrl.slew) > 0.01) breakerRig.yaw += ctrl.slew * 1.45 * cfg.speedMult * dt;
         if (Math.abs(ctrl.fwd) > 0.01 && (fuel > 0 || cfg.isSandbox)) {
           const prevX = breakerRig.pos[0], prevZ = breakerRig.pos[2];
           const spd = ctrl.fwd * 7.8 * cfg.speedMult;
@@ -2227,7 +2291,7 @@
       if (Math.abs(ctrl.boom) > 0.01) cannonRig.pitch = clamp(cannonRig.pitch + ctrl.boom * 0.8 * dt, -0.05, 0.68);
     }
 
-    // 5. Wrecking ball crane (cab controls + drag swing!)
+    // 5. Wrecking ball crane (dual joysticks: jib slew/pump + cable/lateral sway!)
     if (mode==='demo' && tool==='ball') {
       if (Math.abs(ctrl.slew) > 0.01) crane.targetYaw -= ctrl.slew * 1.1 * cfg.speedMult * dt;
       if (Math.abs(ctrl.cable) > 0.01) crane.cableLen = clamp(crane.cableLen - ctrl.cable * 9.0 * dt, 5.5, 17.5);
@@ -2238,9 +2302,19 @@
         crane.ballVel=[clamp(df[0]*8.5,-28,28), clamp(df[1]*8.5,-24,24), clamp(df[2]*8.5,-28,28)];
       } else {
         crane.ballVel[1]-=19*dt; crane.ballVel=V3.scale(crane.ballVel,0.995);
+        const jFx = Math.cos(crane.jibYaw), jFz = Math.sin(crane.jibYaw);
+        if (Math.abs(ctrl.fwd) > 0.01) {
+          crane.ballVel[0] += jFx * ctrl.fwd * 24 * dt;
+          crane.ballVel[2] += jFz * ctrl.fwd * 24 * dt;
+        }
+        if (Math.abs(ctrl.ballLat) > 0.01) {
+          // Left (+ctrl.ballLat) swings ball perpendicular-left to jib forward
+          crane.ballVel[0] += jFz * ctrl.ballLat * 24 * dt;
+          crane.ballVel[2] -= jFx * ctrl.ballLat * 24 * dt;
+        }
         if (ctrl.smash > 0.5) {
-          crane.ballVel[0] += Math.cos(crane.jibYaw) * 28 * dt;
-          crane.ballVel[2] += Math.sin(crane.jibYaw) * 28 * dt;
+          crane.ballVel[0] += jFx * 28 * dt;
+          crane.ballVel[2] += jFz * 28 * dt;
         }
       }
       crane.ballPos=V3.add(crane.ballPos,V3.scale(crane.ballVel,dt));
@@ -2290,6 +2364,7 @@
     // 6. Bulldozer (2D steerable cab controls + rolling trackPhase + blade lift!)
     if (mode==='demo' && tool==='dozer') {
       if (Math.abs(ctrl.turn) > 0.01) dozer.yaw -= ctrl.turn * 1.65 * cfg.speedMult * dt;
+      if (Math.abs(ctrl.slew) > 0.01) dozer.yaw -= ctrl.slew * 1.25 * cfg.speedMult * dt;
       if (Math.abs(ctrl.blade) > 0.01) dozer.bladeY = clamp(dozer.bladeY + ctrl.blade * 1.6 * dt, -0.35, 1.35);
       if (Math.abs(ctrl.fwd) > 0.01 && (fuel > 0 || cfg.isSandbox)) {
         dozer.vel = ctrl.fwd * 9.8 * cfg.speedMult;
@@ -2686,6 +2761,7 @@
     fpvMode = false;
     followMode = true;
     followZoom = 1.0;
+    resetLookOffsets();
     cam.followPos = null; cam.followTgt = null;
     nearStation = null;
 
@@ -3814,63 +3890,66 @@
     let camTargetPt = [cam.target[0]+sx*0.5, cam.target[1]+sy*0.5, cam.target[2]];
     let fovDeg = 48;
     if (fpvMode && mode === 'demo') {
-      fovDeg = 76;
+      const asp = w / Math.max(1, h);
+      fovDeg = fpvVertFov(124, asp);
+      let rawLook = camTargetPt;
       if (tool === 'onFoot') {
         const mv = player.moveAmt || 0;
         const headDip = mv > 0.01 ? (0.5 - 0.5 * Math.cos(player.walkPhase * 2.0)) * 0.028 * mv : 0;
         const eye = [player.pos[0], 1.80 - headDip, player.pos[2]];
         cam.pos = [eye[0] + sx*0.18, eye[1] + sy*0.18, eye[2]];
-        camTargetPt = [player.pos[0] + Math.sin(player.yaw)*12, 1.98 - headDip * 0.4, player.pos[2] + Math.cos(player.yaw)*12];
-        fovDeg = 76;
+        rawLook = [player.pos[0] + Math.sin(player.yaw)*12, 1.98 - headDip * 0.4, player.pos[2] + Math.cos(player.yaw)*12];
+        fovDeg = fpvVertFov(122, asp);
       } else if (tool === 'jcb') {
         const cQ = qYaw(excavator.cabYaw);
         const hOrigin = xfPt(excavator.pos, cQ, [0, 1.56, 0]);
-        const eye = xfPt(hOrigin, cQ, [-0.56, 1.72, 1.08]);
+        const eye = xfPt(hOrigin, cQ, [-0.52, 1.80, 0.68]);
         const look = xfPt(hOrigin, cQ, [0.22, 1.15 + Math.sin(excavator.boomA) * 3.8, 13.5]);
         cam.pos = [eye[0] + sx*0.24, Math.max(2.1, eye[1] + sy*0.24), eye[2]];
-        camTargetPt = [look[0], Math.max(0.9, look[1]), look[2]];
-        fovDeg = 78;
+        rawLook = [look[0], Math.max(0.9, look[1]), look[2]];
+        fovDeg = fpvVertFov(126, asp);
       } else if (tool === 'breaker') {
         const rQ = qYaw(breakerRig.yaw);
-        const eye = xfPt(breakerRig.pos, rQ, [-0.15, 2.38, 0.12]);
+        const eye = xfPt(breakerRig.pos, rQ, [-0.12, 2.48, -0.22]);
         const look = xfPt(breakerRig.pos, rQ, [0.0, 1.30 + Math.sin(breakerRig.boomA)*3.0, 12.0]);
         cam.pos = [eye[0] + sx*0.22, Math.max(1.9, eye[1] + sy*0.22), eye[2]];
-        camTargetPt = [look[0], Math.max(0.8, look[1]), look[2]];
-        fovDeg = 78;
+        rawLook = [look[0], Math.max(0.8, look[1]), look[2]];
+        fovDeg = fpvVertFov(126, asp);
       } else if (tool === 'dozer') {
         const dq = qYaw(-dozer.yaw);
-        const eye = xfPt(dozer.pos, dq, [-0.18, 3.55, 0.0]);
+        const eye = xfPt(dozer.pos, dq, [-0.55, 3.62, 0.0]);
         const look = xfPt(dozer.pos, dq, [14.0, 1.75 + dozer.bladeY * 0.5, 0]);
         cam.pos = [eye[0] + sx*0.24, Math.max(2.2, eye[1] + sy*0.24), eye[2]];
-        camTargetPt = [look[0], look[1], look[2]];
-        fovDeg = 78;
+        rawLook = [look[0], look[1], look[2]];
+        fovDeg = fpvVertFov(126, asp);
       } else if (tool === 'ball') {
         const jq = qYaw(-crane.jibYaw);
-        const cCab = [CRANE_BASE[0], 3.15, CRANE_BASE[2]];
-        const eye = xfPt(cCab, jq, [2.45, 0.85, 2.55]);
+        const cCab = [CRANE_BASE[0], 3.35, CRANE_BASE[2]];
+        const eye = xfPt(cCab, jq, [1.55, 1.15, 2.85]);
         const jibEnd = [CRANE_BASE[0] + Math.cos(crane.jibYaw)*CRANE_TIP_R, CRANE_TIP_Y, CRANE_BASE[2] + Math.sin(crane.jibYaw)*CRANE_TIP_R];
         cam.pos = [eye[0] + sx*0.22, eye[1] + sy*0.22, eye[2]];
-        camTargetPt = [
+        rawLook = [
           jibEnd[0]*0.32 + crane.ballPos[0]*0.68,
           jibEnd[1]*0.25 + crane.ballPos[1]*0.75,
           jibEnd[2]*0.32 + crane.ballPos[2]*0.68,
         ];
-        fovDeg = 76;
+        fovDeg = fpvVertFov(124, asp);
       } else if (tool === 'c4') {
         const eye = [c4Op.pos[0], 1.90, c4Op.pos[2]];
         cam.pos = [eye[0] + sx*0.20, eye[1] + sy*0.20, eye[2]];
-        camTargetPt = [c4Op.pos[0] + Math.sin(c4Op.yaw)*12, 2.2, c4Op.pos[2] + Math.cos(c4Op.yaw)*12];
-        fovDeg = 76;
+        rawLook = [c4Op.pos[0] + Math.sin(c4Op.yaw)*12, 2.2, c4Op.pos[2] + Math.cos(c4Op.yaw)*12];
+        fovDeg = fpvVertFov(122, asp);
       } else {
         // Wide elevated 6x6 Impact Cannon sight clear above the striped barrel & X-cap muzzle!
         const gQ = qYaw(cannonRig.yaw);
         const pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
-        const eye = xfPt(cannonRig.pos, gQ, [0, 4.05, -1.85]);
+        const eye = xfPt(cannonRig.pos, gQ, [0, 4.12, -2.25]);
         const look = xfPt(cannonRig.pos, pitchQ, [0, 2.35, 20.0]);
         cam.pos = [eye[0] + sx*0.24, eye[1] + sy*0.24, eye[2]];
-        camTargetPt = look;
-        fovDeg = 74;
+        rawLook = look;
+        fovDeg = fpvVertFov(120, asp);
       }
+      camTargetPt = applyFpvLook(cam.pos, rawLook);
     } else if (mode === 'demo' && followMode && !orbitMode) {
       // Unified AAA spring-damped Follow Camera (DEFAULT ON for player & every vehicle!)
       const fp = getFollowPose(tool);
@@ -3888,7 +3967,7 @@
       cam.pos = [cam.target[0]+Math.cos(cam.pitch)*Math.sin(cam.yaw)*cam.dist+sx, Math.max(1.2,cam.target[1]+Math.sin(cam.pitch)*cam.dist+sy), cam.target[2]+Math.cos(cam.pitch)*Math.cos(cam.yaw)*cam.dist];
     }
     const view = m4Look(cam.pos, camTargetPt);
-    const nearP = (fpvMode && mode === 'demo') ? 0.25 : 0.45;
+    const nearP = (fpvMode && mode === 'demo') ? 0.20 : 0.45;
     cam.vp = m4Mul(m4Persp(fovDeg*Math.PI/180, w/h, nearP, 220), view);
     cam.invVP = m4Inv(cam.vp); cam.right=[view[0],view[4],view[8]]; cam.up=[view[1],view[5],view[9]];
 
@@ -3985,6 +4064,26 @@
 
   const pts = new Map();
   let pinchDist0 = 0, lastOne = null, isOrbit = false, toolDown = false;
+  let swipeStart = null, swipeMoved = false, wasMultiTouch = false;
+
+  function fireCannonToward(tgt) {
+    if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([0,5,0],'LOW FUEL!','#ef4444',15); return; }
+    cannonRig.yaw = Math.atan2(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]);
+    const hDist = Math.max(1, Math.hypot(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]));
+    cannonRig.pitch = clamp(Math.atan2(tgt[1]-2.36, hDist), -0.05, 0.68);
+    cannonRig.recoil = 0.45;
+    const gQ = qYaw(cannonRig.yaw), pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
+    const start = xfPt(cannonRig.pos, pitchQ, [0, 2.36, 3.12]);
+    spawnParts(start, 'fire', 5, 0.55);
+    projectiles.push({ pos:start, vel:V3.scale(V3.norm(V3.sub(tgt,start)), 46), life:2.2 });
+    sfx.cannon(); shake=Math.max(shake,0.22); triggerHaptic('medium');
+    consumeFuel(3.2);
+  }
+  function fireCannonForward() {
+    const gQ = qYaw(cannonRig.yaw), pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
+    const tgt = xfPt(cannonRig.pos, pitchQ, [0, 2.36, 34.0]);
+    fireCannonToward(tgt);
+  }
 
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', e => {
@@ -3996,15 +4095,19 @@
       const a = Array.from(pts.values());
       pinchDist0 = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
       lastOne = { x:(a[0].x+a[1].x)*0.5, y:(a[0].y+a[1].y)*0.5 };
-      toolDown = false; crane.dragging = false; dozer.active = false;
+      wasMultiTouch = true;
+      toolDown = false; isOrbit = false; crane.dragging = false; dozer.active = false;
       return;
     }
     lastOne = { x:e.clientX, y:e.clientY };
+    swipeStart = { x:e.clientX, y:e.clientY };
+    swipeMoved = false;
+    wasMultiTouch = false;
     if (e.button === 2 || e.altKey || orbitMode) { isOrbit = true; return; }
 
     toolDown = true;
-    const { hit, o, d } = rayScene(e.clientX, e.clientY);
     if (mode === 'build') {
+      const { hit } = rayScene(e.clientX, e.clientY);
       if (!hit) return;
       const sz = SHAPES[shapeIdx].sz;
       const px = Math.round((hit.point[0]+hit.normal[0]*sz[0]*0.5)*2)*0.5;
@@ -4016,32 +4119,6 @@
       sfx.beep(buildMat==='steel'?620:320); triggerHaptic('light');
       spawnParts([px,py,pz],'dust',3,0.55);
       return;
-    }
-    if (tool === 'onFoot') return;
-    if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([0,5,0],'LOW FUEL!','#ef4444',15); return; }
-    if (tool === 'cannon') {
-      const tgt = hit ? hit.point : V3.add(o, V3.scale(d, 35));
-      cannonRig.yaw = Math.atan2(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]);
-      const hDist = Math.max(1, Math.hypot(tgt[0]-cannonRig.pos[0], tgt[2]-cannonRig.pos[2]));
-      cannonRig.pitch = clamp(Math.atan2(tgt[1]-2.36, hDist), -0.05, 0.68);
-      cannonRig.recoil = 0.45;
-      const gQ = qYaw(cannonRig.yaw), pitchQ = Quat.mul(gQ, qRotX(-cannonRig.pitch));
-      const start = xfPt(cannonRig.pos, pitchQ, [0, 2.36, 3.12]);
-      spawnParts(start, 'fire', 5, 0.55);
-      projectiles.push({ pos:start, vel:V3.scale(V3.norm(V3.sub(tgt,start)), 46), life:2.2 });
-      sfx.cannon(); shake=Math.max(shake,0.22); triggerHaptic('medium');
-      consumeFuel(3.2);
-    } else if (tool === 'c4' && hit) {
-      const loc = hit.block ? Quat.invRotVec(hit.block.q, V3.sub(hit.point, hit.block.pos)) : [0,0,0];
-      c4s.push({ block:hit.block, localPos:loc, pos:hit.point.slice() });
-      sfx.beep(980); triggerHaptic('light'); spawnParts(hit.point,'spark',4,0.5);
-      consumeFuel(2.0); updateC4UI();
-    } else if (tool === 'ball') {
-      crane.dragging = true;
-      crane.swingTarget = hit ? [hit.point[0], Math.max(2,hit.point[1]), hit.point[2]] : V3.add(o,V3.scale(d,25));
-      crane.targetYaw = Math.atan2(crane.swingTarget[2]+6, crane.swingTarget[0]+15);
-    } else if (tool === 'dozer') {
-      dozer.active = true; if (hit) dozer.targetX = hit.point[0];
     }
   });
   canvas.addEventListener('pointermove', e => {
@@ -4059,30 +4136,69 @@
       }
       pinchDist0 = dist;
       if (lastOne) {
-        cam.tYaw -= (mid.x-lastOne.x)*0.008;
-        cam.tPitch = clamp(cam.tPitch + (mid.y-lastOne.y)*0.007, 0.05, 1.38);
+        const mdx = mid.x - lastOne.x, mdy = mid.y - lastOne.y;
+        if (followMode && !fpvMode && !orbitMode && mode === 'demo') {
+          swipeLook.yaw = wrapAngle(swipeLook.yaw - mdx * 0.0075);
+          swipeLook.pitch = clamp(swipeLook.pitch + mdy * 0.006, -0.26, 0.72);
+        } else {
+          cam.tYaw -= mdx * 0.008;
+          cam.tPitch = clamp(cam.tPitch + mdy * 0.007, 0.05, 1.38);
+        }
       }
       lastOne = mid;
       return;
     }
-    if (isOrbit && lastOne) {
-      cam.tYaw -= (e.clientX-lastOne.x)*0.0075 * cfg.sensitivity;
-      cam.tPitch = clamp(cam.tPitch + (e.clientY-lastOne.y)*0.0065 * cfg.sensitivity, 0.05, 1.38);
-      lastOne = { x:e.clientX, y:e.clientY };
-      return;
+    if (lastOne && (isOrbit || (toolDown && mode === 'demo'))) {
+      const dx = e.clientX - lastOne.x, dy = e.clientY - lastOne.y;
+      if (swipeStart && !swipeMoved && Math.hypot(e.clientX - swipeStart.x, e.clientY - swipeStart.y) > 8) {
+        swipeMoved = true;
+      }
+      if (isOrbit || swipeMoved) {
+        const sens = cfg.sensitivity || 1.0;
+        if (mode === 'demo' && fpvMode) {
+          fpvLook.yaw = clamp(fpvLook.yaw - dx * 0.0075 * sens, -1.65, 1.65);
+          fpvLook.pitch = clamp(fpvLook.pitch + dy * 0.0065 * sens, -0.48, 0.58);
+        } else if (mode === 'demo' && followMode && !orbitMode) {
+          swipeLook.yaw = wrapAngle(swipeLook.yaw - dx * 0.0075 * sens);
+          swipeLook.pitch = clamp(swipeLook.pitch + dy * 0.0060 * sens, -0.26, 0.72);
+        } else {
+          cam.tYaw -= dx * 0.0075 * sens;
+          cam.tPitch = clamp(cam.tPitch + dy * 0.0065 * sens, 0.05, 1.38);
+        }
+        lastOne = { x:e.clientX, y:e.clientY };
+        return;
+      }
     }
     lastOne = { x:e.clientX, y:e.clientY };
-    const { hit } = rayScene(e.clientX, e.clientY);
-    if (mode === 'build' && hit) {
-      const sz = SHAPES[shapeIdx].sz;
-      hoverHit = { placePos:[Math.round((hit.point[0]+hit.normal[0]*sz[0]*0.5)*2)*0.5, Math.max(sz[1]*0.5,Math.round((hit.point[1]+hit.normal[1]*sz[1]*0.5)*2)*0.5), Math.round((hit.point[2]+hit.normal[2]*sz[2]*0.5)*2)*0.5] };
-    } else hoverHit = null;
-    if (toolDown && mode==='demo' && fuel>0) {
-      if (tool==='ball' && hit) { crane.swingTarget=[hit.point[0],Math.max(2,hit.point[1]),hit.point[2]]; crane.targetYaw=Math.atan2(crane.swingTarget[2]+6,crane.swingTarget[0]+15); }
-      else if (tool==='dozer' && hit) dozer.targetX = hit.point[0];
+    if (mode === 'build') {
+      const { hit } = rayScene(e.clientX, e.clientY);
+      if (hit) {
+        const sz = SHAPES[shapeIdx].sz;
+        hoverHit = { placePos:[Math.round((hit.point[0]+hit.normal[0]*sz[0]*0.5)*2)*0.5, Math.max(sz[1]*0.5,Math.round((hit.point[1]+hit.normal[1]*sz[1]*0.5)*2)*0.5), Math.round((hit.point[2]+hit.normal[2]*sz[2]*0.5)*2)*0.5] };
+      } else hoverHit = null;
     }
   });
-  function endPt(e) { pts.delete(e.pointerId); if (pts.size < 2) pinchDist0 = 0; if (pts.size === 0) { isOrbit=false; toolDown=false; crane.dragging=false; dozer.active=false; } }
+  function endPt(e) {
+    const wasTap = toolDown && !isOrbit && !swipeMoved && !wasMultiTouch && mode === 'demo';
+    pts.delete(e.pointerId);
+    if (wasTap && (tool === 'cannon' || tool === 'c4')) {
+      if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([0,5,0],'LOW FUEL!','#ef4444',15); }
+      else {
+        const { hit, o, d } = rayScene(e.clientX, e.clientY);
+        if (tool === 'cannon') {
+          const tgt = hit ? hit.point : V3.add(o, V3.scale(d, 35));
+          fireCannonToward(tgt);
+        } else if (tool === 'c4' && hit) {
+          const loc = hit.block ? Quat.invRotVec(hit.block.q, V3.sub(hit.point, hit.block.pos)) : [0,0,0];
+          c4s.push({ block:hit.block, localPos:loc, pos:hit.point.slice() });
+          sfx.beep(980); triggerHaptic('light'); spawnParts(hit.point,'spark',4,0.5);
+          consumeFuel(2.0); updateC4UI();
+        }
+      }
+    }
+    if (pts.size < 2) pinchDist0 = 0;
+    if (pts.size === 0) { isOrbit=false; toolDown=false; swipeStart=null; swipeMoved=false; wasMultiTouch=false; crane.dragging=false; dozer.active=false; }
+  }
   canvas.addEventListener('pointerup', endPt);
   canvas.addEventListener('pointercancel', endPt);
   canvas.addEventListener('wheel', e => {
@@ -4255,13 +4371,13 @@
     }
   }
   const FPV_LABELS = {
-    onFoot:  'OPERATOR VIEW • WALK TO ANY TOOL',
-    jcb:     'JCB CAB FPV • DRIVE STRAIGHT & DIG',
-    breaker: 'BREAKER RIG FPV • DRIVE & CHIP',
-    dozer:   'DOZER CAB FPV • DRIVE & BLADE',
-    ball:    'CRANE CAB FPV • CRAWLER BOOM & BALL',
-    cannon:  'CANNON SIGHT FPV • AIM & TAP TO FIRE',
-    c4:      'BLASTER FPV • WALK & PLANT C4',
+    onFoot:  'WIDE FPV • WALK & SWIPE TO LOOK',
+    jcb:     'JCB WIDE FPV • DRIVE • BOOM • SWIPE LOOK',
+    breaker: 'BREAKER WIDE FPV • DRIVE • AIM • SWIPE LOOK',
+    dozer:   'DOZER WIDE FPV • DRIVE • BLADE • SWIPE LOOK',
+    ball:    'CRANE WIDE FPV • SLEW • BALL • SWIPE LOOK',
+    cannon:  'CANNON WIDE FPV • AIM • TAP/FIRE • SWIPE',
+    c4:      'BLASTER WIDE FPV • WALK • SWIPE TO LOOK',
   };
   function updateFpvUI() {
     const show = fpvMode && mode === 'demo';
@@ -4312,10 +4428,11 @@
     setTool('onFoot');
     spawnPopup([player.pos[0], 2.7, player.pos[2]], 'ON FOOT', '#34d399', 13);
   }
-  function mkJoystick(xKey, yKey, caption, upLbl='▲', dnLbl='▼', ltLbl='◀', rtLbl='▶') {
+  function mkJoystick(xKey, yKey, caption, upLbl='▲', dnLbl='▼', ltLbl='◀', rtLbl='▶', extraCls='') {
     const outer = document.createElement('div');
+    outer.className = 'joy-outer';
     const wrap = document.createElement('div');
-    wrap.className = 'joy-wrap';
+    wrap.className = 'joy-wrap' + (extraCls ? ' ' + extraCls : '');
     wrap.innerHTML = `<div class="joy-base"></div><div class="joy-ring"></div><span class="joy-dir u">${upLbl}</span><span class="joy-dir d">${dnLbl}</span><span class="joy-dir l">${ltLbl}</span><span class="joy-dir r">${rtLbl}</span><div class="joy-knob"></div>`;
     const knob = wrap.querySelector ? wrap.querySelector('.joy-knob') : null;
     const cap = document.createElement('div');
@@ -4324,8 +4441,8 @@
     outer.appendChild(wrap);
     outer.appendChild(cap);
 
-    let activeId = null, cx = 0, cy = 0;
-    const maxR = 38, dead = 0.12;
+    let activeId = null, cx = 0, cy = 0, maxR = 38;
+    const dead = 0.12;
     const applyVec = (dx, dy) => {
       const dist = Math.hypot(dx, dy);
       const cl = dist > maxR ? maxR / dist : 1;
@@ -4343,6 +4460,7 @@
       if (activeId !== null) return;
       activeId = e.pointerId;
       const r = wrap.getBoundingClientRect();
+      maxR = Math.max(28, (r.width || 118) * 0.32);
       cx = r.left + r.width * 0.5; cy = r.top + r.height * 0.5;
       wrap.classList.add('active');
       try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
@@ -4366,6 +4484,15 @@
     wrap.addEventListener('pointercancel', end);
     return outer;
   }
+  function mkFireBtn() {
+    const b = document.createElement('button');
+    b.className = 'cbtn smash';
+    b.innerHTML = '🔥 FIRE<span>BLAST</span>';
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); userInteracted = true; fireCannonForward(); b.classList.add('held'); });
+    const clr = () => b.classList.remove('held');
+    b.addEventListener('pointerup', clr); b.addEventListener('pointercancel', clr); b.addEventListener('pointerleave', clr);
+    return b;
+  }
   function buildCabControls(t) {
     const L = document.getElementById('cabLeft'), R = document.getElementById('cabRight');
     L.innerHTML = ''; R.innerHTML = '';
@@ -4377,30 +4504,31 @@
       L.classList.add('show'); R.classList.remove('show');
     } else if (mode === 'demo' && t === 'jcb') {
       L.appendChild(mkJoystick('turn', 'fwd', 'DRIVE JCB'));
-      addRow(R, [mkExitBtn()]);
-      addRow(R, [mkHoldBtn('↺','SLEW L','slew',1), mkHoldBtn('↻','SLEW R','slew',-1)]);
-      addRow(R, [mkHoldBtn('⬆','BOOM','boom',1), mkHoldBtn('⬇','BOOM','boom',-1), mkHoldBtn('↗','REACH','stick',1), mkHoldBtn('↙','PULL','stick',-1)]);
+      addRow(R, [mkHoldBtn('↗','REACH','stick',1), mkHoldBtn('↙','PULL','stick',-1), mkExitBtn()]);
+      R.appendChild(mkJoystick('slew', 'boom', 'BOOM / SLEW', '▲', '▼', '↺', '↻', 'fn'));
       addRow(R, [mkHoldBtn('💥 SMASH', 'HOLD TO DIG', 'smash', 1, 'smash')]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'breaker') {
       L.appendChild(mkJoystick('turn', 'fwd', 'DRIVE RIG'));
       addRow(R, [mkExitBtn()]);
-      addRow(R, [mkHoldBtn('⬆','BOOM','boom',1), mkHoldBtn('⬇','BOOM','boom',-1)]);
+      R.appendChild(mkJoystick('slew', 'boom', 'BOOM / AIM', '▲', '▼', '↺', '↻', 'fn'));
       addRow(R, [mkHoldBtn('🔨 CHIP', 'HOLD TO BREAK', 'smash', 1, 'smash')]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'cannon') {
       L.appendChild(mkJoystick('turn', 'boom', 'AIM CANNON'));
       addRow(R, [mkExitBtn()]);
+      addRow(R, [mkFireBtn()]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'dozer') {
       L.appendChild(mkJoystick('turn', 'fwd', 'DRIVE DOZER'));
       addRow(R, [mkExitBtn()]);
-      addRow(R, [mkHoldBtn('⬆','BLADE','blade',1), mkHoldBtn('⬇','BLADE','blade',-1)]);
+      R.appendChild(mkJoystick('slew', 'blade', 'BLADE / ANGLE', '▲', '▼', '↺', '↻', 'fn'));
       addRow(R, [mkHoldBtn('🚜 RAM','PUSH WALL','smash',1,'smash')]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'ball') {
-      L.appendChild(mkJoystick('slew', 'cable', 'JIB / CABLE', '⬆', '⬇', '↺', '↻'));
+      L.appendChild(mkJoystick('slew', 'fwd', 'SLEW / PUMP', '▲', '▼', '↺', '↻'));
       addRow(R, [mkExitBtn()]);
+      R.appendChild(mkJoystick('ballLat', 'cable', 'CABLE / SWAY', '▲', '▼', '◀', '▶', 'fn'));
       addRow(R, [mkHoldBtn('⚫ SWING','RELEASE','smash',1,'smash')]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'c4') {
@@ -4413,6 +4541,7 @@
   }
   function setTool(t, opts={}) {
     tool = t; orbitMode = false;
+    resetLookOffsets();
     document.getElementById('orbitBtn').classList.remove('alt');
     document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool===t));
     // Align JCB cab with tracks upon boarding so ▲ FWD NEVER moves sideways!
@@ -4490,11 +4619,13 @@
   document.getElementById('fpvBtn').onclick = () => {
     sfx.unlock(); userInteracted = true;
     fpvMode = !fpvMode;
+    resetLookOffsets();
     if (!fpvMode) { followMode = true; orbitMode = false; document.getElementById('orbitBtn').classList.remove('alt'); cam.followPos = null; cam.followTgt = null; }
     updateFpvUI();
   };
   document.getElementById('camBtn').onclick = () => {
     userInteracted = true; fpvMode = false; followMode = false; orbitMode = false;
+    resetLookOffsets();
     document.getElementById('orbitBtn').classList.remove('alt');
     cam.followPos = null; cam.followTgt = null;
     updateFpvUI();
@@ -4505,6 +4636,7 @@
   };
   document.getElementById('orbitBtn').onclick = () => {
     orbitMode = !orbitMode;
+    resetLookOffsets();
     if (orbitMode) { fpvMode = false; cam.followPos = null; cam.followTgt = null; }
     else { followMode = true; cam.followPos = null; cam.followTgt = null; }
     document.getElementById('orbitBtn').classList.toggle('alt', orbitMode);
