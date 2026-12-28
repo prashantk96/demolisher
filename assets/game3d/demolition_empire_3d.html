@@ -658,39 +658,58 @@
        return s/9.0;
      }
      float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+     float h3(vec3 p){ return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
      float vnoise(vec2 p){
        vec2 i=floor(p), f=fract(p);
        f=f*f*(3.0-2.0*f);
        return mix(mix(h2(i),h2(i+vec2(1.0,0.0)),f.x),
                   mix(h2(i+vec2(0.0,1.0)),h2(i+vec2(1.0,1.0)),f.x),f.y);
      }
-     float vorEdge(vec2 p){
-       vec2 g=floor(p), f=fract(p);
-       float d1=8.0, d2=8.0;
-       for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
-         vec2 o=vec2(float(x),float(y));
-         float d=length(o+vec2(h2(g+o),h2(g+o+vec2(11.3,7.1)))-f);
-         if(d<d1){ d2=d1; d1=d; } else if(d<d2) d2=d;
-       }
-       return d2-d1;
+     float vnoise3(vec3 p){
+       vec3 i=floor(p), f=fract(p);
+       f=f*f*(3.0-2.0*f);
+       float n000=h3(i), n100=h3(i+vec3(1,0,0));
+       float n010=h3(i+vec3(0,1,0)), n110=h3(i+vec3(1,1,0));
+       float n001=h3(i+vec3(0,0,1)), n101=h3(i+vec3(1,0,1));
+       float n011=h3(i+vec3(0,1,1)), n111=h3(i+vec3(1,1,1));
+       float x00=mix(n000,n100,f.x), x10=mix(n010,n110,f.x);
+       float x01=mix(n001,n101,f.x), x11=mix(n011,n111,f.x);
+       return mix(mix(x00,x10,f.y), mix(x01,x11,f.y), f.z);
      }
-     // Returns vec3(primaryFissure, secondaryHairline, spallChipHalo)
-     vec3 crackInfo(vec2 p, float dm){
-       if(dm<0.12) return vec3(0.0);
-       // Domain-warp coordinates so fractures jag realistically instead of straight polygons
-       vec2 warp=vec2(vnoise(p*4.8)-0.5, vnoise(p*4.8+vec2(7.3,13.1))-0.5)*0.42
-                +vec2(vnoise(p*12.5)-0.5, vnoise(p*12.5+vec2(3.7,5.9))-0.5)*0.14;
-       vec2 pw=p+warp;
-       float e1=vorEdge(pw*1.85);
-       float e2=vorEdge(pw*4.15+vec2(4.7,9.2));
-       float primaryW=0.018+0.075*dm*dm;
-       float primary=(1.0-smoothstep(0.004,primaryW,e1))*smoothstep(0.12,0.72,dm);
-       // Secondary hairline cracks branch out near primary fractures
-       float branchMask=smoothstep(0.40,0.03,e1);
-       float secondary=(1.0-smoothstep(0.003,0.022+0.032*dm,e2))*smoothstep(0.28,0.88,dm)*(0.38+0.62*branchMask);
-       // Pale spalled/chipped aggregate lip hugging deep primary cracks
-       float spall=(1.0-smoothstep(primaryW*0.7,primaryW*2.7+0.04,e1))*smoothstep(0.26,0.82,dm);
-       return vec3(primary, secondary, max(0.0, spall-primary*0.92));
+     // Continuous 3D fracture field evaluated in object space so cracks wrap seamlessly around corners!
+     // Returns vec3(razorCrevice, fineHairline, chippedAggregateLip)
+     vec3 crack3D(vec3 p, float dm){
+       if(dm<0.06) return vec3(0.0);
+       // Multi-octave jagged 3D domain warp (sharp zig-zag fracture path like real broken concrete)
+       vec3 w1=vec3(vnoise3(p*3.8)-0.5, vnoise3(p*3.8+vec3(7.1,3.3,5.9))-0.5, vnoise3(p*3.8+vec3(2.9,11.7,4.1))-0.5)*0.24;
+       vec3 w2=vec3(vnoise3(p*11.5)-0.5, vnoise3(p*11.5+vec3(5.3,9.7,1.7))-0.5, vnoise3(p*11.5+vec3(8.1,2.3,6.7))-0.5)*0.072;
+       vec3 w3=vec3(vnoise3(p*27.0)-0.5, vnoise3(p*27.0+vec3(1.9,4.3,9.1))-0.5, vnoise3(p*27.0+vec3(6.2,8.4,3.5))-0.5)*0.022;
+       vec3 pw=p+w1+w2+w3;
+       // Plane 1: primary diagonal split cutting across top & front/back (continuous over edges!)
+       float d1=abs(dot(pw, normalize(vec3(0.88,-0.36,0.22)))+0.09);
+       // Plane 2: forked secondary split branching off plane 1 on right/lower side
+       float d2=abs(dot(pw, normalize(vec3(0.24,0.92,-0.22)))+0.04);
+       float sideMask=smoothstep(-0.22,0.08,pw.x);
+       d2=mix(d2+0.6, d2, sideMask);
+       // Plane 3: diagonal hairline crack running lengthwise across brick/slab
+       float d3=abs(dot(pw, normalize(vec3(-0.34,0.68,0.64)))-0.12);
+       // Fine micro-branch fracture plane
+       float d4=abs(dot(pw+w2*1.4, normalize(vec3(0.56,0.28,-0.78)))+0.26);
+
+       float wMain=0.008+0.026*dm*dm;
+       float wHair=0.004+0.011*dm;
+       float c1=1.0-smoothstep(0.002,wMain,d1);
+       float c2=(1.0-smoothstep(0.002,wMain*0.78,d2))*smoothstep(0.14,0.68,dm);
+       float c3=(1.0-smoothstep(0.002,wHair,d3))*smoothstep(0.10,0.62,dm);
+       float c4=(1.0-smoothstep(0.002,wHair*0.85,d4))*smoothstep(0.32,0.86,dm);
+
+       float crevice=max(c1,c2)*smoothstep(0.06,0.48,dm);
+       float hair=max(c3,c4);
+       float nearEdge=min(d1,d2);
+       float chip=(1.0-smoothstep(wMain*0.8,wMain*3.4+0.018,nearEdge))*smoothstep(0.18,0.75,dm);
+       // Grainy ochre-dusty chip edge instead of smooth painted halo
+       float chipGrit=0.55+0.45*vnoise3(p*34.0);
+       return vec3(crevice, hair, max(0.0,(chip-crevice*0.9)*chipGrit));
      }
      vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
      void main(){
@@ -743,39 +762,35 @@
          alb*=mix(gAO,1.0,uAoOff);
          if(uWet>0.1) { rough=mix(rough,max(0.10,rough*0.38),uWet*0.68); }
        }
-       // True 3D normal-mapped structural fracture relief (uniform tri-planar object coordinates)
-       if(uDmg>0.12 && uIsGround<0.5){
-         vec3 an=abs(vN);
-         vec2 cp=(an.y>an.x&&an.y>an.z)?vLP.xz:(an.x>an.z?vLP.zy:vLP.xy);
-         cp*=0.58;
-         vec3 ci=crackInfo(cp,uDmg);
-         float crDepth=clamp(ci.x*1.0+ci.y*0.58,0.0,1.0);
-         // Finite-difference height gradient so sunlight catches jagged raised crack rims!
-         float ce=0.022;
-         vec3 cix=crackInfo(cp+vec2(ce,0.0),uDmg);
-         vec3 ciy=crackInfo(cp+vec2(0.0,ce),uDmg);
-         float dhx=(ci.x+ci.y*0.55-ci.z*0.24)-(cix.x+cix.y*0.55-cix.z*0.24);
-         float dhy=(ci.x+ci.y*0.55-ci.z*0.24)-(ciy.x+ciy.y*0.55-ciy.z*0.24);
+       // True 3D-continuous razor-sharp concrete fractures with light-catching broken lips
+       if(uDmg>0.06 && uIsGround<0.5){
+         vec3 lpScaled=vLP*0.68;
+         vec3 ci=crack3D(lpScaled,uDmg);
+         float crDepth=clamp(ci.x*1.0+ci.y*0.86,0.0,1.0);
+         // 3D tangent-space finite difference so sunlight catches razor-sharp chipped edges!
          vec3 upRef=abs(N.y)<0.9?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0);
          vec3 T=normalize(cross(upRef,N));
          vec3 B=cross(N,T);
-         float nStr=uIsGlass>0.5?2.8:5.4;
-         N=normalize(N-(T*dhx+B*dhy)*nStr*(0.55+0.45*uDmg));
+         float ce=0.014;
+         vec3 cix=crack3D(lpScaled+T*ce,uDmg);
+         vec3 ciy=crack3D(lpScaled+B*ce,uDmg);
+         float h0=ci.x*1.25+ci.y*0.72-ci.z*0.30;
+         float hx=cix.x*1.25+cix.y*0.72-cix.z*0.30;
+         float hy=ciy.x*1.25+ciy.y*0.72-ciy.z*0.30;
+         float nStr=uIsGlass>0.5?3.4:7.8;
+         N=normalize(N-(T*(h0-hx)+B*(h0-hy))*nStr*(0.60+0.40*uDmg));
          if(uIsGlass>0.5){
-           // Shattered glass catches bright silvery-white refractive edge glints!
-           alb=mix(alb,vec3(0.84,0.92,0.98),clamp(crDepth*0.92,0.0,0.92));
-           rough=mix(rough,0.42,crDepth*0.65);
+           alb=mix(alb,vec3(0.86,0.94,0.99),clamp(crDepth*0.95,0.0,0.95));
+           rough=mix(rough,0.38,crDepth*0.70);
          } else {
-           // Spalled pale crushed aggregate rim -> dark deep interior cavity -> subtle rust rebar leak
-           vec3 spallCol=mix(alb*1.32,vec3(0.58,0.55,0.50),0.55);
-           alb=mix(alb,spallCol,ci.z*0.68);
-           alb=mix(alb,vec3(0.022,0.020,0.024),crDepth*0.94)*(1.0-uDmg*0.22);
-           if(uDmg>0.46){
-             float rust=smoothstep(0.46,0.92,uDmg)*vnoise(cp*9.5);
-             alb=mix(alb,vec3(0.42,0.18,0.08),rust*crDepth*0.80);
-           }
-           rough=mix(rough,0.96,clamp(crDepth+ci.z*0.5,0.0,1.0));
-           metal=mix(metal,0.0,crDepth*0.85);
+           // Chipped dusty concrete/sandy-ochre aggregate flecks along fracture lips -> razor dark fissure core
+           vec3 chipCol=mix(alb*1.28,vec3(0.66,0.60,0.52),0.48);
+           alb=mix(alb,chipCol,clamp(ci.z*0.78,0.0,0.82));
+           // Subtle dark spall-wall AO right around deep crevices before the pitch-black crack floor
+           alb*=1.0-ci.x*0.38-uDmg*0.14;
+           alb=mix(alb,vec3(0.016,0.015,0.018),clamp(crDepth*0.96,0.0,0.98));
+           rough=mix(rough,0.97,clamp(crDepth+ci.z*0.6,0.0,1.0));
+           metal=mix(metal,0.0,crDepth*0.92);
          }
        }
        // Cool-sky / warm-bounce hemisphere global illumination
@@ -1292,6 +1307,131 @@
   const bucketGeo  = mkBucket();
   const leverGeo   = mkLever();
 
+  // Exact 3D Sutherland-Hodgman sliced fractured block set (3 interlocking jagged shards!)
+  function mkFracturedBlockSet() {
+    const hashPt = (p, s) => {
+      const x = Math.sin(p[0]*127.1 + p[1]*311.7 + p[2]*74.7 + s*19.3) * 43758.5453;
+      return (x - Math.floor(x)) * 2 - 1;
+    };
+    const unitCubeFaces = () => [
+      { pts: [[-0.5,-0.5, 0.5],[ 0.5,-0.5, 0.5],[ 0.5, 0.5, 0.5],[-0.5, 0.5, 0.5]], cut: false }, // +Z
+      { pts: [[ 0.5,-0.5,-0.5],[-0.5,-0.5,-0.5],[-0.5, 0.5,-0.5],[ 0.5, 0.5,-0.5]], cut: false }, // -Z
+      { pts: [[ 0.5,-0.5, 0.5],[ 0.5,-0.5,-0.5],[ 0.5, 0.5,-0.5],[ 0.5, 0.5, 0.5]], cut: false }, // +X
+      { pts: [[-0.5,-0.5,-0.5],[-0.5,-0.5, 0.5],[-0.5, 0.5, 0.5],[-0.5, 0.5,-0.5]], cut: false }, // -X
+      { pts: [[-0.5, 0.5, 0.5],[ 0.5, 0.5, 0.5],[ 0.5, 0.5,-0.5],[-0.5, 0.5,-0.5]], cut: false }, // +Y
+      { pts: [[-0.5,-0.5,-0.5],[ 0.5,-0.5,-0.5],[ 0.5,-0.5, 0.5],[-0.5,-0.5, 0.5]], cut: false }, // -Y
+    ];
+    // Clips polygon keeping side where dot(p, n) + d >= 0
+    const clipPoly = (pts, n, d) => {
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        const A = pts[i], B = pts[(i+1) % pts.length];
+        const dA = V3.dot(A, n) + d, dB = V3.dot(B, n) + d;
+        const inA = dA >= -1e-5, inB = dB >= -1e-5;
+        if (inA && inB) out.push(B);
+        else if (inA && !inB) {
+          const t = dA / (dA - dB);
+          out.push([A[0]+(B[0]-A[0])*t, A[1]+(B[1]-A[1])*t, A[2]+(B[2]-A[2])*t]);
+        } else if (!inA && inB) {
+          const t = dA / (dA - dB);
+          out.push([A[0]+(B[0]-A[0])*t, A[1]+(B[1]-A[1])*t, A[2]+(B[2]-A[2])*t]);
+          out.push(B);
+        }
+      }
+      return out;
+    };
+    const slicePoly = (faces, nRaw, d) => {
+      const n = V3.norm(nRaw);
+      const out = [];
+      const capPts = [];
+      const addCap = (p) => {
+        for (const q of capPts) if (Math.hypot(p[0]-q[0], p[1]-q[1], p[2]-q[2]) < 1e-3) return;
+        capPts.push(p);
+      };
+      for (const f of faces) {
+        const c = clipPoly(f.pts, n, d);
+        if (c.length >= 3) {
+          out.push({ pts: c, cut: f.cut });
+          for (const p of c) if (Math.abs(V3.dot(p, n) + d) < 2e-3) addCap(p);
+        }
+      }
+      if (capPts.length >= 3) {
+        // Build cap face oriented with outward normal = -n
+        let ctr = [0, 0, 0];
+        for (const p of capPts) ctr = V3.add(ctr, p);
+        ctr = V3.scale(ctr, 1 / capPts.length);
+        const capN = V3.scale(n, -1);
+        const upRef = Math.abs(capN[1]) < 0.85 ? [0, 1, 0] : [1, 0, 0];
+        const u = V3.norm(V3.cross(upRef, capN));
+        const v = V3.cross(capN, u);
+        capPts.sort((a, b) => {
+          const da = V3.sub(a, ctr), db = V3.sub(b, ctr);
+          return Math.atan2(V3.dot(da, v), V3.dot(da, u)) - Math.atan2(V3.dot(db, v), V3.dot(db, u));
+        });
+        out.push({ pts: capPts, cut: true });
+      }
+      return out;
+    };
+    // Subdivide edges along cut seams and add deterministic jagged roughness so cracks zig-zag in 3D!
+    const buildShardGeo = (faces, seed) => {
+      const P = [], N = [], U = [], I = [];
+      const jitVert = (p, amp) => {
+        // Keep shared vertex positions deterministically perturbed so seams stay tight and jagged!
+        return [
+          p[0] + hashPt(p, seed + 1.1) * amp,
+          p[1] + hashPt(p, seed + 3.7) * amp,
+          p[2] + hashPt(p, seed + 7.3) * amp,
+        ];
+      };
+      const uvFor = (p, n) => {
+        const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
+        return (ay > ax && ay > az) ? [p[0]+0.5, p[2]+0.5] : (ax > az ? [p[2]+0.5, p[1]+0.5] : [p[0]+0.5, p[1]+0.5]);
+      };
+      const pushTri = (a, b, c) => {
+        const e1 = V3.sub(b, a), e2 = V3.sub(c, a);
+        const cr = V3.cross(e1, e2), len = V3.len(cr);
+        if (len < 1e-6) return;
+        const n = V3.scale(cr, 1 / len);
+        const o = P.length / 3;
+        P.push(...a, ...b, ...c);
+        N.push(...n, ...n, ...n);
+        U.push(...uvFor(a, n), ...uvFor(b, n), ...uvFor(c, n));
+        I.push(o, o+1, o+2);
+      };
+      for (const f of faces) {
+        const sub = [];
+        for (let i = 0; i < f.pts.length; i++) {
+          const A = f.pts[i], B = f.pts[(i+1) % f.pts.length];
+          const M = [(A[0]+B[0])*0.5, (A[1]+B[1])*0.5, (A[2]+B[2])*0.5];
+          const A2 = f.cut ? jitVert(A, 0.015) : jitVert(A, 0.008);
+          const M2 = f.cut ? jitVert(M, 0.024) : jitVert(M, 0.011);
+          sub.push(A2, M2);
+        }
+        let ctr = [0, 0, 0];
+        for (const p of sub) ctr = V3.add(ctr, p);
+        ctr = V3.scale(ctr, 1 / sub.length);
+        if (f.cut) ctr = jitVert(ctr, 0.022);
+        for (let i = 0; i < sub.length; i++) {
+          pushTri(ctr, sub[i], sub[(i+1) % sub.length]);
+        }
+      }
+      return uploadGeo(P, N, U, I);
+    };
+
+    const n1 = [0.92, -0.34, 0.14], d1 = 0.08;
+    const n2 = [0.20,  0.95, -0.18], d2 = 0.05;
+    const leftFaces  = slicePoly(unitCubeFaces(), V3.scale(n1, -1), -d1);
+    const rightFaces = slicePoly(unitCubeFaces(), n1, d1);
+    const topRFaces  = slicePoly(rightFaces, n2, d2);
+    const botRFaces  = slicePoly(rightFaces, V3.scale(n2, -1), -d2);
+    return [
+      { geo: buildShardGeo(leftFaces, 11), off: [-0.55,  0.05,  0.05], tilt: [ 0.04, 0.0,  0.08] },
+      { geo: buildShardGeo(topRFaces, 23), off: [ 0.42,  0.38, -0.06], tilt: [-0.05, 0.0, -0.09] },
+      { geo: buildShardGeo(botRFaces, 37), off: [ 0.38, -0.22,  0.14], tilt: [ 0.07, 0.0, -0.05] },
+    ];
+  }
+  const fracShards = mkFracturedBlockSet();
+
   const skyBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]), gl.STATIC_DRAW);
   const lineBuf = gl.createBuffer(), partBuf = gl.createBuffer();
@@ -1331,21 +1471,37 @@
   function mkTexSet() {
     const o = {};
     const make = (sz, fn) => { const c = document.createElement('canvas'); c.width=sz; c.height=sz; fn(c.getContext('2d'), sz); return upTex(c); };
-    // Architectural board-formed concrete with tie holes, grime drips & panel seams
+    // Raw pitted structural concrete matching realistic aggregate, air-bubble bugholes & sandy edge flecks
     o.concrete = make(256, (g,S) => {
-      g.fillStyle='#aeb5bd'; g.fillRect(0,0,S,S);
-      for(let i=0;i<3600;i++){ const v=Math.random()>0.5?255:18; g.fillStyle=`rgba(${v},${v},${v},${0.03+Math.random()*0.07})`; g.fillRect(Math.random()*S,Math.random()*S,2+Math.random()*2,2); }
-      // Vertical rain-wash weathering streaks
-      for(let i=0;i<36;i++){ const x=Math.random()*S, gr=g.createLinearGradient(0,0,0,S*0.7); gr.addColorStop(0,'rgba(45,48,54,0.16)'); gr.addColorStop(1,'rgba(45,48,54,0)'); g.fillStyle=gr; g.fillRect(x,0,4+Math.random()*9,S*0.7); }
-      g.strokeStyle='rgba(36,42,50,0.42)'; g.lineWidth=2;
-      g.strokeRect(1,1,S-2,S/2-2); g.strokeRect(1,S/2+1,S-2,S/2-2);
-      g.strokeStyle='rgba(235,240,245,0.22)'; g.lineWidth=1;
-      g.strokeRect(3,3,S-6,S/2-6); g.strokeRect(3,S/2+3,S-6,S/2-6);
-      // Tie-rod holes with subtle rust drip
-      for(const [x,y] of [[24,24],[232,24],[128,24],[24,104],[232,104],[128,104],[24,152],[232,152],[128,152],[24,232],[232,232],[128,232]]){
-        g.fillStyle='rgba(92,52,32,0.22)'; g.fillRect(x-2,y,4,14);
-        g.fillStyle='rgba(22,26,32,0.72)'; g.beginPath(); g.arc(x,y,3.5,0,6.3); g.fill();
+      g.fillStyle='#9b9c9e'; g.fillRect(0,0,S,S);
+      // Broad mottled cement hydration variation
+      for(let i=0;i<140;i++){
+        const rad=12+Math.random()*28, x=Math.random()*S, y=Math.random()*S;
+        const gr=g.createRadialGradient(x,y,1,x,y,rad);
+        const shade=Math.random()>0.5?'210,208,202':'96,95,92';
+        gr.addColorStop(0,`rgba(${shade},0.11)`); gr.addColorStop(1,`rgba(${shade},0)`);
+        g.fillStyle=gr; g.fillRect(x-rad,y-rad,rad*2,rad*2);
       }
+      // Dense coarse gray & dark mineral grit
+      for(let i=0;i<6800;i++){
+        const t=Math.random();
+        if(t<0.44) g.fillStyle=`rgba(34,34,36,${0.08+Math.random()*0.18})`;
+        else if(t<0.86) g.fillStyle=`rgba(232,230,224,${0.06+Math.random()*0.16})`;
+        else g.fillStyle=`rgba(168,128,82,${0.14+Math.random()*0.26})`; // warm sandy-ochre aggregate flecks
+        const sz=1+Math.random()*2.2;
+        g.fillRect(Math.random()*S,Math.random()*S,sz,sz);
+      }
+      // Subtle vertical rain-wash weathering streaks
+      for(let i=0;i<24;i++){ const x=Math.random()*S, gr=g.createLinearGradient(0,0,0,S*0.75); gr.addColorStop(0,'rgba(44,44,42,0.12)'); gr.addColorStop(1,'rgba(44,44,42,0)'); g.fillStyle=gr; g.fillRect(x,0,4+Math.random()*8,S*0.75); }
+      // Realistic air-bubble pinholes / bugholes with sunlit lower rim
+      for(let i=0;i<115;i++){
+        const x=Math.random()*S, y=Math.random()*S, r=0.8+Math.random()*2.1;
+        g.fillStyle='rgba(235,232,226,0.22)'; g.beginPath(); g.arc(x,y+0.7,r*1.15,0,6.3); g.fill();
+        g.fillStyle=`rgba(18,18,20,${0.48+Math.random()*0.38})`; g.beginPath(); g.arc(x,y,r,0,6.3); g.fill();
+      }
+      // Subtle weathered warm-dusty border seam (no heavy artificial dark panel grid)
+      g.strokeStyle='rgba(62,58,52,0.18)'; g.lineWidth=1.5;
+      g.strokeRect(1,1,S-2,S-2);
     });
     // Detailed running-bond weathered brick masonry with mortar depth & soot
     o.brick = make(256, (g,S) => {
@@ -4315,30 +4471,51 @@
       if (m.glass) continue;
       const dmg = 1 - b.hp / b.maxHp;
       const glow = (remActive && !b.dead && b.isOrig && !b.protected) ? Math.max(b.flash, remPulse) : b.flash;
+      const isSplitMat = (b.mat === 'concrete' || b.mat === 'brick' || b.mat === 'wood' || b.mat === 'mixedWaste');
       if (b.mat === 'tnt') {
         // High-res cylindrical steel explosive drum with crisp wrapped TNT label!
         drawG(cylGeo, b.pos, b.q, [b.size[0], b.size[1], b.size[2]], m.tint, m.rough, m.metal, TEX.tnt, 1, dmg, glow, 0, 1, 0, m.bump, 1);
       } else if (b.mat === 'steel' && b.size[1] > b.size[0] * 1.4) {
         // True structural steel I-beam column!
         drawG(ibeamGeo, b.pos, b.q, b.size, m.tint, m.rough, m.metal, TEX.steel, m.tile, dmg, glow, 0, 1, b.protected?1:0, m.bump, 0);
+      } else if (isSplitMat && !b.protected && dmg >= 0.24) {
+        // REAL 3D split-fractured block! Interlocking jagged shards physically separate & step-tilt with a dark inner crevice!
+        const t = clamp((dmg - 0.24) / 0.76, 0, 1);
+        const sep = 0.018 + t * 0.095;
+        const baseQ = (b.id & 1) ? Quat.mul(b.q, qYaw(Math.PI)) : b.q;
+        // Dark recessed interior shadow core visible strictly inside the open crack gap
+        if (!isSh) {
+          drawG(boxGeo, b.pos, b.q, [b.size[0]*0.90, b.size[1]*0.90, b.size[2]*0.90], [0.055,0.052,0.056], 0.99, 0.0, null, 1, 0, glow*0.25, 0, 1, 0, 0, 1);
+        }
+        const texObj = m.tex ? TEX[m.tex] : null;
+        for (let si = 0; si < fracShards.length; si++) {
+          const sh = fracShards[si];
+          const offW = Quat.rotVec(baseQ, [sh.off[0]*sep*b.size[0], sh.off[1]*sep*b.size[1], sh.off[2]*sep*b.size[2]]);
+          const tiltScale = 0.45 + t * 1.15;
+          const shQ = Quat.mul(baseQ, Quat.mul(qRotX(sh.tilt[0]*tiltScale), qRotZ(sh.tilt[2]*tiltScale)));
+          const shPos = [b.pos[0] + offW[0], b.pos[1] + offW[1], b.pos[2] + offW[2]];
+          drawG(sh.geo, shPos, shQ, b.size, m.tint, m.rough, m.metal, texObj, m.tile, dmg, glow, 0, 1, 0, m.bump * 1.25, 1);
+        }
       } else {
         drawB(b.pos, b.q, b.size, m.tint, m.rough, m.metal, m.tex?TEX[m.tex]:null, m.tile, dmg, glow, 0, 1, b.protected?1:0, m.bump);
       }
       // Exposed rusted rebar spikes popping out of heavily damaged concrete!
-      if (!isSh && !isLow && b.mat === 'concrete' && dmg > 0.45) {
+      if (!isSh && !isLow && b.mat === 'concrete' && dmg > 0.56) {
         for (const ox of [-0.28, 0.28]) {
           drawG(cylGeo, xfPt(b.pos, b.q, [ox*b.size[0], 0.5*b.size[1]+0.16, 0]), b.q, [0.07, 0.52, 0.07], [0.46,0.20,0.12], 0.65, 0.72, null, 1, 0,0,0,1,0,0,1);
         }
       }
     }
 
-    // Fractured boulder rubble & twisted steel I-beam debris!
+    // Fractured boulder rubble, real split concrete chunks & twisted steel I-beam debris!
     for (let i=0; i<debris.length; i++) {
       const d = debris[i], m = MATS[d.mat];
       if (d.mat === 'steel') {
         drawG(ibeamGeo, d.pos, d.q, d.size, d.tint, m.rough, m.metal, TEX.steel, 1, 0.4, 0, 0, 1, 0, 1.5, 0);
       } else if (d.mat === 'wood' || d.mat === 'glass') {
         draw(d.pos, d.q, d.size, d.tint, m.rough, m.metal, m.tex?TEX[m.tex]:null, 1, 0.35, 0, m.glass, 1, 0, 1.4);
+      } else if (i % 3 === 0) {
+        drawG(fracShards[i % fracShards.length].geo, d.pos, d.q, [d.size[0]*1.8, d.size[1]*1.8, d.size[2]*1.8], d.tint, m.rough, m.metal, m.tex?TEX[m.tex]:null, 1, 0.55, 0, 0, 1, 0, 2.2, 1);
       } else {
         drawG(i % 2 === 0 ? rockGeo : rockGeo2, d.pos, d.q, [d.size[0]*1.35, d.size[1]*1.35, d.size[2]*1.35], d.tint, m.rough, m.metal, m.tex?TEX[m.tex]:null, 1, 0.4, 0, 0, 1, 0, 2.2, 1);
       }
