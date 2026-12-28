@@ -159,6 +159,39 @@
     #fpvCross::before { left: 50%; top: -6px; bottom: -6px; width: 1.5px; transform: translateX(-50%); }
     #fpvCross::after  { top: 50%; left: -6px; right: -6px; height: 1.5px; transform: translateY(-50%); }
     #fpvCross.show { display: block; }
+    /* Remaining pieces indicator (>=70% complete) */
+    #remBadge {
+      position: fixed; top: 44px; left: 50%; transform: translateX(-50%); z-index: 15;
+      padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 900;
+      letter-spacing: 0.6px; color: #fef3c7; white-space: nowrap;
+      background: rgba(180, 83, 9, 0.90); border: 1.5px solid #fbbf24;
+      box-shadow: 0 4px 18px rgba(245, 158, 11, 0.55);
+      display: none; pointer-events: none;
+      animation: remPulse 1.0s ease-in-out infinite;
+    }
+    #remBadge.show { display: inline-flex; align-items: center; gap: 6px; }
+    @keyframes remPulse {
+      0%,100% { transform: translateX(-50%) scale(1); }
+      50% { transform: translateX(-50%) scale(1.06); }
+    }
+    #remMarkers { pointer-events: none; position: fixed; inset: 0; overflow: hidden; z-index: 7; }
+    .rmark {
+      position: absolute; transform: translate(-50%, -50%);
+      width: 14px; height: 14px; display: flex; align-items: center; justify-content: center;
+      color: #fef08a; font-size: 11px; font-weight: 900;
+      text-shadow: 0 0 8px rgba(245,158,11,0.95), 0 1px 4px #000;
+      will-change: transform, left, top;
+    }
+    .rmark.on {
+      width: 12px; height: 12px; border: 2px solid #fbbf24; background: rgba(245,158,11,0.34);
+      transform: translate(-50%, -50%) rotate(45deg);
+      box-shadow: 0 0 10px rgba(251,191,36,0.9);
+    }
+    .rmark.off {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: rgba(180,83,9,0.90); border: 1.5px solid #fde047;
+      box-shadow: 0 0 10px rgba(245,158,11,0.85);
+    }
     /* Dual-side Multitouch Cab Controls (Drive on Left, Boom/Action on Right) */
     .cab-pad {
       position: fixed; bottom: 64px; z-index: 16;
@@ -299,6 +332,8 @@
   </div>
   <div id="fpvTag">● <span id="fpvLabel">JCB CAB FPV</span></div>
   <div id="fpvCross"></div>
+  <div id="remMarkers"></div>
+  <div id="remBadge">🎯 <span id="remCount">0</span> PIECES LEFT</div>
   <div id="worldLabels"></div>
   <div id="popupLayer"></div>
   <button id="nearPrompt" type="button">🚪 GET IN JCB</button>
@@ -1568,41 +1603,62 @@
   function buildSiteProps(seed) {
     const r = rngFromSeed(seed + 313);
     siteProps = [];
-    // Concrete jersey barriers framing the site perimeter (leaving staging apron z>10.5 wide open for parked tools!)
+    // Concrete jersey barriers framing the site perimeter (leaving staging apron z>10.5 and central entrance wide open!)
     for (const bx of [-9.0, -4.5, 4.5, 9.0]) siteProps.push({ kind:'barrier', pos:[bx,0,8.6], yaw:0 });
     for (const bx of [-12.8, 12.8]) siteProps.push({ kind:'barrier', pos:[bx,0,5.6], yaw:Math.PI*0.5 });
     // Traffic cones along hazard line
     for (const [cx,cz] of [[-12.2,8.4],[-6.8,8.4],[6.8,8.4],[12.2,8.4],[13.2,2.4],[-12.4,2.8]]) {
       siteProps.push({ kind:'cone', pos:[cx,0,cz], yaw:0 });
     }
-    // Shipping containers (world-colored industrial storage)
-    siteProps.push({ kind:'container', pos:[-16.8,0,-11.5], yaw:0.18, col:[0.68,0.18,0.16] });
-    siteProps.push({ kind:'container', pos:[16.8,0,-9.8],   yaw:-0.26, col:[0.16,0.30,0.46] });
-    if (cfg.worldId === 'industrial' || cfg.worldId === 'mega') {
-      siteProps.push({ kind:'container', pos:[-17.2,2.6,-11.5], yaw:0.18, col:[0.78,0.58,0.12] });
-      siteProps.push({ kind:'silo', pos:[21.0,0,-16.0], yaw:0 });
-      siteProps.push({ kind:'silo', pos:[26.0,0,-14.0], yaw:0 });
+    // World-matched container color palettes so every site looks visually fresh
+    const palettes = {
+      suburb:     [[0.62,0.22,0.18],[0.24,0.42,0.34],[0.78,0.62,0.26]],
+      industrial: [[0.82,0.56,0.10],[0.54,0.20,0.16],[0.22,0.28,0.36]],
+      urban:      [[0.16,0.34,0.58],[0.68,0.72,0.76],[0.24,0.26,0.30]],
+      mountain:   [[0.26,0.36,0.24],[0.48,0.32,0.20],[0.36,0.42,0.46]],
+      mega:       [[0.14,0.18,0.24],[0.90,0.58,0.08],[0.10,0.44,0.56]],
+      disaster:   [[0.38,0.18,0.14],[0.26,0.26,0.28],[0.58,0.36,0.18]],
+    };
+    const pal = palettes[cfg.worldId] || palettes.suburb;
+    const cFlip = r() > 0.5;
+    siteProps.push({ kind:'container', pos:[-16.8,0,-11.5], yaw:0.18 + (r()-0.5)*0.16, col:pal[0] });
+    siteProps.push({ kind:'container', pos:[16.8,0,-9.8],   yaw:-0.26 + (r()-0.5)*0.16, col:pal[1] });
+    if (cfg.worldId === 'industrial' || cfg.worldId === 'mega' || cFlip) {
+      const stackX = cFlip ? 17.0 : -17.2;
+      const stackZ = cFlip ? -9.8 : -11.5;
+      siteProps.push({ kind:'container', pos:[stackX, 2.6, stackZ], yaw:cFlip ? -0.22 : 0.18, col:pal[2] });
     }
-    // Wooden pallet + drums + generator + cable reel kept neatly on outer flanks
-    siteProps.push({ kind:'pallet', pos:[15.2,0,7.4], yaw:0.25 });
-    siteProps.push({ kind:'drums',  pos:[-15.6,0,7.6], yaw:0.4 });
-    siteProps.push({ kind:'generator', pos:[-17.4,0,3.8], yaw:0.4 });
-    siteProps.push({ kind:'reel', pos:[15.2,0,-6.6], yaw:0.5 });
+    if (cfg.worldId === 'industrial' || cfg.worldId === 'mega' || r() > 0.62) {
+      siteProps.push({ kind:'silo', pos:[21.0 + (r()-0.5)*2.0, 0, -16.0], yaw:0 });
+      if (r() > 0.35) siteProps.push({ kind:'silo', pos:[26.0, 0, -14.0], yaw:0 });
+    }
+    // Seed-varied flank props kept neatly outside spawn lanes
+    const swapFlanks = r() > 0.5;
+    siteProps.push({ kind:'pallet',    pos:[swapFlanks ? -15.4 : 15.2, 0, 7.4], yaw:0.25 + r()*0.5 });
+    siteProps.push({ kind:'drums',     pos:[swapFlanks ?  15.6 : -15.6, 0, 7.6], yaw:0.4 + r()*0.8 });
+    siteProps.push({ kind:'generator', pos:[swapFlanks ?  17.4 : -17.4, 0, 3.8], yaw:(swapFlanks ? -0.4 : 0.4) });
+    siteProps.push({ kind:'reel',      pos:[swapFlanks ? -15.2 : 15.2, 0, -6.6], yaw:0.5 + r()*0.9 });
+    if (r() > 0.4) siteProps.push({ kind:'drums', pos:[(r()>0.5?1:-1)*15.8, 0, -3.5], yaw:r()*3.14 });
 
-    // World-specific foliage & terrain rocks
+    // World-specific foliage & terrain rocks with deterministic jitter
     if (cfg.worldId === 'suburb' || cfg.worldId === 'urban') {
       for (const [tx,tz,s] of [[-22,4,1.2],[-24,-3,1.4],[23,6,1.15],[24,-4,1.35],[-17,22,1.1],[16,22,1.25]]) {
-        siteProps.push({ kind:'tree', pos:[tx,0,tz], yaw:r()*6.28, sc:s });
+        siteProps.push({ kind:'tree', pos:[tx+(r()-0.5)*2.0,0,tz+(r()-0.5)*2.0], yaw:r()*6.28, sc:s*(0.85+r()*0.35) });
       }
+      if (r() > 0.5) siteProps.push({ kind:'pallet', pos:[-20.5, 0, -4.5], yaw:r()*3.14 });
     } else if (cfg.worldId === 'mountain') {
       for (const [tx,tz,s] of [[-22,5,1.2],[-24,-6,1.5],[22,7,1.1],[24,-4,1.6],[-16,22,1.3],[16,22,1.2]]) {
-        siteProps.push({ kind:'pine', pos:[tx,0,tz], yaw:r()*6.28, sc:s });
+        siteProps.push({ kind:'pine', pos:[tx+(r()-0.5)*2.0,0,tz+(r()-0.5)*2.0], yaw:r()*6.28, sc:s*(0.85+r()*0.35) });
       }
       for (const [rx,rz,s] of [[-19,15,2.1],[20,15,2.4],[-25,-12,3.1],[24,-18,2.8]]) {
-        siteProps.push({ kind:'boulder', pos:[rx,0,rz], yaw:r()*6.28, sc:s });
+        siteProps.push({ kind:'boulder', pos:[rx+(r()-0.5)*1.6,0,rz+(r()-0.5)*1.6], yaw:r()*6.28, sc:s*(0.85+r()*0.3) });
       }
     } else if (cfg.worldId === 'disaster') {
-      for (const [rx,rz,s] of [[-18,14,1.4],[18,14,1.7],[-19,-5,2.0],[18,-3,1.6]]) {
+      for (const [rx,rz,s] of [[-18,14,1.4],[18,14,1.7],[-19,-5,2.0],[18,-3,1.6],[-22,2,2.2],[22,2,1.9]]) {
+        siteProps.push({ kind:'boulder', pos:[rx+(r()-0.5)*1.4,0,rz+(r()-0.5)*1.4], yaw:r()*6.28, sc:s*(0.8+r()*0.4) });
+      }
+    } else if (cfg.worldId === 'industrial' || cfg.worldId === 'mega') {
+      for (const [rx,rz,s] of [[-23,-4,1.5],[23,1,1.6]]) {
         siteProps.push({ kind:'boulder', pos:[rx,0,rz], yaw:r()*6.28, sc:s });
       }
     }
@@ -2375,60 +2431,223 @@
     blocks.push(b); return b;
   }
 
+  let siteArchetype = 'classic';
+  let remMarkerEls = [];
+  const ARCHETYPE_LABELS = {
+    villa: 'VILLA',
+    factory: 'FACTORY',
+    twintowers: 'TWIN TOWERS',
+    pyramid: 'PYRAMID',
+    viaduct: 'VIADUCT',
+    classic: 'OFFICE BLOCK',
+  };
+  function pickSiteArchetype(worldId, seed) {
+    const pools = {
+      suburb:     ['villa', 'pyramid', 'classic', 'villa'],
+      industrial: ['factory', 'viaduct', 'pyramid', 'classic'],
+      urban:      ['twintowers', 'classic', 'pyramid', 'twintowers'],
+      mountain:   ['viaduct', 'villa', 'pyramid', 'factory'],
+      mega:       ['twintowers', 'factory', 'pyramid', 'viaduct'],
+      disaster:   ['factory', 'viaduct', 'classic', 'pyramid'],
+    };
+    const pool = pools[worldId] || pools.suburb;
+    return pool[Math.abs(Math.floor(seed || 1)) % pool.length];
+  }
+
   function generateMissionBuilding() {
     const r = rngFromSeed(cfg.seed);
     const floors = clamp(cfg.floors || 3, 2, 6);
     const rooms = clamp(cfg.rooms || 2, 2, 4);
     const prim = MATS[cfg.primaryMaterial] ? cfg.primaryMaterial : 'concrete';
     const isTower = cfg.worldId === 'urban' || cfg.worldId === 'mega' || floors >= 5;
+    siteArchetype = pickSiteArchetype(cfg.worldId, cfg.seed);
+
     const bayW = isTower ? 4.2 : 3.8;
     const fh = 3.1, slabH = 0.62;
-    const halfSpanX = (rooms * bayW) * 0.5;
     const depth = isTower ? 6.8 : 6.0;
     const hd = depth * 0.5;
+    let halfSpanX = (rooms * bayW) * 0.5;
 
-    for (let f=0; f<floors; f++) {
-      const y = f*(fh+slabH);
-      // Corner & bay columns
-      for (let c=0; c<=rooms; c++) {
-        const cx = -halfSpanX + c*bayW;
-        const colMat = (f===0 && (isTower||prim==='steel')) ? 'steel' : 'concrete';
-        addB(cx, y,  hd, 0.95, fh, 0.95, colMat);
-        addB(cx, y, -hd, 0.95, fh, 0.95, colMat);
-      }
-      // Infill walls / reflective curtain glass per bay
-      for (let b=0; b<rooms; b++) {
-        const bx = -halfSpanX + (b+0.5)*bayW;
-        const isGlass = isTower || r() < 0.52;
-        if (isGlass) {
-          addB(bx, y+0.15,  hd, bayW-1.0, fh-0.3, 0.36, 'glass');
-          addB(bx, y+0.15, -hd, bayW-1.0, fh-0.3, 0.36, 'glass');
-        } else {
-          const wallMat = (f+b)%2===0 ? prim : (prim==='brick'?'wood':'brick');
-          addB(bx, y,  hd, bayW-1.0, fh-0.1, 0.65, wallMat);
-          addB(bx, y, -hd, bayW-1.0, fh-0.1, 0.65, wallMat);
+    if (siteArchetype === 'twintowers') {
+      // Twin narrow towers separated by a dramatic plaza, linked by an upper skybridge!
+      const tFloors = clamp(Math.max(3, floors), 3, 5);
+      const tW = 4.2, tD = 5.4, th = tD * 0.5, gap = 2.6;
+      const centers = [-(gap + tW * 0.5), (gap + tW * 0.5)];
+      halfSpanX = gap + tW;
+      for (const tx of centers) {
+        for (let f=0; f<tFloors; f++) {
+          const y = f * (fh + slabH);
+          for (const sx of [-tW*0.5, tW*0.5]) for (const sz of [-th, th]) {
+            addB(tx + sx, y, sz, 0.88, fh, 0.88, (f===0 || isTower) ? 'steel' : 'concrete');
+          }
+          addB(tx, y + 0.15,  th, tW - 1.0, fh - 0.3, 0.36, f % 2 === 0 ? 'glass' : prim);
+          addB(tx, y + 0.15, -th, tW - 1.0, fh - 0.3, 0.36, f % 2 === 0 ? 'glass' : prim);
+          addB(tx - tW*0.5, y + 0.15, 0, 0.44, fh - 0.3, tD - 1.0, 'glass');
+          addB(tx + tW*0.5, y + 0.15, 0, 0.44, fh - 0.3, tD - 1.0, 'glass');
+          addB(tx, y + fh, 0, tW + 0.35, slabH, tD + 0.55, 'concrete');
         }
-        // Floor slab segment
-        addB(bx, y+fh, 0, bayW+0.25, slabH, depth+0.7, f===floors-1&&prim==='wood'?'wood':'concrete');
+        const top = tFloors * (fh + slabH);
+        addB(tx, top, 0, 1.8, 1.2, 2.2, 'steel');
       }
-      // Side end walls
-      addB(-halfSpanX, y+0.15, 0, 0.45, fh-0.3, depth-1.0, isTower?'glass':prim);
-      addB( halfSpanX, y+0.15, 0, 0.45, fh-0.3, depth-1.0, isTower?'glass':prim);
+      // Connecting skybridge on floor 2 (triggers awesome chain collapse!)
+      const brY = 2 * (fh + slabH);
+      addB(0, brY - 0.1, 0, gap * 2.0 + 0.6, 0.65, 3.0, 'steel');
+      addB(0, brY + 0.55,  1.25, gap * 2.0 + 0.2, 2.1, 0.32, 'glass');
+      addB(0, brY + 0.55, -1.25, gap * 2.0 + 0.2, 2.1, 0.32, 'glass');
+      addB(0, brY + 2.65, 0, gap * 2.0 + 0.6, 0.48, 3.2, 'concrete');
+      addB(centers[0], 0, 0, 1.32, 1.62, 1.32, 'tnt');
+      addB(centers[1], 0, 0, 1.32, 1.62, 1.32, 'tnt');
+    } else if (siteArchetype === 'pyramid') {
+      // Stepped ziggurat: wide armored base narrowing cleanly every level!
+      const pLevels = clamp(Math.max(3, Math.min(4, floors)), 3, 4);
+      halfSpanX = (pLevels * 3.8) * 0.5;
+      for (let f=0; f<pLevels; f++) {
+        const nBays = Math.max(1, pLevels - f);
+        const spanX = nBays * 3.8;
+        const pDepth = Math.max(3.6, 6.2 - f * 0.7);
+        const phd = pDepth * 0.5;
+        const y = f * (fh + slabH);
+        for (let c=0; c<=nBays; c++) {
+          const cx = -spanX*0.5 + c*3.8;
+          addB(cx, y,  phd, 0.92, fh, 0.92, f===0 ? 'concrete' : prim);
+          addB(cx, y, -phd, 0.92, fh, 0.92, f===0 ? 'concrete' : prim);
+        }
+        for (let b=0; b<nBays; b++) {
+          const bx = -spanX*0.5 + (b+0.5)*3.8;
+          addB(bx, y+0.15,  phd, 2.8, fh-0.3, 0.42, (f+b)%2===0 ? prim : 'glass');
+          addB(bx, y+0.15, -phd, 2.8, fh-0.3, 0.42, (f+b)%2===0 ? prim : 'glass');
+          addB(bx, y+fh, 0, 4.05, slabH, pDepth + 0.65, f===pLevels-1 ? 'steel' : 'concrete');
+        }
+        addB(-spanX*0.5, y+0.15, 0, 0.45, fh-0.3, pDepth-0.9, 'brick');
+        addB( spanX*0.5, y+0.15, 0, 0.45, fh-0.3, pDepth-0.9, 'brick');
+      }
+      const top = pLevels * (fh + slabH);
+      addB(0, top, 0, 2.4, 1.4, 2.4, 'steel');
+      addB(0, top+1.4, 0, 0.55, 3.8, 0.55, 'steel');
+      addB(-1.8, 0, 0, 1.35, 1.65, 1.35, 'tnt');
+      addB( 1.8, 0, 0, 1.35, 1.65, 1.35, 'tnt');
+    } else if (siteArchetype === 'factory') {
+      // Wide industrial steel warehouse with tall brick/concrete chimney stack & loading dock!
+      const wRooms = Math.max(3, rooms);
+      halfSpanX = (wRooms * 4.0) * 0.5;
+      const fFloors = 2;
+      for (let f=0; f<fFloors; f++) {
+        const y = f * (fh + slabH);
+        for (let c=0; c<=wRooms; c++) {
+          const cx = -halfSpanX + c*4.0;
+          addB(cx, y,  hd, 0.92, fh, 0.92, 'steel');
+          addB(cx, y, -hd, 0.92, fh, 0.92, 'steel');
+        }
+        for (let b=0; b<wRooms; b++) {
+          const bx = -halfSpanX + (b+0.5)*4.0;
+          addB(bx, y+0.1,  hd, 3.0, fh-0.25, 0.55, f===0 && b===1 ? 'glass' : (b%2===0 ? 'brick' : 'concrete'));
+          addB(bx, y+0.1, -hd, 3.0, fh-0.25, 0.55, 'concrete');
+          addB(bx, y+fh, 0, 4.25, slabH, depth + 0.8, 'steel');
+        }
+        addB(-halfSpanX, y+0.1, 0, 0.52, fh-0.2, depth-0.9, 'brick');
+        addB( halfSpanX, y+0.1, 0, 0.52, fh-0.2, depth-0.9, 'brick');
+      }
+      // Tall industrial smokestack rising from rear-left corner
+      const sx = -halfSpanX + 1.8, sz = -hd - 0.5;
+      for (let s=0; s<4; s++) {
+        addB(sx, s*3.4, sz, 2.2 - s*0.2, 3.4, 2.2 - s*0.2, s%2===0 ? 'brick' : 'concrete');
+      }
+      addB(halfSpanX - 2.0, fFloors*(fh+slabH), 0, 3.2, 1.4, 3.4, 'steel');
+      addB(-2.2, 0, 0, 1.35, 1.65, 1.35, 'tnt');
+      addB( 2.4, 0, 0, 1.35, 1.65, 1.35, 'tnt');
+    } else if (siteArchetype === 'viaduct') {
+      // Long armored concrete-and-steel overpass bridge deck supported by open arch piers!
+      const spans = 3, spW = 5.0;
+      halfSpanX = (spans * spW) * 0.5;
+      const pH = 4.6, dD = 5.2;
+      for (let i=0; i<=spans; i++) {
+        const px = -halfSpanX + i * spW;
+        addB(px, 0,  1.6, 1.15, pH, 1.25, 'concrete');
+        addB(px, 0, -1.6, 1.15, pH, 1.25, 'concrete');
+        addB(px, pH, 0, 1.45, 0.85, dD + 0.5, 'steel');
+      }
+      for (let i=0; i<spans; i++) {
+        const bx = -halfSpanX + (i + 0.5) * spW;
+        addB(bx, pH + 0.85, 0, spW + 0.35, 0.85, dD + 0.8, 'concrete');
+        // Bridge parapet guardrails & upper cargo trusses
+        addB(bx, pH + 1.70,  dD*0.48, spW - 0.3, 1.05, 0.45, 'concrete');
+        addB(bx, pH + 1.70, -dD*0.48, spW - 0.3, 1.05, 0.45, 'concrete');
+        if (i === 1) {
+          addB(bx, pH + 1.70, 0, 3.8, 2.2, 3.2, 'steel');
+          addB(bx, pH + 3.90, 0, 4.2, 0.55, 3.6, 'wood');
+        }
+      }
+      addB(-spW*0.5, 0, 0, 1.35, 1.65, 1.35, 'tnt');
+      addB( spW*0.5, 0, 0, 1.35, 1.65, 1.35, 'tnt');
+    } else if (siteArchetype === 'villa') {
+      // L-shaped residential house + side garage wing + stepped gable roof!
+      halfSpanX = 6.2;
+      // Main 2-story house wing (left/center)
+      for (let f=0; f<2; f++) {
+        const y = f * (fh + slabH);
+        for (const cx of [-5.8, -2.0, 1.8]) {
+          addB(cx, y,  hd, 0.88, fh, 0.88, f===0 ? 'concrete' : 'brick');
+          addB(cx, y, -hd, 0.88, fh, 0.88, f===0 ? 'concrete' : 'brick');
+        }
+        addB(-3.9, y+0.15,  hd, 2.8, fh-0.3, 0.42, f===0 ? 'glass' : 'brick');
+        addB(-0.1, y+0.15,  hd, 2.8, fh-0.3, 0.42, 'glass');
+        addB(-3.9, y+0.15, -hd, 2.8, fh-0.3, 0.55, 'brick');
+        addB(-0.1, y+0.15, -hd, 2.8, fh-0.3, 0.55, 'wood');
+        addB(-5.8, y+0.15, 0, 0.48, fh-0.3, depth-0.9, 'brick');
+        addB( 1.8, y+0.15, 0, 0.48, fh-0.3, depth-0.9, 'brick');
+        addB(-3.9, y+fh, 0, 4.15, slabH, depth+0.7, 'wood');
+        addB(-0.1, y+fh, 0, 4.15, slabH, depth+0.7, 'wood');
+      }
+      // Stepped wood gable attic crown
+      const ry = 2 * (fh + slabH);
+      addB(-2.0, ry, 0, 6.2, 0.9, 5.2, 'wood');
+      addB(-2.0, ry + 0.9, 0, 3.8, 1.1, 3.4, 'brick');
+      addB(-2.0, ry + 2.0, 0, 1.6, 0.9, 2.2, 'wood');
+      // Attached 1-story side garage wing (right)
+      addB(5.4, 0,  hd*0.8, 0.85, fh, 0.85, 'concrete');
+      addB(5.4, 0, -hd*0.8, 0.85, fh, 0.85, 'concrete');
+      addB(3.6, 0.1, -hd*0.8, 3.2, fh-0.2, 0.55, 'brick');
+      addB(5.4, 0.1, 0, 0.48, fh-0.2, depth*0.75, 'brick');
+      addB(3.6, fh, 0, 4.2, slabH, depth*0.85, 'concrete');
+      addB(3.6, 0, 0, 1.35, 1.65, 1.35, 'tnt');
+      addB(-3.2, 0, 0, 1.35, 1.65, 1.35, 'tnt');
+    } else {
+      // Enhanced Classic Commercial Office Block
+      for (let f=0; f<floors; f++) {
+        const y = f*(fh+slabH);
+        for (let c=0; c<=rooms; c++) {
+          const cx = -halfSpanX + c*bayW;
+          const colMat = (f===0 && (isTower||prim==='steel')) ? 'steel' : 'concrete';
+          addB(cx, y,  hd, 0.95, fh, 0.95, colMat);
+          addB(cx, y, -hd, 0.95, fh, 0.95, colMat);
+        }
+        for (let b=0; b<rooms; b++) {
+          const bx = -halfSpanX + (b+0.5)*bayW;
+          const isGlass = isTower || r() < 0.52;
+          if (isGlass) {
+            addB(bx, y+0.15,  hd, bayW-1.0, fh-0.3, 0.36, 'glass');
+            addB(bx, y+0.15, -hd, bayW-1.0, fh-0.3, 0.36, 'glass');
+          } else {
+            const wallMat = (f+b)%2===0 ? prim : (prim==='brick'?'wood':'brick');
+            addB(bx, y,  hd, bayW-1.0, fh-0.1, 0.65, wallMat);
+            addB(bx, y, -hd, bayW-1.0, fh-0.1, 0.65, wallMat);
+          }
+          addB(bx, y+fh, 0, bayW+0.25, slabH, depth+0.7, f===floors-1&&prim==='wood'?'wood':'concrete');
+        }
+        addB(-halfSpanX, y+0.15, 0, 0.45, fh-0.3, depth-1.0, isTower?'glass':prim);
+        addB( halfSpanX, y+0.15, 0, 0.45, fh-0.3, depth-1.0, isTower?'glass':prim);
+      }
+      const top = floors*(fh+slabH);
+      addB(-1.6, top, 0, 1.0, 2.2, 3.2, 'concrete');
+      addB( 1.6, top, 0, 1.0, 2.2, 3.2, 'concrete');
+      addB(0, top+2.2, 0, 4.6, 0.6, 3.8, 'steel');
+      addB(-halfSpanX + 2.0, top, -hd + 1.2, 2.2, 1.25, 1.8, 'steel');
+      addB( halfSpanX - 1.4, top,  hd - 0.35, 2.4, 0.72, 0.45, 'concrete');
+      addB(-halfSpanX + 1.4, top,  hd - 0.35, 2.4, 0.72, 0.45, 'concrete');
+      if (isTower) addB(0, top+2.8, 0, 0.55, 4.6, 0.55, 'steel');
+      addB(-bayW*0.35, 0, 0, 1.35, 1.65, 1.35, 'tnt');
+      if (rooms >= 4) addB(bayW*0.35, 0, 0.4, 1.35, 1.65, 1.35, 'tnt');
     }
-
-    // Rooftop parapet trim, mechanical bulkhead, HVAC unit & comms spire
-    const top = floors*(fh+slabH);
-    addB(-1.6, top, 0, 1.0, 2.2, 3.2, 'concrete');
-    addB( 1.6, top, 0, 1.0, 2.2, 3.2, 'concrete');
-    addB(0, top+2.2, 0, 4.6, 0.6, 3.8, 'steel');
-    addB(-halfSpanX + 2.0, top, -hd + 1.2, 2.2, 1.25, 1.8, 'steel'); // rooftop HVAC unit
-    addB( halfSpanX - 1.4, top,  hd - 0.35, 2.4, 0.72, 0.45, 'concrete'); // front parapet
-    addB(-halfSpanX + 1.4, top,  hd - 0.35, 2.4, 0.72, 0.45, 'concrete');
-    if (isTower) addB(0, top+2.8, 0, 0.55, 4.6, 0.55, 'steel');
-
-    // Interior TNT demolition barrels (1 on standard jobs, 2 on huge 4-room towers!)
-    addB(-bayW*0.35, 0, 0, 1.35, 1.65, 1.35, 'tnt');
-    if (rooms >= 4) addB(bayW*0.35, 0, 0.4, 1.35, 1.65, 1.35, 'tnt');
 
     // Protected neighboring structure (green glow!) for Protect missions
     if (cfg.hasProtectedStructure) {
@@ -2501,7 +2720,12 @@
     cam.yaw = cam.tYaw; cam.pitch = cam.tPitch; cam.dist = cam.tDist; cam.target = cam.tTarget.slice();
     userInteracted = false;
 
-    document.getElementById('worldTag').textContent = (WORLDS[cfg.worldId] || WORLDS.suburb).label;
+    const wLbl = (WORLDS[cfg.worldId] || WORLDS.suburb).label;
+    const aLbl = ARCHETYPE_LABELS[siteArchetype] || '';
+    document.getElementById('worldTag').textContent = aLbl ? `${wLbl} • ${aLbl}` : wLbl;
+    const remBadgeEl = document.getElementById('remBadge');
+    if (remBadgeEl) remBadgeEl.classList.remove('show');
+    for (const el of remMarkerEls) el.style.display = 'none';
     document.getElementById('camBtn').textContent = `🎥 ${p.name}`;
     Object.keys(ctrl).forEach(k => ctrl[k] = 0);
     if (cfg.adTurboActive) spawnPopup([0, 8, 0], 'TURBO +25% POWER!', '#fbbf24', 15);
@@ -3469,18 +3693,22 @@
       drawG(sphereGeo, xfPt(p, cq, [0, 0.19, 0]), cq, [0.18,0.18,0.18], on?[1,0.12,0.10]:[0.35,0.06,0.06], 0.2, 0.1, null, 1, 0,on?1.8:0,0,1,0,0,1);
     }
 
+    const remActive = !isSh && mode === 'demo' && !finished && calcPct() >= 70;
+    const remPulse = remActive ? (0.22 + 0.18 * Math.sin(simTime * 7.0)) : 0;
+
     for (const b of blocks) {
       const m = MATS[b.mat];
       if (m.glass) continue;
       const dmg = 1 - b.hp / b.maxHp;
+      const glow = (remActive && !b.dead && b.isOrig && !b.protected) ? Math.max(b.flash, remPulse) : b.flash;
       if (b.mat === 'tnt') {
         // High-res cylindrical steel explosive drum with crisp wrapped TNT label!
-        drawG(cylGeo, b.pos, b.q, [b.size[0], b.size[1], b.size[2]], m.tint, m.rough, m.metal, TEX.tnt, 1, dmg, b.flash, 0, 1, 0, m.bump, 1);
+        drawG(cylGeo, b.pos, b.q, [b.size[0], b.size[1], b.size[2]], m.tint, m.rough, m.metal, TEX.tnt, 1, dmg, glow, 0, 1, 0, m.bump, 1);
       } else if (b.mat === 'steel' && b.size[1] > b.size[0] * 1.4) {
         // True structural steel I-beam column!
-        drawG(ibeamGeo, b.pos, b.q, b.size, m.tint, m.rough, m.metal, TEX.steel, m.tile, dmg, b.flash, 0, 1, b.protected?1:0, m.bump, 0);
+        drawG(ibeamGeo, b.pos, b.q, b.size, m.tint, m.rough, m.metal, TEX.steel, m.tile, dmg, glow, 0, 1, b.protected?1:0, m.bump, 0);
       } else {
-        drawB(b.pos, b.q, b.size, m.tint, m.rough, m.metal, m.tex?TEX[m.tex]:null, m.tile, dmg, b.flash, 0, 1, b.protected?1:0, m.bump);
+        drawB(b.pos, b.q, b.size, m.tint, m.rough, m.metal, m.tex?TEX[m.tex]:null, m.tile, dmg, glow, 0, 1, b.protected?1:0, m.bump);
       }
       // Exposed rusted rebar spikes popping out of heavily damaged concrete!
       if (!isSh && !isLow && b.mat === 'concrete' && dmg > 0.45) {
@@ -3514,7 +3742,8 @@
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       for (const b of blocks) {
         const m = MATS[b.mat]; if (!m.glass) continue;
-        draw(b.pos, b.q, b.size, m.tint, m.rough, m.metal, TEX.window, m.tile, 1-b.hp/b.maxHp, b.flash, 1, m.alpha, 0, 0.6);
+        const glow = (remActive && !b.dead && b.isOrig && !b.protected) ? Math.max(b.flash, remPulse) : b.flash;
+        draw(b.pos, b.q, b.size, m.tint, m.rough, m.metal, TEX.window, m.tile, 1-b.hp/b.maxHp, glow, 1, m.alpha, 0, 0.6);
       }
       if (mode === 'build' && hoverHit) {
         drawB(hoverHit.placePos, Quat.id(), SHAPES[shapeIdx].sz, [0.15,0.92,0.52], 0.4, 0.1, null, 1, 0, 0.25, 0, 0.45, 0, 0);
@@ -3947,6 +4176,84 @@
       }
     }
   }
+  function updateRemainingIndicators(cw, ch) {
+    const badge = document.getElementById('remBadge');
+    const countEl = document.getElementById('remCount');
+    const host = document.getElementById('remMarkers');
+    const active = mode === 'demo' && !finished && cw > 0 && ch > 0 && calcPct() >= 70;
+    const rem = active ? blocks.filter(b => !b.dead && b.isOrig && !b.protected) : [];
+    if (badge) badge.classList.toggle('show', active && rem.length > 0);
+    if (countEl) countEl.textContent = String(rem.length);
+    if (!host) return;
+    const cap = 14;
+    if (!active || !rem.length) {
+      for (const el of remMarkerEls) el.style.display = 'none';
+      return;
+    }
+    const cx = cam.pos[0], cy = cam.pos[1], cz = cam.pos[2];
+    rem.sort((a, b) => {
+      const da = (a.pos[0]-cx)**2 + (a.pos[1]-cy)**2 + (a.pos[2]-cz)**2;
+      const db = (b.pos[0]-cx)**2 + (b.pos[1]-cy)**2 + (b.pos[2]-cz)**2;
+      return da - db;
+    });
+    const m = cam.vp;
+    const padX = 28, padY = 58;
+    const hx = Math.max(10, cw * 0.5 - padX);
+    const hy = Math.max(10, ch * 0.5 - padY);
+    const shown = Math.min(rem.length, cap);
+    const pulseScale = (0.94 + 0.16 * Math.sin(simTime * 7.5)).toFixed(2);
+    for (let i = 0; i < shown; i++) {
+      let el = remMarkerEls[i];
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'rmark on';
+        host.appendChild(el);
+        remMarkerEls[i] = el;
+      }
+      const b = rem[i];
+      const px = b.pos[0], py = b.pos[1] + b.half[1] * 0.6, pz = b.pos[2];
+      const clipX = m[0]*px + m[4]*py + m[8]*pz + m[12];
+      const clipY = m[1]*px + m[5]*py + m[9]*pz + m[13];
+      const clipW = m[3]*px + m[7]*py + m[11]*pz + m[15];
+      let onScreen = false;
+      let sx = cw * 0.5, sy = ch * 0.5;
+      if (clipW > 0.05) {
+        const ndcX = clipX / clipW;
+        const ndcY = clipY / clipW;
+        if (Math.abs(ndcX) <= 0.94 && Math.abs(ndcY) <= 0.90) {
+          onScreen = true;
+          sx = (ndcX * 0.5 + 0.5) * cw;
+          sy = (-ndcY * 0.5 + 0.5) * ch;
+        }
+      }
+      el.style.display = 'flex';
+      if (onScreen) {
+        el.className = 'rmark on';
+        el.textContent = '';
+        el.style.left = sx.toFixed(1) + 'px';
+        el.style.top = sy.toFixed(1) + 'px';
+        el.style.transform = `translate(-50%, -50%) rotate(45deg) scale(${pulseScale})`;
+      } else {
+        let dx = clipX * cw * 0.5;
+        let dy = -clipY * ch * 0.5;
+        if (Math.hypot(dx, dy) < 1e-4) { dx = 0; dy = 1; }
+        const rx = Math.abs(dx) / hx;
+        const ry = Math.abs(dy) / hy;
+        const s = 1 / Math.max(rx, ry, 1e-4);
+        sx = clamp(cw * 0.5 + dx * s, padX, cw - padX);
+        sy = clamp(ch * 0.5 + dy * s, padY, ch - padY);
+        const arrow = rx >= ry ? (dx > 0 ? '▶' : '◀') : (dy > 0 ? '▼' : '▲');
+        el.className = 'rmark off';
+        el.textContent = arrow;
+        el.style.left = sx.toFixed(1) + 'px';
+        el.style.top = sy.toFixed(1) + 'px';
+        el.style.transform = 'translate(-50%, -50%)';
+      }
+    }
+    for (let i = shown; i < remMarkerEls.length; i++) {
+      remMarkerEls[i].style.display = 'none';
+    }
+  }
   const FPV_LABELS = {
     onFoot:  'OPERATOR VIEW • WALK TO ANY TOOL',
     jcb:     'JCB CAB FPV • DRIVE STRAIGHT & DIG',
@@ -4315,6 +4622,7 @@
     // Update 3D-projected floating station labels, contextual prompt & popups
     const cw = canvas.clientWidth, ch = canvas.clientHeight;
     updateWorldLabels(cw, ch);
+    updateRemainingIndicators(cw, ch);
     updateNearPrompt();
     for (const pp of popups) {
       pp.life -= rawDt; pp.pos[1] += rawDt * 2.2;
