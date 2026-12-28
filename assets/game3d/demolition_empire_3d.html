@@ -363,6 +363,7 @@
   <div id="remBadge">🎯 <span id="remCount">0</span> PIECES LEFT</div>
   <div id="worldLabels"></div>
   <div id="popupLayer"></div>
+  <canvas id="confettiCanvas" style="pointer-events:none;position:fixed;inset:0;width:100%;height:100%;z-index:25;display:none;"></canvas>
   <button id="nearPrompt" type="button">🚪 GET IN JCB</button>
 
   <div id="tourBackdrop"></div>
@@ -1957,6 +1958,18 @@
         const o=this.ctx.createOscillator(); o.type='triangle'; o.frequency.setValueAtTime(f,n+i*0.085);
         const g=this.ctx.createGain(); g.gain.setValueAtTime(0.15,n+i*0.085); g.gain.exponentialRampToValueAtTime(0.0001,n+i*0.085+0.48);
         o.connect(g).connect(this.out()); o.start(n+i*0.085); o.stop(n+i*0.085+0.52);
+      });
+    },
+    confettiPop() {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime;
+      // Dual crisp party-cannon pops + bright foil rustle
+      [0, 0.14].forEach((dt) => {
+        const o = this.ctx.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(340, n + dt); o.frequency.exponentialRampToValueAtTime(85, n + dt + 0.08);
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.24, n + dt); g.gain.exponentialRampToValueAtTime(0.0001, n + dt + 0.09);
+        o.connect(g).connect(this.out()); o.start(n + dt); o.stop(n + dt + 0.10);
+        this.noiseBurst(n + dt, 0.24, 'bandpass', 2600, 1200, 0.16, 1.1);
       });
     },
   };
@@ -3596,6 +3609,7 @@
     popups.forEach(p=>p.el.remove()); popups=[];
     collectedMats={}; protectedIntact=true; finished=false; finishDelay=0; elapsed=0; combo=0; comboTimer=0; bestCombo=0;
     quakeT=0; autoSlow=0; shake=0; flash=0; crewFlinch=0; crewCheer=0;
+    clearConfetti();
     // FREE: onFoot, jcb, ball (crane), breaker. AD-LOCKED in Career: cannon, dozer (unless owned), c4, superC4, quake.
     adUnlocks = {
       cannon: !ADS_ENABLED || !!cfg.isSandbox,
@@ -5834,13 +5848,119 @@
       slowMoActive: slowToggle || autoSlow > 0,
     });
   }
+  // Celebratory confetti cannons (runs both in standalone preview and live behind Flutter results modal)
+  const CONF_COLORS = ['#fbbf24','#f97316','#34d399','#38bdf8','#fb7185','#fef3c7','#a78bfa'];
+  let confettiPieces = [], confettiTime = 0, confettiNextWave = 0, confettiWaves = 0, confettiStars = 0, confettiActive = false;
+  function clearConfetti() {
+    confettiPieces = []; confettiTime = 0; confettiWaves = 0; confettiActive = false;
+    const cc = document.getElementById('confettiCanvas');
+    if (cc && cc.style) cc.style.display = 'none';
+  }
+  function spawnConfettiBurst(ox, oy, baseAng, spread, count, minSpd, maxSpd) {
+    for (let i = 0; i < count; i++) {
+      const a = baseAng + (Math.random() - 0.5) * spread;
+      const spd = minSpd + Math.random() * (maxSpd - minSpd);
+      const isRib = Math.random() < 0.28;
+      confettiPieces.push({
+        x: ox, y: oy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        w: isRib ? (4 + Math.random() * 4) : (6 + Math.random() * 6),
+        h: isRib ? (14 + Math.random() * 12) : (5 + Math.random() * 5),
+        rot: Math.random() * Math.PI * 2, vRot: (Math.random() - 0.5) * 10,
+        flip: Math.random() * Math.PI * 2, vFlip: 4.5 + Math.random() * 7.5,
+        swayPh: Math.random() * Math.PI * 2, swayA: 14 + Math.random() * 28,
+        col: CONF_COLORS[Math.floor(Math.random() * CONF_COLORS.length)],
+        grav: isRib ? 0.30 : 0.38, drag: 0.986,
+      });
+    }
+  }
+  function fireConfettiWave(initial) {
+    const scale = confettiStars >= 3 ? 1.25 : (confettiStars === 2 ? 1.0 : 0.85);
+    const nSide = Math.round((initial ? 38 : 22) * scale);
+    spawnConfettiBurst(0.06, 0.96, -Math.PI * 0.33, 0.62, nSide, 0.68, 1.30);
+    spawnConfettiBurst(0.94, 0.96, -Math.PI * 0.67, 0.62, nSide, 0.68, 1.30);
+    const nTop = Math.round((initial ? 28 : 14) * scale);
+    for (let i = 0; i < nTop; i++) {
+      confettiPieces.push({
+        x: 0.08 + Math.random() * 0.84, y: -0.05 - Math.random() * 0.12,
+        vx: (Math.random() - 0.5) * 0.18, vy: 0.16 + Math.random() * 0.24,
+        w: 6 + Math.random() * 5, h: 4 + Math.random() * 4,
+        rot: Math.random() * Math.PI * 2, vRot: (Math.random() - 0.5) * 8,
+        flip: Math.random() * Math.PI * 2, vFlip: 4 + Math.random() * 6,
+        swayPh: Math.random() * Math.PI * 2, swayA: 16 + Math.random() * 24,
+        col: CONF_COLORS[Math.floor(Math.random() * CONF_COLORS.length)],
+        grav: 0.20, drag: 0.992,
+      });
+    }
+    confettiWaves++;
+    confettiNextWave = confettiTime + (confettiStars >= 3 ? 1.15 : 1.55);
+  }
+  function launchConfetti(stars) {
+    clearConfetti();
+    confettiStars = stars || 1;
+    confettiActive = true;
+    const cc = document.getElementById('confettiCanvas');
+    if (cc && cc.style) cc.style.display = 'block';
+    fireConfettiWave(true);
+    // Celebratory sparkles around the site skyline!
+    spawnParts([-6, 7.5, 2], 'fire', 14, 1.1);
+    spawnParts([ 6, 7.5, 2], 'fire', 14, 1.1);
+    spawnParts([ 0, 9.0, 0], 'spark', 24, 1.4);
+  }
+  function updateConfetti(rawDt) {
+    if (!confettiActive) return;
+    const cc = document.getElementById('confettiCanvas');
+    if (!cc) return;
+    const ctx2 = cc.getContext('2d');
+    if (!ctx2) return;
+    const w = Math.max(1, cc.clientWidth || window.innerWidth || 800);
+    const h = Math.max(1, cc.clientHeight || window.innerHeight || 360);
+    if (cc.width !== w || cc.height !== h) { cc.width = w; cc.height = h; }
+    confettiTime += rawDt;
+    if (confettiWaves < (confettiStars >= 3 ? 4 : 3) && confettiTime >= confettiNextWave) {
+      fireConfettiWave(false);
+      sfx.confettiPop();
+    }
+    for (const p of confettiPieces) {
+      p.vy += p.grav * rawDt;
+      p.vx *= Math.pow(p.drag, rawDt * 60);
+      p.x += p.vx * rawDt;
+      p.y += p.vy * rawDt;
+      p.rot += p.vRot * rawDt;
+      p.flip += p.vFlip * rawDt;
+    }
+    confettiPieces = confettiPieces.filter(p => p.y < 1.18 && p.x > -0.15 && p.x < 1.15);
+    ctx2.clearRect(0, 0, w, h);
+    for (const p of confettiPieces) {
+      const px = p.x * w + Math.sin(confettiTime * 3.2 + p.swayPh) * p.swayA;
+      const py = p.y * h;
+      const f = Math.abs(Math.cos(p.flip));
+      ctx2.save();
+      ctx2.translate(px, py);
+      ctx2.rotate(p.rot);
+      ctx2.scale(1, 0.25 + 0.75 * f);
+      ctx2.fillStyle = p.col;
+      ctx2.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+      ctx2.restore();
+    }
+    if (!confettiPieces.length && confettiWaves >= (confettiStars >= 3 ? 4 : 3)) {
+      confettiActive = false;
+      if (cc.style) cc.style.display = 'none';
+    }
+  }
+
   function completeMission(ok) {
     if (finished || cfg.isSandbox) return;
     finished = true;
     const pct = calcPct();
     const tgt = cfg.targetPct || 72;
     const stars = !ok ? 0 : (pct>=tgt+12 && protectedIntact ? 3 : (pct>=tgt+5 ? 2 : 1));
-    if (stars > 0) sfx.win();
+    if (stars > 0) {
+      crewCheer = 1.0;
+      sfx.win();
+      sfx.confettiPop();
+      launchConfetti(stars);
+      spawnPopup([0, 7.6, 0], stars >= 3 ? '🏆 MASTER DEMOLITION!' : '🎉 CONTRACT CLEARED!', '#fbbf24', 20);
+    }
     sendToFlutter({
       type: 'missionComplete',
       destructionPct: pct,
@@ -5940,6 +6060,7 @@
       ? Math.min(1, Math.max(Math.abs(ctrl.boom), Math.abs(ctrl.stick), Math.abs(ctrl.curl), Math.abs(ctrl.slew), Math.abs(ctrl.blade), Math.abs(ctrl.cable)))
       : 0;
     sfx.updateContinuous(rawDt, { paused, tool, load: Math.max(drvLoad, hydAct * 0.7), hyd: hydAct, rain: !!wtCurSfx.rain });
+    updateConfetti(rawDt);
 
     hudT += rawDt;
     if (hudT > 0.2) {

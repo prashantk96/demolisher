@@ -10,6 +10,7 @@ import '../game/demolition_empire_game.dart';
 import '../models/machine_model.dart';
 import '../models/material_type.dart' as gm;
 import '../models/mission_model.dart';
+import '../widgets/celebration_overlay.dart';
 
 /// Full-screen 3D WebGL GameplayScreen backed by our offline hardware-accelerated
 /// 3D engine (with live bidirectional EmpireBridge to GetX/Hive), plus an
@@ -270,7 +271,11 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
       _result = res;
       _earnedCash = earned;
     });
-    _webCtrl?.runJavaScript('window.EmpireEngine && window.EmpireEngine.setPaused(true);');
+    if (res.stars > 0) {
+      _ctrl.haptics.heavy();
+    } else {
+      _webCtrl?.runJavaScript('window.EmpireEngine && window.EmpireEngine.setPaused(true);');
+    }
     if (_game2D != null) _game2D!.paused = true;
   }
 
@@ -620,103 +625,225 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
               ),
             ),
 
-          // Mission Results Modal
+          // Mission Results Modal + Achievement Celebration Overlay
           if (_result != null)
-            Container(
-              color: const Color(0xBB070A10),
-              child: Center(
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(22),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _result!.stars > 0 ? 'CONTRACT COMPLETE!' : 'CONTRACT FAILED',
-                          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: List.generate(
-                            3,
-                            (i) => Icon(
-                              Icons.star_rounded,
-                              size: 34,
-                              color: i < _result!.stars ? EmpireColors.accent : EmpireColors.border,
-                            ),
+            Positioned.fill(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(color: Color(_result!.stars > 0 ? 0x99070A10 : 0xCC070A10)),
+                  if (_result!.stars > 0)
+                    CelebrationOverlay(stars: _result!.stars),
+                  Center(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0.72, end: 1.0),
+                      duration: const Duration(milliseconds: 520),
+                      curve: Curves.elasticOut,
+                      builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        margin: const EdgeInsets.symmetric(horizontal: 20),
+                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+                        decoration: BoxDecoration(
+                          color: const Color(0xEC111722),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: _result!.stars > 0
+                                ? EmpireColors.accent.withValues(alpha: 0.85)
+                                : EmpireColors.danger.withValues(alpha: 0.65),
+                            width: 1.8,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Demolished ${_result!.destructionPct}%  •  Earned \$$_earnedCash',
-                          style: const TextStyle(fontWeight: FontWeight.w800, color: EmpireColors.success),
-                        ),
-                        if (_bestCombo >= 3)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              'Best Destruction Chain: ×$_bestCombo',
-                              style: const TextStyle(fontSize: 12, color: EmpireColors.accentBright, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        if (_result!.stars > 0)
-                          Container(
-                            width: 380,
-                            margin: const EdgeInsets.only(top: 10),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(
-                              color: EmpireColors.surfaceElevated,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: EmpireColors.success.withValues(alpha: 0.35)),
-                            ),
-                            child: Text(
-                              widget.mission.debriefNote,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 11, color: EmpireColors.textPrimary, fontStyle: FontStyle.italic),
-                            ),
-                          ),
-                        const SizedBox(height: 14),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (_result!.stars > 0 && !_doubleClaimed)
-                              OutlinedButton.icon(
-                                onPressed: () async {
-                                  final ok = await _ctrl.ads.showRewarded(
-                                    onRewardEarned: () {
-                                      _ctrl.grantBonusCash(_earnedCash);
-                                      setState(() {
-                                        _doubleClaimed = true;
-                                        _earnedCash *= 2;
-                                      });
-                                    },
-                                  );
-                                  if (!ok && mounted) {
-                                    Get.snackbar('Ad Unavailable', 'Rewarded ad not ready offline.');
-                                  }
-                                },
-                                icon: const Icon(Icons.ondemand_video_rounded, size: 16),
-                                label: const Text('2× REWARD (AD)'),
-                              ),
-                            const SizedBox(width: 10),
-                            ElevatedButton(
-                              onPressed: () async {
-                                await _ctrl.ads.maybeShowMissionInterstitial(
-                                  adsRemoved: _ctrl.progress.adsRemoved,
-                                );
-                                Get.back();
-                              },
-                              child: const Text('CONTINUE'),
+                          boxShadow: [
+                            BoxShadow(
+                              color: (_result!.stars > 0 ? EmpireColors.accent : EmpireColors.danger)
+                                  .withValues(alpha: 0.35),
+                              blurRadius: 34,
+                              spreadRadius: 2,
                             ),
                           ],
                         ),
-                      ],
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_result!.stars > 0)
+                              Container(
+                                width: 54,
+                                height: 54,
+                                margin: const EdgeInsets.only(bottom: 8),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: const LinearGradient(
+                                    colors: [Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFEA580C)],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: EmpireColors.accent.withValues(alpha: 0.55),
+                                      blurRadius: 18,
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(Icons.emoji_events_rounded, size: 32, color: Color(0xFF1E1B10)),
+                              ),
+                            Text(
+                              _result!.stars >= 3
+                                  ? 'MASTER DEMOLITION!'
+                                  : _result!.stars == 2
+                                      ? 'GREAT WORK, BOSS!'
+                                      : _result!.stars == 1
+                                          ? 'CONTRACT CLEARED!'
+                                          : 'CONTRACT FAILED',
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.8,
+                                color: _result!.stars > 0 ? const Color(0xFFFEF3C7) : Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: List.generate(3, (i) {
+                                final earned = i < _result!.stars;
+                                return TweenAnimationBuilder<double>(
+                                  tween: Tween(begin: earned ? 0.0 : 1.0, end: 1.0),
+                                  duration: Duration(milliseconds: 380 + i * 190),
+                                  curve: Curves.elasticOut,
+                                  builder: (_, s, child) => Transform.scale(scale: s, child: child),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                    child: Icon(
+                                      Icons.star_rounded,
+                                      size: earned ? 40 : 34,
+                                      color: earned ? const Color(0xFFFBBF24) : EmpireColors.border,
+                                      shadows: earned
+                                          ? [
+                                              Shadow(
+                                                color: EmpireColors.accent.withValues(alpha: 0.85),
+                                                blurRadius: 14,
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ),
+                            const SizedBox(height: 10),
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0, end: _earnedCash.toDouble()),
+                              duration: const Duration(milliseconds: 850),
+                              curve: Curves.easeOutCubic,
+                              builder: (_, val, _) => Text(
+                                _result!.stars > 0
+                                    ? '+\$${val.round()} EARNED'
+                                    : 'Earned \$${val.round()}',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.6,
+                                  color: _result!.stars > 0 ? EmpireColors.success : EmpireColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              alignment: WrapAlignment.center,
+                              children: [
+                                _ResultStatChip(label: 'CLEARED', value: '${_result!.destructionPct}%', color: EmpireColors.accentBright),
+                                _ResultStatChip(label: 'BLOCKS', value: '${_result!.blocksDestroyed}', color: EmpireColors.info),
+                                if (_bestCombo >= 3)
+                                  _ResultStatChip(label: 'MAX CHAIN', value: '×$_bestCombo', color: const Color(0xFFFB7185)),
+                              ],
+                            ),
+                            if (_result!.stars > 0)
+                              Container(
+                                margin: const EdgeInsets.only(top: 10),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: EmpireColors.surfaceElevated.withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: EmpireColors.success.withValues(alpha: 0.35)),
+                                ),
+                                child: Text(
+                                  widget.mission.debriefNote,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 11, color: EmpireColors.textPrimary, fontStyle: FontStyle.italic),
+                                ),
+                              ),
+                            const SizedBox(height: 14),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_result!.stars > 0 && !_doubleClaimed)
+                                  OutlinedButton.icon(
+                                    onPressed: () async {
+                                      final ok = await _ctrl.ads.showRewarded(
+                                        onRewardEarned: () {
+                                          _ctrl.grantBonusCash(_earnedCash);
+                                          setState(() {
+                                            _doubleClaimed = true;
+                                            _earnedCash *= 2;
+                                          });
+                                        },
+                                      );
+                                      if (!ok && mounted) {
+                                        Get.snackbar('Ad Unavailable', 'Rewarded ad not ready offline.');
+                                      }
+                                    },
+                                    icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                                    label: const Text('2× BONUS'),
+                                  ),
+                                const SizedBox(width: 10),
+                                ElevatedButton.icon(
+                                  onPressed: () async {
+                                    await _ctrl.ads.maybeShowMissionInterstitial(
+                                      adsRemoved: _ctrl.progress.adsRemoved,
+                                    );
+                                    Get.back();
+                                  },
+                                  icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+                                  label: const Text('CONTINUE'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultStatChip extends StatelessWidget {
+  const _ResultStatChip({required this.label, required this.value, required this.color});
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: EmpireColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$label ', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: EmpireColors.textSecondary)),
+          Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: color)),
         ],
       ),
     );
