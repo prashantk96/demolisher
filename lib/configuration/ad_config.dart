@@ -5,6 +5,7 @@ import 'dart:io';
 class AdConfig {
   AdConfig._();
 
+  static const bool adsEnabled = false; // Temporarily disabled for preview testing
   static const int interstitialEveryNMissions = 2;
 
   static String get rewardedUnitId {

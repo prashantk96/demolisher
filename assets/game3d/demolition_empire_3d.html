@@ -402,9 +402,9 @@
     <!-- Action Utilities only (tool selection buttons removed — walk to parked machines outside the site!) -->
     <div id="demoTools" style="display:flex;align-items:center;gap:5px;">
       <button class="btn danger" id="detonateBtn" disabled>Blast (<span id="c4N">0</span>)</button>
-      <button class="btn" id="superC4Btn">📺 2× C4</button>
-      <button class="btn" id="quakeBtn">📺 Quake</button>
-      <button class="btn hidden" id="fuelAdBtn" style="background:rgba(245,158,11,0.28);color:#fde68a;border-color:#f59e0b;">📺 +Fuel</button>
+      <button class="btn" id="superC4Btn">🔥 2× C4</button>
+      <button class="btn" id="quakeBtn">Quake</button>
+      <button class="btn hidden" id="fuelAdBtn" style="background:rgba(245,158,11,0.28);color:#fde68a;border-color:#f59e0b;">⛽ +Fuel</button>
       <div class="sep"></div>
       <button class="btn" id="switchBuildBtn">🏗 Build</button>
     </div>
@@ -1943,7 +1943,9 @@
     while (a < -Math.PI) a += Math.PI * 2;
     return a;
   }
+  const ADS_ENABLED = false; // Temporarily disabled for preview testing
   function isToolUnlocked(id) {
+    if (!ADS_ENABLED) return true;
     if (id === 'onFoot' || id === 'jcb' || id === 'ball' || id === 'breaker') return true;
     return !!adUnlocks[id];
   }
@@ -3332,11 +3334,11 @@
     quakeT=0; autoSlow=0; shake=0; flash=0; crewFlinch=0; crewCheer=0;
     // FREE: onFoot, jcb, ball (crane), breaker. AD-LOCKED in Career: cannon, dozer (unless owned), c4, superC4, quake.
     adUnlocks = {
-      cannon: !!cfg.isSandbox,
-      dozer: !!cfg.isSandbox || !!cfg.ownsDozer,
-      c4: !!cfg.isSandbox,
-      superC4: !!cfg.isSandbox,
-      quake: !!cfg.isSandbox,
+      cannon: !ADS_ENABLED || !!cfg.isSandbox,
+      dozer: !ADS_ENABLED || !!cfg.isSandbox || !!cfg.ownsDozer,
+      c4: !ADS_ENABLED || !!cfg.isSandbox,
+      superC4: !ADS_ENABLED || !!cfg.isSandbox,
+      quake: !ADS_ENABLED || !!cfg.isSandbox,
     };
     maxFuel = cfg.fuelLimit || 100; fuel = maxFuel;
     sfx.enabled = cfg.soundEnabled !== false;
@@ -5070,6 +5072,10 @@
     }, i * 170));
   }
   function requestAdItem(item, label) {
+    if (!ADS_ENABLED) {
+      window.EmpireEngine.grantAdUnlock(item);
+      return;
+    }
     sfx.beep(420);
     spawnPopup([player.pos[0], 3.5, player.pos[2]], `WATCH AD: ${label}`, '#fbbf24', 14);
     sendToFlutter({ type: 'requestAdUnlock', item, label });
@@ -5077,13 +5083,15 @@
   function updateAdUI() {
     const qBtn   = document.getElementById('quakeBtn');
     const sBtn   = document.getElementById('superC4Btn');
+    const fBtn   = document.getElementById('fuelAdBtn');
     if (qBtn)   qBtn.textContent   = adUnlocks.quake  ? 'Quake'     : '📺 Quake';
     if (sBtn) {
       sBtn.textContent = adUnlocks.superC4 ? '🔥 2× C4' : '📺 2× C4';
       sBtn.classList.toggle('alt', adUnlocks.superC4);
     }
+    if (fBtn) fBtn.textContent = ADS_ENABLED ? '📺 +Fuel' : '⛽ +Fuel';
     const lowFuel = !cfg.isSandbox && (fuel / maxFuel) <= 0.30;
-    document.getElementById('fuelAdBtn').classList.toggle('hidden', !lowFuel);
+    if (fBtn) fBtn.classList.toggle('hidden', !lowFuel);
   }
   function updateNearPrompt() {
     const btn = document.getElementById('nearPrompt');

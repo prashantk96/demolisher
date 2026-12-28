@@ -13,6 +13,7 @@ class AdService {
   bool get isAvailable => _sdkReady && (Platform.isAndroid || Platform.isIOS);
 
   Future<void> init() async {
+    if (!AdConfig.adsEnabled) return;
     if (!Platform.isAndroid && !Platform.isIOS) return;
     try {
       await MobileAds.instance.initialize();
@@ -25,7 +26,7 @@ class AdService {
   }
 
   void loadRewarded() {
-    if (!isAvailable || AdConfig.rewardedUnitId.isEmpty) return;
+    if (!AdConfig.adsEnabled || !isAvailable || AdConfig.rewardedUnitId.isEmpty) return;
     RewardedAd.load(
       adUnitId: AdConfig.rewardedUnitId,
       request: const AdRequest(),
@@ -40,7 +41,7 @@ class AdService {
   }
 
   void loadInterstitial() {
-    if (!isAvailable || AdConfig.interstitialUnitId.isEmpty) return;
+    if (!AdConfig.adsEnabled || !isAvailable || AdConfig.interstitialUnitId.isEmpty) return;
     InterstitialAd.load(
       adUnitId: AdConfig.interstitialUnitId,
       request: const AdRequest(),
@@ -55,7 +56,12 @@ class AdService {
   }
 
   /// Shows an optional rewarded ad; invokes [onRewardEarned] only on completion.
+  /// When [AdConfig.adsEnabled] is false, grants the reward immediately for preview.
   Future<bool> showRewarded({required void Function() onRewardEarned}) async {
+    if (!AdConfig.adsEnabled) {
+      onRewardEarned();
+      return true;
+    }
     final ad = _rewardedAd;
     if (ad == null) {
       loadRewarded();
@@ -82,7 +88,7 @@ class AdService {
 
   /// Shows a frequency-capped interstitial ONLY between completed missions.
   Future<void> maybeShowMissionInterstitial({required bool adsRemoved}) async {
-    if (adsRemoved) return;
+    if (!AdConfig.adsEnabled || adsRemoved) return;
     _missionsSinceInterstitial++;
     if (_missionsSinceInterstitial < AdConfig.interstitialEveryNMissions) return;
     final ad = _interstitialAd;
