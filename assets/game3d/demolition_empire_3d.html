@@ -1776,22 +1776,223 @@
       }
     }
   }
+  let structDirty = false, structTimer = 0;
+  function blockAABB(b) {
+    const [hx, hy, hz] = b.half;
+    const [ax, ay, az] = Quat.toAxes(b.q);
+    const ex = Math.abs(ax[0])*hx + Math.abs(ay[0])*hy + Math.abs(az[0])*hz;
+    const ey = Math.abs(ax[1])*hx + Math.abs(ay[1])*hy + Math.abs(az[1])*hz;
+    const ez = Math.abs(ax[2])*hx + Math.abs(ay[2])*hy + Math.abs(az[2])*hz;
+    return {
+      minX: b.pos[0]-ex, maxX: b.pos[0]+ex,
+      minY: b.pos[1]-ey, maxY: b.pos[1]+ey,
+      minZ: b.pos[2]-ez, maxZ: b.pos[2]+ez,
+      ex, ey, ez,
+    };
+  }
+  function isStructuralMat(b) {
+    return b.mat !== 'glass' && b.mat !== 'tnt';
+  }
+  function isFloorSlab(b) {
+    return Math.max(b.size[0], b.size[2]) >= 2.6 && b.size[1] <= 1.25;
+  }
   function autoWeldAll(str=1.0) {
     for (let i=0;i<blocks.length;i++) {
-      const a=blocks[i]; if (a.dead||a.protected) continue;
+      const a=blocks[i]; if (a.dead||a.protected||!isStructuralMat(a)) continue;
       for (let j=i+1;j<blocks.length;j++) {
-        const b=blocks[j]; if (b.dead||b.protected) continue;
+        const b=blocks[j]; if (b.dead||b.protected||!isStructuralMat(b)) continue;
         const dx=Math.abs(a.pos[0]-b.pos[0]), dy=Math.abs(a.pos[1]-b.pos[1]), dz=Math.abs(a.pos[2]-b.pos[2]);
         const sx=a.half[0]+b.half[0], sy=a.half[1]+b.half[1], sz=a.half[2]+b.half[2];
         if (dx<=sx+0.25 && dy<=sy+0.25 && dz<=sz+0.25) {
           const ov=(dx<sx-0.15?1:0)+(dy<sy-0.15?1:0)+(dz<sz-0.15?1:0);
           if (ov>=2) {
             const mid=[(a.pos[0]+b.pos[0])*0.5,(a.pos[1]+b.pos[1])*0.5,(a.pos[2]+b.pos[2])*0.5];
-            welds.push({ a, b, la:Quat.invRotVec(a.q,V3.sub(mid,a.pos)), lb:Quat.invRotVec(b.q,V3.sub(mid,b.pos)), maxStretch:0.78, str, dead:false });
+            welds.push({ a, b, la:Quat.invRotVec(a.q,V3.sub(mid,a.pos)), lb:Quat.invRotVec(b.q,V3.sub(mid,b.pos)), maxStretch:0.36, str:str*0.85, dead:false });
           }
         }
       }
     }
+  }
+  // Structural Integrity & Support Graph Solver:
+  // Ensures no brick, wall, floor slab, or roof floats on nothing or rests on insufficient/unbalanced support!
+  function analyzeStructuralSupport(applyCollapse=true) {
+    structDirty = false;
+    const live = [];
+    const aabbs = new Map();
+    const grounded = new Set();
+    const supportInfo = new Map(); // id -> { supX, supZ, count, area }
+    for (const b of blocks) {
+      if (b.dead) continue;
+      const bb = blockAABB(b);
+      aabbs.set(b.id, bb);
+      b.minY_cached = bb.minY;
+      b.supported = false;
+      live.push(b);
+      // Directly on the ground (or protected structure anchored to ground)
+      if (b.protected || bb.minY <= 0.28) {
+        grounded.add(b.id);
+        b.supported = true;
+      }
+    }
+    if (!live.length) return { grounded: 0, unsupported: 0, tipped: 0 };
+
+    // Precompute vertical bearing contacts (s underneath b) and side span contacts (for bridges/skybridges)
+    const underMap = new Map();
+    const sideMap = new Map();
+    for (let i=0;i<live.length;i++) {
+      const b = live[i];
+      if (grounded.has(b.id)) continue;
+      const bb = aabbs.get(b.id);
+      const uList = [];
+      const sList = [];
+      const bSlab = isFloorSlab(b);
+      for (let j=0;j<live.length;j++) {
+        if (i === j) continue;
+        const s = live[j];
+        if (!isStructuralMat(s)) continue; // Glass & TNT never bear structural weight!
+        const sb = aabbs.get(s.id);
+        // Check bearing contact underneath b (vertical gap <= 0.26 handles decorative 0.10-0.15m wall insets)
+        const vGap = bb.minY - sb.maxY;
+        if (vGap >= -0.42 && vGap <= 0.26) {
+          const ox0 = Math.max(bb.minX, sb.minX), ox1 = Math.min(bb.maxX, sb.maxX);
+          const oz0 = Math.max(bb.minZ, sb.minZ), oz1 = Math.min(bb.maxZ, sb.maxZ);
+          const ox = ox1 - ox0, oz = oz1 - oz0;
+          if (ox > 0.08 && oz > 0.08) {
+            uList.push({ s, ox0, ox1, oz0, oz1, area: ox * oz, cx: (ox0+ox1)*0.5, cz: (oz0+oz1)*0.5 });
+            continue;
+          }
+        }
+        // Horizontal tie-in support ONLY for genuine floor/bridge slabs anchored between opposing grounded supports
+        if (bSlab) {
+          const oy0 = Math.max(bb.minY, sb.minY), oy1 = Math.min(bb.maxY, sb.maxY);
+          const oy = oy1 - oy0;
+          if (oy > 0.20) {
+            const ox0 = Math.max(bb.minX - 0.18, sb.minX), ox1 = Math.min(bb.maxX + 0.18, sb.maxX);
+            const oz0 = Math.max(bb.minZ - 0.18, sb.minZ), oz1 = Math.min(bb.maxZ + 0.18, sb.maxZ);
+            if (ox1 > ox0 && oz1 > oz0) {
+              sList.push({ s, ox0: Math.max(bb.minX, sb.minX - 0.18), ox1: Math.min(bb.maxX, sb.maxX + 0.18), oz0: Math.max(bb.minZ, sb.minZ - 0.18), oz1: Math.min(bb.maxZ, sb.maxZ + 0.18), area: (ox1-ox0)*(oz1-oz0), cx: s.pos[0], cz: s.pos[2] });
+            }
+          }
+        }
+      }
+      underMap.set(b.id, uList);
+      if (sList.length) sideMap.set(b.id, sList);
+    }
+
+    // Iterative BFS load-path propagation from ground upward
+    let changed = true, iter = 0;
+    while (changed && iter++ < 14) {
+      changed = false;
+      for (const b of live) {
+        if (grounded.has(b.id)) continue;
+        const bb = aabbs.get(b.id);
+        const uList = underMap.get(b.id) || [];
+        const sList = sideMap.get(b.id) || [];
+        const activeUnder = uList.filter(c => grounded.has(c.s.id));
+        const activeSide  = sList.filter(c => grounded.has(c.s.id));
+        const bSlab = isFloorSlab(b);
+        const bGlass = b.mat === 'glass';
+
+        // Non-structural glass just needs at least one grounded block under or beside it (and drops immediately if slab below dies!)
+        if (bGlass) {
+          if (activeUnder.length > 0) {
+            grounded.add(b.id); b.supported = true; changed = true;
+          }
+          continue;
+        }
+
+        // Gather bearing contacts (slabs can bridge between two opposing grounded side piers/towers)
+        const active = activeUnder.length > 0 ? activeUnder.slice() : [];
+        if (bSlab && activeSide.length > 0) {
+          for (const c of activeSide) active.push(c);
+        }
+        if (!active.length) continue;
+
+        // Compute contact polygon bounds, total contact area & weighted support centroid
+        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        let areaSum = 0, wx = 0, wz = 0;
+        const distinctIds = new Set();
+        for (const c of active) {
+          distinctIds.add(c.s.id);
+          if (c.ox0 < minX) minX = c.ox0;
+          if (c.ox1 > maxX) maxX = c.ox1;
+          if (c.oz0 < minZ) minZ = c.oz0;
+          if (c.oz1 > maxZ) maxZ = c.oz1;
+          areaSum += c.area;
+          wx += c.cx * c.area;
+          wz += c.cz * c.area;
+        }
+        const supX = areaSum > 0 ? wx / areaSum : b.pos[0];
+        const supZ = areaSum > 0 ? wz / areaSum : b.pos[2];
+        const footArea = Math.max(0.25, (bb.maxX - bb.minX) * (bb.maxZ - bb.minZ));
+        const covRatio = areaSum / footArea;
+        supportInfo.set(b.id, { supX, supZ, count: distinctIds.size, area: areaSum, covRatio });
+
+        // Support sufficiency & center-of-mass balance check!
+        const isLargeSlab = bSlab && footArea >= 10.0;
+        if (isLargeSlab) {
+          // A large floor/roof/bridge slab MUST have >= 2 distinct grounded supports (or broad >= 30% continuous bearing)
+          // AND its center of mass MUST be bracketed by the support bounds so losing one side triggers realistic tipping collapse!
+          const enoughSupports = distinctIds.size >= 2 || covRatio >= 0.30;
+          const margin = 0.58;
+          const balanced = b.pos[0] >= minX - margin && b.pos[0] <= maxX + margin &&
+                           b.pos[2] >= minZ - margin && b.pos[2] <= maxZ + margin;
+          // Also ensure pure single-edge side contacts don't keep a bridge suspended in mid-air
+          const hasUnder = activeUnder.length > 0;
+          const sideOnlyBalanced = !hasUnder && (maxX - minX >= (bb.maxX - bb.minX) * 0.65 || maxZ - minZ >= (bb.maxZ - bb.minZ) * 0.65);
+          if (enoughSupports && balanced && (hasUnder || sideOnlyBalanced)) {
+            grounded.add(b.id); b.supported = true; changed = true;
+          }
+        } else {
+          // Smaller walls, columns, bricks, beams: must have COM over its bearing support (no floating cantilevers!)
+          const tol = bSlab ? 0.50 : 0.40;
+          const balanced = b.pos[0] >= minX - tol && b.pos[0] <= maxX + tol &&
+                           b.pos[2] >= minZ - tol && b.pos[2] <= maxZ + tol;
+          if (balanced && covRatio >= 0.10) {
+            grounded.add(b.id); b.supported = true; changed = true;
+          }
+        }
+      }
+    }
+
+    // Wake and destabilize every unsupported or under-supported block!
+    let unsupported = 0, tipped = 0;
+    for (const b of live) {
+      if (grounded.has(b.id) || b.protected) continue;
+      unsupported++;
+      b.supported = false;
+      const wasSleeping = b.sleeping;
+      b.sleeping = false; b.sleepT = 0;
+      const info = supportInfo.get(b.id);
+      if (applyCollapse) {
+        // Snap welds holding unsupported blocks to grounded anchors OR snap all welds on under-supported tilting slabs
+        for (const w of welds) {
+          if (w.dead) continue;
+          if (w.a === b || w.b === b) {
+            const other = w.a === b ? w.b : w.a;
+            if (info || grounded.has(other.id)) w.dead = true;
+          }
+        }
+        if (info && (wasSleeping || Math.hypot(b.w[0], b.w[2]) < 0.35)) {
+          // Under-supported slab/brick! Tip realistically AWAY from the remaining support edge!
+          tipped++;
+          const tx = b.pos[0] - info.supX, tz = b.pos[2] - info.supZ;
+          const tLen = Math.hypot(tx, tz) || 1;
+          // Torque axis = (0, 1, 0) × (tipDir) -> [-tz, 0, tx] tips top downward toward (tx, tz)!
+          // In right-handed coords, rotating around +Z tips +X upward and -X downward, so use [tz, 0, -tx]
+          const torqueMag = (isFloorSlab(b) ? 1.35 : 1.05);
+          b.w[0] += (tz / tLen) * torqueMag;
+          b.w[2] -= (tx / tLen) * torqueMag;
+          b.vel[1] -= 0.95;
+          if (wasSleeping && Math.random() < 0.55) spawnParts([b.pos[0], aabbs.get(b.id).minY, b.pos[2]], 'dust', 2, 0.5);
+        } else if (wasSleeping) {
+          // Pure floating block! Start dropping immediately under gravity
+          b.vel[1] = Math.min(b.vel[1], -0.65);
+          if (Math.random() < 0.35) spawnParts(b.pos, 'dust', 1, 0.45);
+        }
+      }
+    }
+    return { grounded: grounded.size, unsupported, tipped };
   }
   function spawnPopup(pos3, text, color='#fbbf24', size=14) {
     if (popups.length > 18) popups.shift();
@@ -1848,6 +2049,8 @@
     for (const w of welds) if (!w.dead && (w.a===b||w.b===b)) { w.dead=true; w.a.sleeping=false; w.b.sleeping=false; }
     for (const c of c4s) if (c.block===b) { c.pos=V3.add(b.pos,Quat.rotVec(b.q,c.localPos)); c.block=null; }
     wakeAbove(b.pos, 11);
+    structDirty = true;
+    if (mode === 'demo') analyzeStructuralSupport(true);
     sfx.impact(b.mat, 0.9);
     spawnDebris(b, b.mat==='glass'?7:5);
     if (b.mat==='concrete'||b.mat==='brick') spawnParts(b.pos,'dust',5,0.9,b.mat==='brick'?[0.65,0.42,0.36]:[0.78,0.76,0.72]);
@@ -1894,6 +2097,8 @@
         damageBlock(b, 300*pwr*(fl*fl+0.18*fl));
       }
     }
+    structDirty = true;
+    if (mode === 'demo') analyzeStructuralSupport(true);
   }
   function collideBox(a, b) {
     const dp=V3.sub(b.pos,a.pos), ra=broadR(a), rb=broadR(b);
@@ -2440,16 +2645,23 @@
         const c=collideBox(a,b); if(c) contacts.push(c);
       }
     }
+    if (mode === 'demo' && blocks.length > 0) {
+      structTimer += dt;
+      if (structDirty || structTimer >= 0.16) {
+        structTimer = 0;
+        analyzeStructuralSupport(true);
+      }
+    }
     for (let it=0;it<5;it++) {
       for (const w of welds) {
         if (w.dead||w.a.dead||w.b.dead){ w.dead=true; continue; }
         if (w.a.sleeping&&w.b.sleeping) continue;
         const pa=V3.add(w.a.pos,Quat.rotVec(w.a.q,w.la)), pb=V3.add(w.b.pos,Quat.rotVec(w.b.q,w.lb));
         const err=V3.sub(pb,pa);
-        if (it===0 && V3.len(err)>w.maxStretch) { w.dead=true; w.a.sleeping=false; w.b.sleeping=false; continue; }
+        if (it===0 && V3.len(err)>w.maxStretch) { w.dead=true; w.a.sleeping=false; w.b.sleeping=false; structDirty=true; continue; }
         const rv=V3.sub(w.b.vel,w.a.vel), corr=V3.add(V3.scale(rv,0.42),V3.scale(err,9.5));
         const j=V3.scale(corr,-0.55/(w.a.invMass+w.b.invMass+0.05));
-        const jl=V3.len(j), maxJ=24*w.str, jf=jl>maxJ?V3.scale(j,maxJ/jl):j;
+        const jl=V3.len(j), maxJ=18*w.str, jf=jl>maxJ?V3.scale(j,maxJ/jl):j;
         w.a.vel=V3.sub(w.a.vel,V3.scale(jf,w.a.invMass)); w.b.vel=V3.add(w.b.vel,V3.scale(jf,w.b.invMass));
       }
       for (const c of contacts) {
@@ -2459,6 +2671,12 @@
           const j=-(1.08)*vn/(a.invMass+b.invMass), imp=V3.scale(n,j);
           if(!a.sleeping) a.vel=V3.sub(a.vel,V3.scale(imp,a.invMass));
           if(!b.sleeping) b.vel=V3.add(b.vel,V3.scale(imp,b.invMass));
+          if (it===0 && -vn > 1.8) {
+            const cPt = V3.scale(V3.add(a.pos, b.pos), 0.5);
+            const ra = V3.sub(cPt, a.pos), rb = V3.sub(cPt, b.pos);
+            if (!a.sleeping) { const ta = V3.cross(ra, V3.scale(imp, -0.18)); a.w=[a.w[0]+ta[0]*a.invI[0], a.w[1]+ta[1]*a.invI[1], a.w[2]+ta[2]*a.invI[2]]; }
+            if (!b.sleeping) { const tb = V3.cross(rb, V3.scale(imp,  0.18)); b.w=[b.w[0]+tb[0]*b.invI[0], b.w[1]+tb[1]*b.invI[1], b.w[2]+tb[2]*b.invI[2]]; }
+          }
           if(it===0&&-vn>5.2){ const dm=(-vn-4.6)*10; damageBlock(a,dm); damageBlock(b,dm); sfx.impact(a.mat,Math.min(1,-vn/16)); }
         }
       }
@@ -2482,8 +2700,15 @@
       if (b.dead||b.sleeping) continue;
       b.pos=V3.add(b.pos,V3.scale(b.vel,dt)); b.q=Quat.integrate(b.q,b.w,dt);
       let minY=Infinity; for(const p of boxCorners(b)) if(p[1]<minY) minY=p[1];
-      if (minY<0) b.pos[1]-=minY*0.72;
-      if (V3.dot(b.vel,b.vel)<0.14 && V3.dot(b.w,b.w)<0.05 && quakeT<=0){ b.sleepT+=dt; if(b.sleepT>0.75){ b.sleeping=true; b.vel=[0,0,0]; b.w=[0,0,0]; } } else b.sleepT=0;
+      if (minY<0) { b.pos[1]-=minY*0.72; minY*=0.28; }
+      b.minY_cached = minY;
+      // Never allow a brick/floor/slab to go to sleep floating in midair or without valid support!
+      const canSleep = (mode !== 'demo') || (minY <= 0.30) || (b.supported === true);
+      if (canSleep && V3.dot(b.vel,b.vel)<0.14 && V3.dot(b.w,b.w)<0.05 && quakeT<=0){
+        b.sleepT+=dt; if(b.sleepT>0.75){ b.sleeping=true; b.vel=[0,0,0]; b.w=[0,0,0]; }
+      } else {
+        b.sleepT=0;
+      }
     }
     for (const c of contacts) {
       const {a,b,n,pen}=c; if(a.sleeping&&b.sleeping) continue;
@@ -2567,8 +2792,11 @@
       // Connecting skybridge on floor 2 (triggers awesome chain collapse!)
       const brY = 2 * (fh + slabH);
       addB(0, brY - 0.1, 0, gap * 2.0 + 0.6, 0.65, 3.0, 'steel');
-      addB(0, brY + 0.55,  1.25, gap * 2.0 + 0.2, 2.1, 0.32, 'glass');
-      addB(0, brY + 0.55, -1.25, gap * 2.0 + 0.2, 2.1, 0.32, 'glass');
+      for (const sx of [-(gap - 0.12), (gap - 0.12)]) for (const sz of [-1.25, 1.25]) {
+        addB(sx, brY + 0.55, sz, 0.36, 2.1, 0.36, 'steel');
+      }
+      addB(0, brY + 0.55,  1.25, gap * 2.0 - 0.6, 2.1, 0.32, 'glass');
+      addB(0, brY + 0.55, -1.25, gap * 2.0 - 0.6, 2.1, 0.32, 'glass');
       addB(0, brY + 2.65, 0, gap * 2.0 + 0.6, 0.48, 3.2, 'concrete');
       addB(centers[0], 0, 0, 1.32, 1.62, 1.32, 'tnt');
       addB(centers[1], 0, 0, 1.32, 1.62, 1.32, 'tnt');
@@ -2737,6 +2965,7 @@
     }
 
     autoWeldAll(isTower ? 1.28 : 1.05);
+    analyzeStructuralSupport(false);
     totalOrig = blocks.filter(b => b.isOrig).length;
     destroyedOrig = 0;
   }
