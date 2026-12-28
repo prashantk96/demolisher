@@ -155,8 +155,8 @@
     }
     #fpvTag.show { display: flex; align-items: center; gap: 5px; }
     #fpvCross {
-      position: fixed; left: 50%; top: 48%; transform: translate(-50%,-50%);
-      width: 34px; height: 34px; border: 1.5px solid rgba(251,191,36,0.62); border-radius: 50%;
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%);
+      width: 34px; height: 34px; border: 1.5px solid rgba(251,191,36,0.72); border-radius: 50%;
       pointer-events: none; z-index: 8; display: none;
     }
     #fpvCross::before, #fpvCross::after {
@@ -612,9 +612,9 @@
          if(st>0.9905) sky+=vec3(0.92,0.96,1.0)*(0.52+0.48*sin(uTime*2.4+st*90.0))*uNight*smoothstep(0.06,0.32,d.y)*1.35;
        }
        if(d.y<0.0) sky=mix(uHorizon*0.62,vec3(0.07,0.08,0.11),clamp(-d.y*4.5,0.0,1.0));
-       vec3 mapped=aces(sky*1.04);
+       vec3 mapped=aces(sky*1.20);
        float l=dot(mapped,vec3(0.2126,0.7152,0.0722));
-       mapped=clamp(mix(vec3(l),mapped,1.10),0.0,1.0);
+       mapped=clamp(mix(vec3(l),mapped,1.16),0.0,1.0);
        gl_FragColor=vec4(pow(max(mapped,vec3(0.0)),vec3(1.0/2.2)),1.0);
      }`
   );
@@ -644,10 +644,11 @@
      uniform float uFogDens; uniform vec3 uTint; uniform float uRough; uniform float uMetal;
      uniform float uDmg; uniform float uFlash; uniform float uAlpha; uniform float uIsGlass;
      uniform float uUseTex; uniform float uTile; uniform float uIsGround; uniform float uNight;
-     uniform float uProtected; uniform float uBump; uniform float uWet; uniform float uAoOff;
+     uniform float uProtected; uniform float uBump; uniform float uWet; uniform float uAoOff; uniform float uUseShadow;
      uniform vec4 uPtPos[4]; uniform vec3 uPtCol[4];
      float unpack(vec4 c){ return dot(c,vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0)); }
      float pcf(vec4 sc, float b){
+       if(uUseShadow<0.5) return 1.0;
        vec3 p=sc.xyz/sc.w*0.5+0.5;
        if(p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0||p.z>1.0) return 1.0;
        float s=0.0, t=1.0/2048.0;
@@ -720,9 +721,8 @@
        float metal=uMetal;
        if(uUseTex>0.5){
          vec3 tx=texture2D(uTex,uv).rgb;
-         // Subtle texture micro-clarity contrast so painted markings, rivets & concrete pop
-         vec3 txLinear=pow(max(tx,vec3(0.0)),vec3(1.12));
-         alb*=txLinear;
+         // Preserve vibrant texture brightness matching desktop preview on mobile displays
+         alb*=tx;
          if(uBump>0.01){
            float e=0.0034;
            float h0=dot(tx,vec3(0.3,0.59,0.11));
@@ -740,25 +740,25 @@
          float pad=step(ax,15.5)*step(az,12.5);
          float road=step(az,17.5)*step(12.5,az);
          float outerGrass=step(22.0,max(ax,az));
-         vec3 grassCol=mix(vec3(0.18,0.28,0.12),vec3(0.24,0.34,0.15),h2(floor(vWP.xz*0.45)));
-         alb=mix(alb*0.72,alb*1.14,pad);
-         alb=mix(alb,vec3(0.14,0.15,0.18),road*0.78);
+         vec3 grassCol=mix(vec3(0.24,0.38,0.16),vec3(0.31,0.44,0.19),h2(floor(vWP.xz*0.45)));
+         alb=mix(alb*0.80,alb*1.20,pad);
+         alb=mix(alb,vec3(0.18,0.19,0.22),road*0.78);
          float dash=step(0.45,fract(vWP.x*0.28))*step(abs(az-15.0),0.14)*step(ax,48.0);
-         alb=mix(alb,vec3(0.95,0.76,0.14),dash*0.92);
+         alb=mix(alb,vec3(0.98,0.80,0.16),dash*0.95);
          if(uNight<0.7) alb=mix(alb,grassCol,outerGrass*0.78);
          float lx=step(abs(ax-13.8),0.26)*step(az,10.8), lz=step(abs(az-10.8),0.26)*step(ax,14.0);
          float st=step(0.5,fract((vWP.x+vWP.z)*0.85));
-         alb=mix(alb,mix(vec3(0.05,0.06,0.08),vec3(0.98,0.72,0.08),st),clamp(lx+lz,0.0,1.0)*0.94);
+         alb=mix(alb,mix(vec3(0.06,0.07,0.09),vec3(1.0,0.76,0.10),st),clamp(lx+lz,0.0,1.0)*0.96);
          if(uWet>0.1){
            float puddle=smoothstep(0.56,0.72,sin(vWP.x*0.33)*cos(vWP.z*0.29)+0.5*sin((vWP.x+vWP.z)*0.19));
-           alb*=mix(1.0,0.48,puddle*uWet);
+           alb*=mix(1.0,0.52,puddle*uWet);
            rough=mix(rough,0.06,puddle*uWet);
            metal=mix(metal,0.40,puddle*uWet);
          }
          float distC=length(vWP.xz*vec2(0.075,0.11));
-         alb*=mix(0.64,1.0,smoothstep(0.32,1.25,distC));
+         alb*=mix(0.82,1.0,smoothstep(0.32,1.25,distC));
        } else {
-         float gAO=mix(0.70,1.0,smoothstep(-0.04,0.92,vWP.y));
+         float gAO=mix(0.84,1.0,smoothstep(-0.04,0.92,vWP.y));
          alb*=mix(gAO,1.0,uAoOff);
          if(uWet>0.1) { rough=mix(rough,max(0.10,rough*0.38),uWet*0.68); }
        }
@@ -794,12 +794,12 @@
          }
        }
        // Cool-sky / warm-bounce hemisphere global illumination
-       vec3 hemi=mix(uGroundCol*1.08,uSkyCol*1.12,N.y*0.5+0.5);
-       vec3 col=alb*hemi*(0.48-uNight*0.08);
+       vec3 hemi=mix(uGroundCol*1.18,uSkyCol*1.24,N.y*0.5+0.5);
+       vec3 col=alb*hemi*(0.64-uNight*0.16);
        float ndl=max(dot(N,L),0.0);
        float sh=ndl>0.0?pcf(vSC,max(0.0018*(1.0-ndl),0.00055)):0.0;
-       // Crisp sunlit contrast with subtle blue sky shadow fill instead of muddy gray
-       vec3 sunVis=mix(vec3(0.20,0.24,0.32)*(1.0-uNight*0.45),vec3(1.0),sh);
+       // Crisp sunlit contrast with vibrant cool-sky shadow fill for mobile screens
+       vec3 sunVis=mix(vec3(0.40,0.45,0.54)*(1.0-uNight*0.50),vec3(1.0),sh);
        vec3 H=normalize(L+V);
        float nh=max(dot(N,H),0.0001);
        float nv=max(clamp(dot(N,V),0.0,1.0),0.0001);
@@ -850,17 +850,17 @@
        float nearClear=smoothstep(26.0,115.0,camDist);
        float fd=(1.0-exp(-pow(max(camDist*uFogDens,0.0001),1.55)))*mix(0.18,1.0,nearClear);
        col=mix(col,uFogCol,clamp(fd,0.0,0.88));
-       // Punchy AAA ACES filmic tonemap + subtle crisp saturation lift
-       vec3 mapped=aces(col*1.08);
+       // Punchy AAA ACES filmic tonemap + crisp mobile brightness & saturation lift
+       vec3 mapped=aces(col*1.26);
        float lum=dot(mapped,vec3(0.2126,0.7152,0.0722));
-       mapped=clamp(mix(vec3(lum),mapped,1.12),0.0,1.0);
+       mapped=clamp(mix(vec3(lum),mapped,1.20),0.0,1.0);
        gl_FragColor=vec4(pow(max(mapped,vec3(0.0)),vec3(1.0/2.2)),uAlpha);
      }`
   );
 
   // Cache uniform & attrib locations once for crisp mobile performance
   const litLoc = {};
-  for (const k of ['uVP','uModel','uLightVP','uScale','uUseMeshUv','uTex','uShadowMap','uCamPos','uSunDir','uSunCol','uSkyCol','uGroundCol','uFogCol','uFogDens','uTint','uRough','uMetal','uDmg','uFlash','uAlpha','uIsGlass','uUseTex','uTile','uIsGround','uNight','uProtected','uBump','uWet','uAoOff','uPtPos','uPtCol']) {
+  for (const k of ['uVP','uModel','uLightVP','uScale','uUseMeshUv','uTex','uShadowMap','uCamPos','uSunDir','uSunCol','uSkyCol','uGroundCol','uFogCol','uFogDens','uTint','uRough','uMetal','uDmg','uFlash','uAlpha','uIsGlass','uUseTex','uTile','uIsGround','uNight','uProtected','uBump','uWet','uAoOff','uUseShadow','uPtPos','uPtCol']) {
     litLoc[k] = gl.getUniformLocation(litProg, k);
   }
   const litAttr = {
@@ -1470,6 +1470,9 @@
   const shadowRb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, shadowRb);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHADOW_SZ, SHADOW_SZ);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shadowRb);
+  const fboOk = (typeof gl.checkFramebufferStatus !== 'function') || (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE);
+  const fragHigh = (typeof gl.getShaderPrecisionFormat === 'function') ? gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT) : { precision: 23 };
+  const shadowReady = fboOk && (!fragHigh || fragHigh.precision >= 23);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
   // Safe WebGL1 anisotropic filtering for crisp concrete/brick/decal textures in FPV & low-angle views
@@ -1748,12 +1751,12 @@
     tnt:        { tex:'tnt',      tint:[1,1,1],          rough:0.42, metal:0.38, glass:0, alpha:1,    density:1.1, hp:42,  tile:1.0, bump:1.4 },
   };
   const WORLDS = {
-    suburb:     { label:'SUBURB',     sunDir:[-0.48,0.72,0.50], sunCol:[1.85,1.72,1.50], zenith:[0.14,0.38,0.82], horizon:[0.62,0.78,0.94], skyCol:[0.58,0.74,0.96], gndCol:[0.28,0.27,0.22], fogCol:[0.64,0.78,0.90], fogDens:0.0052, night:0, storm:0, rain:false },
-    industrial: { label:'INDUSTRIAL', sunDir:[-0.68,0.34,0.52], sunCol:[2.25,1.32,0.68], zenith:[0.11,0.20,0.46], horizon:[0.94,0.54,0.30], skyCol:[0.54,0.58,0.78], gndCol:[0.26,0.18,0.13], fogCol:[0.78,0.52,0.36], fogDens:0.0068, night:0, storm:0.10, rain:false },
-    urban:      { label:'URBAN',      sunDir:[-0.52,0.60,0.54], sunCol:[1.92,1.70,1.42], zenith:[0.12,0.32,0.74], horizon:[0.64,0.74,0.86], skyCol:[0.54,0.70,0.92], gndCol:[0.24,0.25,0.29], fogCol:[0.62,0.72,0.82], fogDens:0.0058, night:0, storm:0, rain:false },
-    mountain:   { label:'MOUNTAIN',   sunDir:[-0.60,0.42,0.56], sunCol:[1.98,1.44,0.96], zenith:[0.12,0.26,0.52], horizon:[0.78,0.66,0.56], skyCol:[0.52,0.60,0.78], gndCol:[0.26,0.24,0.20], fogCol:[0.68,0.66,0.64], fogDens:0.0076, night:0, storm:0.18, rain:false },
-    mega:       { label:'NIGHT OPS',  sunDir:[0.38,0.56,-0.48], sunCol:[0.56,0.74,1.18], zenith:[0.015,0.032,0.09], horizon:[0.07,0.13,0.26], skyCol:[0.16,0.26,0.48], gndCol:[0.05,0.06,0.09], fogCol:[0.06,0.11,0.22], fogDens:0.0085, night:1, storm:0, rain:false },
-    disaster:   { label:'STORM SITE', sunDir:[-0.38,0.50,0.44], sunCol:[1.08,1.14,1.28], zenith:[0.07,0.11,0.18], horizon:[0.30,0.36,0.44], skyCol:[0.34,0.40,0.50], gndCol:[0.14,0.14,0.16], fogCol:[0.28,0.33,0.40], fogDens:0.0095, night:0.35, storm:0.92, rain:true },
+    suburb:     { label:'SUBURB',     sunDir:[-0.48,0.72,0.50], sunCol:[2.18,2.04,1.82], zenith:[0.16,0.46,0.92], horizon:[0.68,0.84,0.98], skyCol:[0.68,0.82,1.02], gndCol:[0.36,0.34,0.28], fogCol:[0.70,0.84,0.96], fogDens:0.0046, night:0, storm:0, rain:false },
+    industrial: { label:'INDUSTRIAL', sunDir:[-0.68,0.34,0.52], sunCol:[2.48,1.62,0.94], zenith:[0.15,0.28,0.58], horizon:[0.98,0.62,0.36], skyCol:[0.64,0.68,0.88], gndCol:[0.34,0.25,0.18], fogCol:[0.84,0.58,0.42], fogDens:0.0058, night:0, storm:0.06, rain:false },
+    urban:      { label:'URBAN',      sunDir:[-0.52,0.60,0.54], sunCol:[2.24,2.02,1.74], zenith:[0.14,0.38,0.86], horizon:[0.70,0.80,0.92], skyCol:[0.64,0.78,0.98], gndCol:[0.32,0.33,0.36], fogCol:[0.68,0.78,0.88], fogDens:0.0050, night:0, storm:0, rain:false },
+    mountain:   { label:'MOUNTAIN',   sunDir:[-0.60,0.42,0.56], sunCol:[2.28,1.72,1.22], zenith:[0.16,0.34,0.64], horizon:[0.84,0.72,0.62], skyCol:[0.62,0.70,0.88], gndCol:[0.34,0.31,0.26], fogCol:[0.74,0.72,0.70], fogDens:0.0064, night:0, storm:0.12, rain:false },
+    mega:       { label:'NIGHT OPS',  sunDir:[0.38,0.56,-0.48], sunCol:[0.68,0.88,1.34], zenith:[0.02,0.045,0.12], horizon:[0.09,0.16,0.32], skyCol:[0.22,0.34,0.58], gndCol:[0.08,0.09,0.13], fogCol:[0.08,0.14,0.26], fogDens:0.0078, night:1, storm:0, rain:false },
+    disaster:   { label:'STORM SITE', sunDir:[-0.38,0.50,0.44], sunCol:[1.36,1.42,1.56], zenith:[0.11,0.16,0.26], horizon:[0.38,0.45,0.54], skyCol:[0.44,0.50,0.62], gndCol:[0.20,0.20,0.23], fogCol:[0.36,0.42,0.50], fogDens:0.0080, night:0.25, storm:0.80, rain:true },
   };
   const SHAPES = [
     { id:'block',  label:'■ Block',  sz:[2.0,2.0,2.0] },
@@ -4705,10 +4708,12 @@
     const sunDir = V3.norm(wt.sunDir);
     const lVP = m4Mul(m4Ortho(-22,22,-16,26,2,88), m4Look(V3.scale(sunDir,36), [0,4.5,1.5]));
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo); gl.viewport(0,0,SHADOW_SZ,SHADOW_SZ);
-    gl.clearColor(1,1,1,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-    gl.useProgram(shadowProg); gl.uniformMatrix4fv(shLoc.uLightVP,false,lVP);
-    drawObjects(shadowProg, true, wt);
+    if (shadowReady) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo); gl.viewport(0,0,SHADOW_SZ,SHADOW_SZ);
+      gl.clearColor(1,1,1,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(shadowProg); gl.uniformMatrix4fv(shLoc.uLightVP,false,lVP);
+      drawObjects(shadowProg, true, wt);
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0,0,w,h);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -4824,6 +4829,7 @@
     gl.uniform1f(litLoc.uFogDens,wt.fogDens);
     gl.uniform1f(litLoc.uNight,wt.night);
     gl.uniform1f(litLoc.uWet,wt.rain?0.85:0.0);
+    gl.uniform1f(litLoc.uUseShadow,shadowReady?1.0:0.0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(litLoc.uShadowMap,1);
 
     const pp = new Float32Array(16), pc = new Float32Array(12);
@@ -4891,6 +4897,29 @@
 
   const pts = new Map();
   let pinchDist0 = 0, lastOne = null, isOrbit = false, toolDown = false, wasMultiTouch = false;
+  let swipeStart = null, swipeSteerMoved = false;
+
+  function steerActiveToolBySwipe(dxPx) {
+    const sens = cfg.sensitivity || 1.0;
+    const dAng = dxPx * 0.0058 * sens; // positive dx (swipe right) => steer RIGHT visually
+    if (tool === 'onFoot') {
+      player.yaw -= dAng;
+    } else if (tool === 'jcb') {
+      excavator.bodyYaw -= dAng;
+      excavator.cabYaw = excavator.bodyYaw;
+      excavator.targetCabYaw = excavator.bodyYaw;
+    } else if (tool === 'breaker') {
+      breakerRig.yaw -= dAng;
+    } else if (tool === 'cannon') {
+      cannonRig.yaw -= dAng;
+    } else if (tool === 'dozer') {
+      dozer.yaw += dAng;
+    } else if (tool === 'ball') {
+      crane.targetYaw += dAng;
+    } else if (tool === 'c4') {
+      c4Op.yaw -= dAng;
+    }
+  }
 
   function fireCannonToward(tgt) {
     if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([0,5,0],'LOW FUEL!','#ef4444',15); return; }
@@ -4953,10 +4982,13 @@
       pinchDist0 = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
       lastOne = { x:(a[0].x+a[1].x)*0.5, y:(a[0].y+a[1].y)*0.5 };
       wasMultiTouch = true;
+      swipeStart = null; swipeSteerMoved = false;
       toolDown = false; isOrbit = false; crane.dragging = false; dozer.active = false;
       return;
     }
     lastOne = { x:e.clientX, y:e.clientY };
+    swipeStart = { x:e.clientX, y:e.clientY };
+    swipeSteerMoved = false;
     wasMultiTouch = false;
     if (e.button === 2 || e.altKey || orbitMode) { isOrbit = true; return; }
 
@@ -5004,6 +5036,18 @@
       lastOne = { x:e.clientX, y:e.clientY };
       return;
     }
+    // 1-finger horizontal swipe to steer right & left (never fights joysticks or tap-to-fire)
+    if (pts.size === 1 && toolDown && !isOrbit && !wasMultiTouch && mode === 'demo' && lastOne) {
+      if (swipeStart && !swipeSteerMoved) {
+        const dragDist = Math.hypot(e.clientX - swipeStart.x, e.clientY - swipeStart.y);
+        if (dragDist >= 10) swipeSteerMoved = true;
+      }
+      if (swipeSteerMoved) {
+        steerActiveToolBySwipe(e.clientX - lastOne.x);
+      }
+      lastOne = { x:e.clientX, y:e.clientY };
+      return;
+    }
     lastOne = { x:e.clientX, y:e.clientY };
     if (mode === 'build') {
       const { hit } = rayScene(e.clientX, e.clientY);
@@ -5014,15 +5058,27 @@
     }
   });
   function endPt(e) {
-    const wasTap = toolDown && !isOrbit && !wasMultiTouch && mode === 'demo';
+    const wasTap = toolDown && !isOrbit && !wasMultiTouch && !swipeSteerMoved && mode === 'demo';
     pts.delete(e.pointerId);
     if (wasTap && (tool === 'cannon' || tool === 'c4')) {
       if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([0,5,0],'LOW FUEL!','#ef4444',15); }
       else {
         const { hit, o, d } = rayScene(e.clientX, e.clientY);
         if (tool === 'cannon') {
-          const tgt = hit ? hit.point : V3.add(o, V3.scale(d, 35));
-          fireCannonToward(tgt);
+          if (fpvMode) {
+            // In cannon FPV, fire dead-center on crosshair unless player tapped directly on a building block
+            const r = canvas.getBoundingClientRect();
+            const nx = (e.clientX - (r.left + r.width * 0.5)) / Math.max(1, r.width);
+            const ny = (e.clientY - (r.top + r.height * 0.5)) / Math.max(1, r.height);
+            if (Math.hypot(nx, ny) < 0.16 || !(hit && hit.block)) {
+              fireCannonForward();
+            } else {
+              fireCannonToward(hit.point);
+            }
+          } else {
+            const tgt = hit ? hit.point : V3.add(o, V3.scale(d, 35));
+            fireCannonToward(tgt);
+          }
         } else if (tool === 'c4' && hit) {
           const loc = hit.block ? Quat.invRotVec(hit.block.q, V3.sub(hit.point, hit.block.pos)) : [0,0,0];
           c4s.push({ block:hit.block, localPos:loc, pos:hit.point.slice() });
@@ -5032,7 +5088,7 @@
       }
     }
     if (pts.size < 2) pinchDist0 = 0;
-    if (pts.size === 0) { isOrbit=false; toolDown=false; wasMultiTouch=false; crane.dragging=false; dozer.active=false; }
+    if (pts.size === 0) { isOrbit=false; toolDown=false; wasMultiTouch=false; swipeStart=null; swipeSteerMoved=false; crane.dragging=false; dozer.active=false; }
   }
   canvas.addEventListener('pointerup', endPt);
   canvas.addEventListener('pointercancel', endPt);
