@@ -334,6 +334,7 @@
 
   <div id="camStrip">
     <button class="btn glass" id="fpvBtn" title="Toggle First-Person Operator View">👁 FPV</button>
+    <button class="btn glass alt" id="followBtn" title="Toggle Smooth Follow Camera">🎯 Follow</button>
     <button class="btn glass" id="camBtn" title="Cycle 3D Camera Angle">🎥 Hero</button>
     <button class="btn glass" id="orbitBtn" title="Toggle 1-Finger Orbit">🧭 Orbit</button>
     <button class="btn glass" id="slowBtn" title="Bullet Time Slow-Mo">⏱ 1×</button>
@@ -1430,6 +1431,73 @@
     recoil: 0,
   };
   let fpvMode = false;
+  let followMode = true;
+  let followZoom = 1.0;
+  function getFollowPose(t) {
+    const z = clamp(followZoom, 0.55, 1.9);
+    if (t === 'jcb') {
+      const fx = Math.sin(excavator.cabYaw), fz = Math.cos(excavator.cabYaw);
+      return {
+        pos: [excavator.pos[0] - fx * 13.5 * z, Math.max(2.6, 7.2 * z), excavator.pos[2] - fz * 13.5 * z],
+        tgt: [excavator.pos[0] + fx * 6.8, 3.0, excavator.pos[2] + fz * 6.8],
+        fov: 54,
+      };
+    }
+    if (t === 'breaker') {
+      const fx = Math.sin(breakerRig.yaw), fz = Math.cos(breakerRig.yaw);
+      return {
+        pos: [breakerRig.pos[0] - fx * 10.8 * z, Math.max(2.2, 5.8 * z), breakerRig.pos[2] - fz * 10.8 * z],
+        tgt: [breakerRig.pos[0] + fx * 5.8, 2.4, breakerRig.pos[2] + fz * 5.8],
+        fov: 54,
+      };
+    }
+    if (t === 'dozer') {
+      // Bulldozer forward faces +X at yaw=0
+      const fx = Math.cos(dozer.yaw), fz = Math.sin(dozer.yaw);
+      return {
+        pos: [dozer.pos[0] - fx * 12.2 * z, Math.max(2.4, 6.2 * z), dozer.pos[2] - fz * 12.2 * z],
+        tgt: [dozer.pos[0] + fx * 6.2, 2.4, dozer.pos[2] + fz * 6.2],
+        fov: 54,
+      };
+    }
+    if (t === 'ball') {
+      const fx = Math.cos(crane.jibYaw), fz = Math.sin(crane.jibYaw);
+      const jibTipX = CRANE_BASE[0] + fx * CRANE_TIP_R;
+      const jibTipZ = CRANE_BASE[2] + fz * CRANE_TIP_R;
+      return {
+        pos: [CRANE_BASE[0] - fx * 16.5 * z - fz * 6.5 * z, Math.max(6.0, 12.5 * z), CRANE_BASE[2] - fz * 16.5 * z + fx * 6.5 * z],
+        tgt: [
+          jibTipX * 0.42 + crane.ballPos[0] * 0.58,
+          Math.max(3.5, crane.ballPos[1] * 0.65 + CRANE_TIP_Y * 0.25),
+          jibTipZ * 0.42 + crane.ballPos[2] * 0.58,
+        ],
+        fov: 56,
+      };
+    }
+    if (t === 'cannon') {
+      const fx = Math.sin(cannonRig.yaw), fz = Math.cos(cannonRig.yaw);
+      return {
+        pos: [cannonRig.pos[0] - fx * 11.4 * z, Math.max(2.8, 5.8 * z), cannonRig.pos[2] - fz * 11.4 * z],
+        tgt: [cannonRig.pos[0] + fx * 10.0, 2.4 + Math.sin(cannonRig.pitch) * 6.0, cannonRig.pos[2] + fz * 10.0],
+        fov: 54,
+      };
+    }
+    if (t === 'c4') {
+      const fx = Math.sin(c4Op.yaw), fz = Math.cos(c4Op.yaw);
+      return {
+        pos: [c4Op.pos[0] - fx * 9.4 * z, Math.max(2.0, 4.9 * z), c4Op.pos[2] - fz * 9.4 * z],
+        tgt: [c4Op.pos[0] + fx * 5.6, 2.2, c4Op.pos[2] + fz * 5.6],
+        fov: 54,
+      };
+    }
+    // Default: on-foot chief operator chase framing
+    const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+    return {
+      pos: [player.pos[0] - fx * 9.6 * z, Math.max(2.0, 5.0 * z), player.pos[2] - fz * 9.6 * z],
+      tgt: [player.pos[0] + fx * 5.6, 2.2, player.pos[2] + fz * 5.6],
+      fov: 54,
+    };
+  }
   let nearStation = null;
   let worldLabelEls = {};
   const ctrl = { fwd:0, turn:0, slew:0, boom:0, stick:0, curl:0, smash:0, cable:0, blade:0 };
@@ -2395,6 +2463,9 @@
     maxFuel = cfg.fuelLimit || 100; fuel = maxFuel;
     sfx.enabled = cfg.soundEnabled !== false;
     fpvMode = false;
+    followMode = true;
+    followZoom = 1.0;
+    cam.followPos = null; cam.followTgt = null;
     nearStation = null;
 
     // Reset all parked tools cleanly OUTSIDE the site perimeter & spawn player ON FOOT behind them!
@@ -3492,7 +3563,7 @@
     gl.depthMask(true); gl.disable(gl.BLEND);
   }
 
-  function renderFrame() {
+  function renderFrame(frameDt = 1/60) {
     const maxDpr = cfg.quality === 'high' ? 2.0 : (cfg.quality === 'low' ? 1.15 : 1.65);
     const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const w = Math.max(1, Math.floor(canvas.clientWidth * dpr)), h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
@@ -3569,20 +3640,18 @@
         camTargetPt = look;
         fovDeg = 60;
       }
-    } else if (mode === 'demo' && tool === 'onFoot' && userInteracted && !orbitMode) {
-      // Silky spring-damped 3rd-person follow cam behind player operator (AAA chase feel!)
-      const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-      const wantP = [player.pos[0] - fx * 9.8, 5.2, player.pos[2] - fz * 9.8];
-      const wantT = [player.pos[0] + fx * 6.0, 2.35, player.pos[2] + fz * 6.0];
-      if (!cam.followPos) { cam.followPos = wantP.slice(); cam.followTgt = wantT.slice(); }
-      const fl = 0.16;
+    } else if (mode === 'demo' && followMode && userInteracted && !orbitMode) {
+      // Unified AAA spring-damped Follow Camera for on-foot player AND every vehicle!
+      const fp = getFollowPose(tool);
+      if (!cam.followPos) { cam.followPos = fp.pos.slice(); cam.followTgt = fp.tgt.slice(); }
+      const fl = 1.0 - Math.exp(-8.5 * Math.min(0.05, Math.max(0.004, frameDt || 1/60)));
       for (let i=0; i<3; i++) {
-        cam.followPos[i] += (wantP[i] - cam.followPos[i]) * fl;
-        cam.followTgt[i] += (wantT[i] - cam.followTgt[i]) * fl;
+        cam.followPos[i] += (fp.pos[i] - cam.followPos[i]) * fl;
+        cam.followTgt[i] += (fp.tgt[i] - cam.followTgt[i]) * fl;
       }
-      cam.pos = [cam.followPos[0] + sx, cam.followPos[1] + sy, cam.followPos[2]];
+      cam.pos = [cam.followPos[0] + sx, Math.max(1.2, cam.followPos[1] + sy), cam.followPos[2]];
       camTargetPt = [cam.followTgt[0], cam.followTgt[1], cam.followTgt[2]];
-      fovDeg = 54;
+      fovDeg = fp.fov;
     } else {
       cam.followPos = null; cam.followTgt = null;
       cam.pos = [cam.target[0]+Math.cos(cam.pitch)*Math.sin(cam.yaw)*cam.dist+sx, Math.max(1.2,cam.target[1]+Math.sin(cam.pitch)*cam.dist+sy), cam.target[2]+Math.cos(cam.pitch)*Math.cos(cam.yaw)*cam.dist];
@@ -3749,7 +3818,13 @@
       const a = Array.from(pts.values());
       const dist = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
       const mid = { x:(a[0].x+a[1].x)*0.5, y:(a[0].y+a[1].y)*0.5 };
-      if (pinchDist0 > 10) cam.tDist = clamp(cam.tDist - (dist-pinchDist0)*0.08, 10, 56);
+      if (pinchDist0 > 10) {
+        if (followMode && !fpvMode && !orbitMode && mode === 'demo') {
+          followZoom = clamp(followZoom - (dist-pinchDist0)*0.004, 0.55, 1.9);
+        } else {
+          cam.tDist = clamp(cam.tDist - (dist-pinchDist0)*0.08, 10, 56);
+        }
+      }
       pinchDist0 = dist;
       if (lastOne) {
         cam.tYaw -= (mid.x-lastOne.x)*0.008;
@@ -3778,7 +3853,14 @@
   function endPt(e) { pts.delete(e.pointerId); if (pts.size < 2) pinchDist0 = 0; if (pts.size === 0) { isOrbit=false; toolDown=false; crane.dragging=false; dozer.active=false; } }
   canvas.addEventListener('pointerup', endPt);
   canvas.addEventListener('pointercancel', endPt);
-  canvas.addEventListener('wheel', e => { e.preventDefault(); userInteracted=true; cam.tDist = clamp(cam.tDist+e.deltaY*0.025, 10, 56); }, { passive:false });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault(); userInteracted=true;
+    if (followMode && !fpvMode && !orbitMode && mode === 'demo') {
+      followZoom = clamp(followZoom + e.deltaY * 0.0012, 0.55, 1.9);
+    } else {
+      cam.tDist = clamp(cam.tDist+e.deltaY*0.025, 10, 56);
+    }
+  }, { passive:false });
 
   function consumeFuel(amt) {
     if (cfg.isSandbox) return;
@@ -3880,6 +3962,8 @@
     const fb = document.getElementById('fpvBtn');
     fb.classList.toggle('alt', fpvMode);
     fb.textContent = fpvMode ? '🎥 3rd' : '👁 FPV';
+    const folB = document.getElementById('followBtn');
+    if (folB) folB.classList.toggle('alt', followMode && !fpvMode && !orbitMode && mode === 'demo');
   }
   function mkHoldBtn(label, sub, key, val, extraCls='') {
     const b = document.createElement('button');
@@ -4038,7 +4122,9 @@
         spawnPopup(mp, msg, '#fbbf24', 15);
       } else {
         fpvMode = false;
+        followMode = true;
       }
+      cam.followPos = null; cam.followTgt = null;
     }
     buildCabControls(t);
     updateFpvUI();
@@ -4095,10 +4181,28 @@
   document.getElementById('fpvBtn').onclick = () => {
     sfx.unlock(); userInteracted = true;
     fpvMode = !fpvMode;
+    if (!fpvMode) { cam.followPos = null; cam.followTgt = null; }
+    updateFpvUI();
+  };
+  document.getElementById('followBtn').onclick = () => {
+    sfx.unlock(); userInteracted = true;
+    followMode = !followMode;
+    if (followMode) {
+      fpvMode = false; orbitMode = false;
+      document.getElementById('orbitBtn').classList.remove('alt');
+      cam.followPos = null; cam.followTgt = null;
+      const fp = getFollowPose(tool);
+      spawnPopup([fp.tgt[0], fp.tgt[1] + 1.8, fp.tgt[2]], 'FOLLOW CAM ON', '#38bdf8', 13);
+    } else {
+      cam.followPos = null; cam.followTgt = null;
+    }
     updateFpvUI();
   };
   document.getElementById('camBtn').onclick = () => {
-    userInteracted = true; fpvMode = false; updateFpvUI();
+    userInteracted = true; fpvMode = false; followMode = false; orbitMode = false;
+    document.getElementById('orbitBtn').classList.remove('alt');
+    cam.followPos = null; cam.followTgt = null;
+    updateFpvUI();
     camPresetIdx = (camPresetIdx+1)%CAM_PRESETS.length;
     const p = CAM_PRESETS[camPresetIdx];
     cam.tYaw=p.yaw; cam.tPitch=p.pitch; cam.tDist=p.dist; cam.tTarget=p.target.slice();
@@ -4106,7 +4210,9 @@
   };
   document.getElementById('orbitBtn').onclick = () => {
     orbitMode = !orbitMode;
+    if (orbitMode) { fpvMode = false; cam.followPos = null; cam.followTgt = null; }
     document.getElementById('orbitBtn').classList.toggle('alt', orbitMode);
+    updateFpvUI();
   };
   document.getElementById('slowBtn').onclick = () => {
     slowToggle = !slowToggle;
@@ -4215,7 +4321,7 @@
     if (curPct >= (cfg.targetPct || 72) || finished) crewCheer = Math.min(1, crewCheer + rawDt * 2.2);
     else if (crewCheer > 0) crewCheer = Math.max(0, crewCheer - rawDt * 0.6);
 
-    renderFrame();
+    renderFrame(rawDt);
 
     // Update 3D-projected floating station labels, contextual prompt & popups
     const cw = canvas.clientWidth, ch = canvas.clientHeight;
