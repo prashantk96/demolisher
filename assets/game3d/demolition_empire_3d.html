@@ -1682,65 +1682,281 @@
   // PROCEDURAL WEB AUDIO SFX ENGINE
   // =========================================================================
   const sfx = {
-    ctx: null, noise: null, enabled: true, lastImp: 0, lastHam: 0,
+    ctx: null, noise: null, master: null, comp: null,
+    engOsc: null, engSub: null, engFilt: null, engGain: null,
+    hydGain: null, hydFilt: null, ambGain: null, ambFilt: null,
+    enabled: true, lastImp: 0, lastHam: 0, lastStep: 0, lastTrack: 0,
+    lastCol: 0, lastBounce: 0, lastFootSign: 0, lastTrackIdx: 0,
     unlock() {
       if (!this.enabled) return;
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
         this.ctx = new AC();
-        this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 1.5, this.ctx.sampleRate);
+        const sr = this.ctx.sampleRate;
+        this.noise = this.ctx.createBuffer(1, sr * 2.0, sr);
         const d = this.noise.getChannelData(0); for (let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.85;
+        if (typeof this.ctx.createDynamicsCompressor === 'function') {
+          this.comp = this.ctx.createDynamicsCompressor();
+          this.comp.threshold.value = -10;
+          this.comp.knee.value = 18;
+          this.comp.ratio.value = 6;
+          this.comp.attack.value = 0.004;
+          this.comp.release.value = 0.16;
+          this.master.connect(this.comp).connect(this.ctx.destination);
+        } else {
+          this.master.connect(this.ctx.destination);
+        }
+        this.initLoops();
       }
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(()=>{});
     },
+    out() { return this.master || (this.ctx && this.ctx.destination); },
+    initLoops() {
+      if (!this.ctx || !this.noise) return;
+      try {
+        const dest = this.out();
+        // Continuous diesel engine rumble (idles softly inside machines, revs under load)
+        this.engOsc = this.ctx.createOscillator(); this.engOsc.type = 'sawtooth'; this.engOsc.frequency.value = 44;
+        this.engSub = this.ctx.createOscillator(); this.engSub.type = 'sine'; this.engSub.frequency.value = 26;
+        this.engFilt = this.ctx.createBiquadFilter(); this.engFilt.type = 'lowpass'; this.engFilt.frequency.value = 135; this.engFilt.Q.value = 1.6;
+        this.engGain = this.ctx.createGain(); this.engGain.gain.value = 0.0001;
+        this.engOsc.connect(this.engFilt);
+        this.engSub.connect(this.engFilt);
+        this.engFilt.connect(this.engGain).connect(dest);
+        this.engOsc.start(); this.engSub.start();
+        // Continuous hydraulic servo hiss (when boom/stick/blade/cable moves)
+        const hSrc = this.ctx.createBufferSource(); hSrc.buffer = this.noise; hSrc.loop = true;
+        this.hydFilt = this.ctx.createBiquadFilter(); this.hydFilt.type = 'bandpass'; this.hydFilt.frequency.value = 1450; this.hydFilt.Q.value = 2.2;
+        this.hydGain = this.ctx.createGain(); this.hydGain.gain.value = 0.0001;
+        hSrc.connect(this.hydFilt).connect(this.hydGain).connect(dest);
+        hSrc.start();
+        // Subtle site breeze / storm rain ambient bed
+        const aSrc = this.ctx.createBufferSource(); aSrc.buffer = this.noise; aSrc.loop = true;
+        this.ambFilt = this.ctx.createBiquadFilter(); this.ambFilt.type = 'lowpass'; this.ambFilt.frequency.value = 340;
+        this.ambGain = this.ctx.createGain(); this.ambGain.gain.value = 0.0001;
+        aSrc.connect(this.ambFilt).connect(this.ambGain).connect(dest);
+        aSrc.start();
+      } catch (_) {}
+    },
+    setMuted(m) {
+      if (this.master && this.ctx) {
+        const t = this.ctx.currentTime;
+        this.master.gain.setTargetAtTime(m ? 0.0 : 0.85, t, 0.04);
+      }
+    },
+    updateContinuous(dt, st) {
+      if (!this.ctx || !this.engGain) return;
+      const t = this.ctx.currentTime;
+      const active = this.enabled && !st.paused && this.ctx.state === 'running';
+      if (this.master) this.master.gain.setTargetAtTime(active ? 0.85 : 0.0, t, 0.06);
+      if (!active) return;
+      const inMach = st.tool === 'jcb' || st.tool === 'breaker' || st.tool === 'dozer' || st.tool === 'ball' || st.tool === 'cannon';
+      const engTarget = inMach ? (0.048 + st.load * 0.068) : 0.0;
+      const baseHz = st.tool === 'dozer' ? 38 : st.tool === 'ball' ? 40 : st.tool === 'breaker' ? 50 : 44;
+      const engHz = baseHz + st.load * 42 + Math.sin(t * (10 + st.load * 8)) * 1.4;
+      this.engOsc.frequency.setTargetAtTime(engHz, t, 0.08);
+      this.engSub.frequency.setTargetAtTime(engHz * 0.56, t, 0.08);
+      this.engFilt.frequency.setTargetAtTime(125 + st.load * 290, t, 0.08);
+      this.engGain.gain.setTargetAtTime(engTarget, t, 0.09);
+      const hydTarget = st.hyd * 0.042;
+      this.hydFilt.frequency.setTargetAtTime(1150 + st.hyd * 1200, t, 0.06);
+      this.hydGain.gain.setTargetAtTime(hydTarget, t, 0.06);
+      const ambTarget = st.rain ? 0.055 : 0.016;
+      this.ambFilt.frequency.setTargetAtTime(st.rain ? 1450 : 320, t, 0.25);
+      this.ambGain.gain.setTargetAtTime(ambTarget, t, 0.25);
+    },
+    noiseBurst(t, dur, type, freqStart, freqEnd, vol, q=1.0) {
+      const s = this.ctx.createBufferSource(); s.buffer = this.noise;
+      const f = this.ctx.createBiquadFilter(); f.type = type; f.Q.value = q;
+      f.frequency.setValueAtTime(Math.max(40, freqStart), t);
+      if (freqEnd !== freqStart) f.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t + dur);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(Math.max(0.0001, vol), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f).connect(g).connect(this.out());
+      s.start(t); s.stop(t + dur + 0.02);
+    },
     boom(pwr=1) {
       if (!this.enabled || !this.ctx) return;
-      const n = this.ctx.currentTime;
+      const n = this.ctx.currentTime, p = Math.min(1.5, Math.max(0.35, pwr));
+      // Deep sub shockwave drop
       const o = this.ctx.createOscillator(); o.type='sine';
-      o.frequency.setValueAtTime(102,n); o.frequency.exponentialRampToValueAtTime(20,n+0.8);
-      const og = this.ctx.createGain(); og.gain.setValueAtTime(Math.min(0.65,0.5*pwr),n); og.gain.exponentialRampToValueAtTime(0.001,n+0.9);
-      o.connect(og).connect(this.ctx.destination); o.start(n); o.stop(n+0.95);
-      const s = this.ctx.createBufferSource(); s.buffer = this.noise;
-      const lp = this.ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.setValueAtTime(1900,n); lp.frequency.exponentialRampToValueAtTime(130,n+1.1);
-      const ng = this.ctx.createGain(); ng.gain.setValueAtTime(Math.min(0.5,0.4*pwr),n); ng.gain.exponentialRampToValueAtTime(0.001,n+1.25);
-      s.connect(lp).connect(ng).connect(this.ctx.destination); s.start(n); s.stop(n+1.3);
+      o.frequency.setValueAtTime(118, n); o.frequency.exponentialRampToValueAtTime(19, n + 0.85);
+      const og = this.ctx.createGain(); og.gain.setValueAtTime(0.55 * p, n); og.gain.exponentialRampToValueAtTime(0.0001, n + 0.95);
+      o.connect(og).connect(this.out()); o.start(n); o.stop(n + 1.0);
+      // Mid concussion punch + rolling debris roar
+      this.noiseBurst(n, 0.24, 'bandpass', 620, 140, 0.42 * p, 0.9);
+      this.noiseBurst(n, 1.35, 'lowpass', 2200, 110, 0.46 * p, 0.7);
+      // Distant canyon/city echo tail
+      this.noiseBurst(n + 0.22, 1.25, 'lowpass', 680, 95, 0.20 * p, 0.8);
     },
     cannon() {
       if (!this.enabled || !this.ctx) return;
-      const n = this.ctx.currentTime, o = this.ctx.createOscillator();
-      o.type='triangle'; o.frequency.setValueAtTime(180,n); o.frequency.exponentialRampToValueAtTime(36,n+0.24);
-      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.4,n); g.gain.exponentialRampToValueAtTime(0.001,n+0.26);
-      o.connect(g).connect(this.ctx.destination); o.start(n); o.stop(n+0.28);
+      const n = this.ctx.currentTime;
+      // Breech thump
+      const o = this.ctx.createOscillator(); o.type='triangle';
+      o.frequency.setValueAtTime(210, n); o.frequency.exponentialRampToValueAtTime(32, n + 0.28);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.46, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.30);
+      o.connect(g).connect(this.out()); o.start(n); o.stop(n + 0.32);
+      // Supersonic muzzle crack + smoke blast
+      this.noiseBurst(n, 0.14, 'highpass', 1800, 420, 0.38, 0.7);
+      this.noiseBurst(n, 0.42, 'lowpass', 1350, 160, 0.34, 0.8);
+      // Heavy metallic breech recoil clank
+      const m = this.ctx.createOscillator(); m.type='square';
+      m.frequency.setValueAtTime(640, n + 0.08); m.frequency.exponentialRampToValueAtTime(220, n + 0.17);
+      const mg = this.ctx.createGain(); mg.gain.setValueAtTime(0.0001, n); mg.gain.setValueAtTime(0.08, n + 0.08); mg.gain.exponentialRampToValueAtTime(0.0001, n + 0.19);
+      const mf = this.ctx.createBiquadFilter(); mf.type = 'bandpass'; mf.frequency.value = 900; mf.Q.value = 2.5;
+      m.connect(mf).connect(mg).connect(this.out()); m.start(n + 0.07); m.stop(n + 0.21);
     },
     impact(mat, amt=0.5) {
       if (!this.enabled || !this.ctx) return;
-      const n = this.ctx.currentTime; if (n - this.lastImp < 0.045) return; this.lastImp = n;
-      const s = this.ctx.createBufferSource(); s.buffer = this.noise;
-      const f = this.ctx.createBiquadFilter();
-      f.type = mat==='glass'?'highpass':'lowpass'; f.frequency.value = mat==='glass'?2900:mat==='steel'?1300:640;
-      const g = this.ctx.createGain(); g.gain.setValueAtTime(Math.min(0.3,amt*0.24),n); g.gain.exponentialRampToValueAtTime(0.001,n+0.15);
-      s.connect(f).connect(g).connect(this.ctx.destination); s.start(n); s.stop(n+0.17);
+      const n = this.ctx.currentTime; if (n - this.lastImp < 0.042) return; this.lastImp = n;
+      const v = clamp(amt, 0.18, 1.1);
+      if (mat === 'glass') {
+        // Multi-shard bright glass shatter tinkle
+        this.noiseBurst(n, 0.18, 'highpass', 3600, 2200, 0.26 * v, 1.2);
+        for (let i = 0; i < 4; i++) {
+          const dt = i * (0.018 + Math.random() * 0.025);
+          const f = 2600 + Math.random() * 3400;
+          const o = this.ctx.createOscillator(); o.type = 'sine';
+          o.frequency.setValueAtTime(f, n + dt); o.frequency.exponentialRampToValueAtTime(f * 0.82, n + dt + 0.09);
+          const g = this.ctx.createGain(); g.gain.setValueAtTime(0.075 * v, n + dt); g.gain.exponentialRampToValueAtTime(0.0001, n + dt + 0.10);
+          o.connect(g).connect(this.out()); o.start(n + dt); o.stop(n + dt + 0.11);
+        }
+      } else if (mat === 'steel') {
+        // Resonant metallic clang/ring
+        const f0 = 360 + Math.random() * 140;
+        for (const mult of [1.0, 2.32, 3.85]) {
+          const o = this.ctx.createOscillator(); o.type = mult === 1 ? 'triangle' : 'sine';
+          o.frequency.setValueAtTime(f0 * mult, n);
+          const g = this.ctx.createGain(); g.gain.setValueAtTime((0.15 / mult) * v, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.34 / Math.sqrt(mult));
+          o.connect(g).connect(this.out()); o.start(n); o.stop(n + 0.38);
+        }
+        this.noiseBurst(n, 0.08, 'bandpass', 2400, 1100, 0.16 * v, 2.0);
+      } else if (mat === 'wood') {
+        // Hollow splinter crack + board thump
+        this.noiseBurst(n, 0.12, 'bandpass', 1100, 380, 0.28 * v, 1.8);
+        const o = this.ctx.createOscillator(); o.type = 'triangle';
+        o.frequency.setValueAtTime(240 + Math.random() * 60, n); o.frequency.exponentialRampToValueAtTime(72, n + 0.10);
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.20 * v, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.11);
+        o.connect(g).connect(this.out()); o.start(n); o.stop(n + 0.12);
+      } else if (mat === 'brick') {
+        // Gritty mid-band terracotta crunch + scatter taps
+        this.noiseBurst(n, 0.20, 'bandpass', 920 + Math.random() * 240, 260, 0.30 * v, 1.2);
+        this.noiseBurst(n + 0.06, 0.14, 'highpass', 1300, 620, 0.12 * v, 1.0);
+        const o = this.ctx.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(140, n); o.frequency.exponentialRampToValueAtTime(42, n + 0.12);
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.18 * v, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.14);
+        o.connect(g).connect(this.out()); o.start(n); o.stop(n + 0.15);
+      } else {
+        // Heavy concrete / mixed rubble thud + gritty crumble tail
+        const o = this.ctx.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(112 + Math.random() * 24, n); o.frequency.exponentialRampToValueAtTime(30, n + 0.20);
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.28 * v, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.22);
+        o.connect(g).connect(this.out()); o.start(n); o.stop(n + 0.24);
+        this.noiseBurst(n, 0.26, 'lowpass', 880, 180, 0.28 * v, 0.9);
+      }
+    },
+    craneImpact(amt=0.85) {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime, v = clamp(amt, 0.25, 1.15);
+      const o = this.ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(135, n); o.frequency.exponentialRampToValueAtTime(28, n + 0.34);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.42 * v, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.36);
+      o.connect(g).connect(this.out()); o.start(n); o.stop(n + 0.38);
+      // Cast-iron wrecking ball dull ring
+      const r = this.ctx.createOscillator(); r.type = 'triangle'; r.frequency.setValueAtTime(420, n);
+      const rg = this.ctx.createGain(); rg.gain.setValueAtTime(0.09 * v, n); rg.gain.exponentialRampToValueAtTime(0.0001, n + 0.24);
+      r.connect(rg).connect(this.out()); r.start(n); r.stop(n + 0.26);
+      this.noiseBurst(n, 0.30, 'lowpass', 1100, 160, 0.32 * v, 0.9);
     },
     hammer() {
       if (!this.enabled || !this.ctx) return;
-      const n = this.ctx.currentTime; if (n - this.lastHam < 0.08) return; this.lastHam = n;
-      const o = this.ctx.createOscillator(); o.type='sawtooth'; o.frequency.setValueAtTime(170+Math.random()*35,n); o.frequency.exponentialRampToValueAtTime(55,n+0.06);
-      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.14,n); g.gain.exponentialRampToValueAtTime(0.001,n+0.065);
-      o.connect(g).connect(this.ctx.destination); o.start(n); o.stop(n+0.07);
+      const n = this.ctx.currentTime; if (n - this.lastHam < 0.085) return; this.lastHam = n;
+      // Pneumatic chisel strike
+      const o = this.ctx.createOscillator(); o.type='sawtooth';
+      o.frequency.setValueAtTime(210+Math.random()*45, n); o.frequency.exponentialRampToValueAtTime(52, n+0.07);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.18, n); g.gain.exponentialRampToValueAtTime(0.0001, n+0.08);
+      o.connect(g).connect(this.out()); o.start(n); o.stop(n+0.09);
+      // Sharp steel-on-concrete chip burst + air exhaust hiss
+      this.noiseBurst(n, 0.055, 'bandpass', 2100 + Math.random()*500, 900, 0.16, 2.0);
+    },
+    collapse() {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime; if (n - this.lastCol < 0.45) return; this.lastCol = n;
+      this.noiseBurst(n, 0.65, 'lowpass', 520, 110, 0.24, 0.8);
+      const o = this.ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(76, n); o.frequency.exponentialRampToValueAtTime(34, n + 0.38);
+      const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 180;
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.10, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.42);
+      o.connect(f).connect(g).connect(this.out()); o.start(n); o.stop(n + 0.45);
+    },
+    quake() {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime;
+      const o = this.ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(52, n); o.frequency.linearRampToValueAtTime(34, n + 1.8); o.frequency.exponentialRampToValueAtTime(22, n + 2.6);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.001, n); g.gain.linearRampToValueAtTime(0.38, n + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, n + 2.7);
+      o.connect(g).connect(this.out()); o.start(n); o.stop(n + 2.8);
+      this.noiseBurst(n, 2.5, 'lowpass', 240, 85, 0.28, 1.0);
+    },
+    debrisBounce(mat) {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime; if (n - this.lastBounce < 0.09) return; this.lastBounce = n;
+      const freq = mat === 'glass' ? 3200 : mat === 'steel' ? 1650 : mat === 'wood' ? 680 : 420;
+      this.noiseBurst(n, 0.06, 'bandpass', freq + Math.random() * 200, freq * 0.5, 0.065, 2.0);
+    },
+    footstep() {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime; if (n - this.lastStep < 0.20) return; this.lastStep = n;
+      this.noiseBurst(n, 0.075, 'bandpass', 540 + Math.random()*180, 200, 0.09, 1.3);
+    },
+    trackStep() {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime; if (n - this.lastTrack < 0.09) return; this.lastTrack = n;
+      this.noiseBurst(n, 0.045, 'bandpass', 380 + Math.random()*90, 180, 0.065, 2.2);
+    },
+    cabDoor(entering=true) {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime;
+      const o = this.ctx.createOscillator(); o.type = 'triangle';
+      o.frequency.setValueAtTime(entering ? 150 : 190, n); o.frequency.exponentialRampToValueAtTime(entering ? 58 : 75, n + 0.11);
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.22, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.13);
+      o.connect(g).connect(this.out()); o.start(n); o.stop(n + 0.14);
+      this.noiseBurst(n + 0.03, 0.09, 'bandpass', 1500, 700, 0.08, 1.5);
+    },
+    c4Plant() {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime;
+      this.noiseBurst(n, 0.05, 'bandpass', 1200, 600, 0.14, 1.8);
+      [960, 1320].forEach((f, i) => {
+        const o = this.ctx.createOscillator(); o.type = 'square'; o.frequency.value = f;
+        const g = this.ctx.createGain(); g.gain.setValueAtTime(0.065, n + i*0.07); g.gain.exponentialRampToValueAtTime(0.0001, n + i*0.07 + 0.06);
+        o.connect(g).connect(this.out()); o.start(n + i*0.07); o.stop(n + i*0.07 + 0.07);
+      });
+    },
+    c4Detonate() {
+      if (!this.enabled || !this.ctx) return;
+      const n = this.ctx.currentTime;
+      const o = this.ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 1760;
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(0.11, n); g.gain.exponentialRampToValueAtTime(0.0001, n + 0.10);
+      o.connect(g).connect(this.out()); o.start(n); o.stop(n + 0.11);
     },
     beep(f=900) {
       if (!this.enabled || !this.ctx) return;
       const n=this.ctx.currentTime, o=this.ctx.createOscillator(); o.frequency.value=f;
-      const g=this.ctx.createGain(); g.gain.setValueAtTime(0.09,n); g.gain.exponentialRampToValueAtTime(0.001,n+0.08);
-      o.connect(g).connect(this.ctx.destination); o.start(n); o.stop(n+0.09);
+      const g=this.ctx.createGain(); g.gain.setValueAtTime(0.08,n); g.gain.exponentialRampToValueAtTime(0.0001,n+0.075);
+      o.connect(g).connect(this.out()); o.start(n); o.stop(n+0.085);
     },
     win() {
       if (!this.enabled || !this.ctx) return;
       const n=this.ctx.currentTime;
-      [392,494,587,784].forEach((f,i)=>{
-        const o=this.ctx.createOscillator(); o.type='triangle'; o.frequency.setValueAtTime(f,n+i*0.09);
-        const g=this.ctx.createGain(); g.gain.setValueAtTime(0.14,n+i*0.09); g.gain.exponentialRampToValueAtTime(0.001,n+i*0.09+0.42);
-        o.connect(g).connect(this.ctx.destination); o.start(n+i*0.09); o.stop(n+i*0.09+0.45);
+      [392,494,587,784,988].forEach((f,i)=>{
+        const o=this.ctx.createOscillator(); o.type='triangle'; o.frequency.setValueAtTime(f,n+i*0.085);
+        const g=this.ctx.createGain(); g.gain.setValueAtTime(0.15,n+i*0.085); g.gain.exponentialRampToValueAtTime(0.0001,n+i*0.085+0.48);
+        o.connect(g).connect(this.out()); o.start(n+i*0.085); o.stop(n+i*0.085+0.52);
       });
     },
   };
@@ -2332,6 +2548,7 @@
           b.w[2] -= (tx / tLen) * torqueMag;
           b.vel[1] -= 0.95;
           if (wasSleeping && Math.random() < 0.55) spawnParts([b.pos[0], aabbs.get(b.id).minY, b.pos[2]], 'dust', 2, 0.5);
+          if (wasSleeping) sfx.collapse();
         } else if (wasSleeping) {
           // Pure floating block! Start dropping immediately under gravity
           b.vel[1] = Math.min(b.vel[1], -0.65);
@@ -2438,7 +2655,10 @@
         b.sleeping=false; b.sleepT=0;
         const fl=1-d/rad, dir=d>0.1?V3.scale(df,1/d):[0,1,0];
         const imp=(25*pwr*(0.35+fl*fl*1.3))*Math.min(2.2,b.invMass*2.2);
-        b.vel=[b.vel[0]+dir[0]*imp, b.vel[1]+dir[1]*imp+7*fl*pwr, b.vel[2]+dir[2]*imp];
+        const nvx=b.vel[0]+dir[0]*imp, nvy=b.vel[1]+dir[1]*imp+7*fl*pwr, nvz=b.vel[2]+dir[2]*imp;
+        const hSpd=Math.hypot(nvx,nvz), hMax=18.5;
+        const hs=hSpd>hMax?hMax/hSpd:1;
+        b.vel=[nvx*hs, clamp(nvy,-18,19), nvz*hs];
         b.w=[b.w[0]+(Math.random()-0.5)*7*fl, b.w[1]+(Math.random()-0.5)*5*fl, b.w[2]+(Math.random()-0.5)*7*fl];
         for (const w of welds) if (!w.dead&&(w.a===b||w.b===b)&&fl>0.25) w.dead=true;
         damageBlock(b, 300*pwr*(fl*fl+0.18*fl));
@@ -2660,6 +2880,8 @@
         const pBlocked = resolveActorCollision(player.pos, 0.48, 1.85, 'player', { minX:-20.2, maxX:20.2, minZ:-12.5, maxZ:21.0 });
         if (!pBlocked) player.walkPhase += Math.abs(spd) * dt * 1.38;
         else player.walkPhase += Math.abs(spd) * dt * 0.45;
+        const fSign = Math.sin(player.walkPhase) >= 0 ? 1 : -1;
+        if (!pBlocked && fSign !== sfx.lastFootSign) { sfx.lastFootSign = fSign; sfx.footstep(); }
         player.moving = true;
       } else {
         resolveActorCollision(player.pos, 0.48, 1.85, 'player', { minX:-20.2, maxX:20.2, minZ:-12.5, maxZ:21.0 });
@@ -2711,6 +2933,8 @@
           );
           const actualMove = Math.hypot(excavator.pos[0] - prevX, excavator.pos[2] - prevZ);
           excavator.trackPhase += (actualMove * Math.sign(ctrl.fwd)) / 0.48;
+          const tIdx = Math.floor(excavator.trackPhase * 0.8);
+          if (actualMove > 0.005 && tIdx !== sfx.lastTrackIdx) { sfx.lastTrackIdx = tIdx; sfx.trackStep(); }
           if (actualMove > 0.005 && Math.random() < 0.35) spawnParts([excavator.pos[0], 0.18, excavator.pos[2]], 'dust', 1, 0.55, [0.58,0.54,0.48]);
           consumeFuel(0.9 * dt);
         }
@@ -2796,6 +3020,8 @@
           );
           const actualMove = Math.hypot(breakerRig.pos[0] - prevX, breakerRig.pos[2] - prevZ);
           breakerRig.trackPhase += (actualMove * Math.sign(ctrl.fwd)) / 0.34;
+          const bIdx = Math.floor(breakerRig.trackPhase * 0.8);
+          if (actualMove > 0.005 && bIdx !== sfx.lastTrackIdx) { sfx.lastTrackIdx = bIdx; sfx.trackStep(); }
           if (actualMove > 0.005 && Math.random() < 0.25) spawnParts([breakerRig.pos[0], 0.16, breakerRig.pos[2]], 'dust', 1, 0.45, [0.6,0.56,0.5]);
           consumeFuel(0.75 * dt);
         }
@@ -2890,7 +3116,7 @@
             b.vel=V3.sub(b.vel,V3.scale(wn,j*0.95));
             b.w=V3.add(b.w,[(Math.random()-0.5)*j*0.35,(Math.random()-0.5)*j*0.2,(Math.random()-0.5)*j*0.35]);
             crane.ballVel=V3.add(crane.ballVel,V3.scale(wn,j*0.14));
-            if (-rvn>3.5){ sfx.impact(b.mat,0.8); spawnParts(crane.ballPos,'spark',4,0.7); damageBlock(b,(-rvn-2.2)*20*cfg.powerMult); shake=Math.max(shake,0.45); triggerHaptic('medium'); }
+            if (-rvn>3.5){ sfx.craneImpact(Math.min(1.15, -rvn/14)); spawnParts(crane.ballPos,'spark',4,0.7); damageBlock(b,(-rvn-2.2)*20*cfg.powerMult); shake=Math.max(shake,0.45); triggerHaptic('medium'); }
           }
         }
       }
@@ -2948,6 +3174,8 @@
       );
       const actualD = Math.hypot(dozer.pos[0] - prevDx, dozer.pos[2] - prevDz);
       dozer.trackPhase += (actualD * Math.sign(dozer.vel || 1)) / 0.48;
+      const dIdx = Math.floor(dozer.trackPhase * 0.8);
+      if (actualD > 0.005 && dIdx !== sfx.lastTrackIdx) { sfx.lastTrackIdx = dIdx; sfx.trackStep(); }
       if (actualD > 0.005 && Math.abs(dozer.vel)>1.2 && Math.random()<0.3) spawnParts([dozer.pos[0],0.2,dozer.pos[2]],'dust',1,0.55,[0.58,0.54,0.48]);
       const bx=dozer.pos[0]+dFx*2.7, bz=dozer.pos[2]+dFz*2.7;
       for (const b of blocks) {
@@ -3061,12 +3289,27 @@
         }
       }
     }
+    const SITE_BOUNDS = { minX: -13.3, maxX: 13.3, minZ: -10.3, maxZ: 10.6 };
+    const containBlockInSite = (b) => {
+      if (b.dead || b.protected) return;
+      const bb = blockAABB(b);
+      const ex = Math.min(4.0, (bb.maxX - bb.minX) * 0.5);
+      const ez = Math.min(4.0, (bb.maxZ - bb.minZ) * 0.5);
+      const lx = SITE_BOUNDS.minX + ex, rx = SITE_BOUNDS.maxX - ex;
+      const lz = SITE_BOUNDS.minZ + ez, rz = SITE_BOUNDS.maxZ - ez;
+      if (b.pos[0] < lx) { b.pos[0] = lx; if (b.vel[0] < 0) { b.vel[0] *= -0.34; b.vel[2] *= 0.78; b.w = V3.scale(b.w, 0.76); } }
+      else if (b.pos[0] > rx) { b.pos[0] = rx; if (b.vel[0] > 0) { b.vel[0] *= -0.34; b.vel[2] *= 0.78; b.w = V3.scale(b.w, 0.76); } }
+      if (b.pos[2] < lz) { b.pos[2] = lz; if (b.vel[2] < 0) { b.vel[2] *= -0.34; b.vel[0] *= 0.78; b.w = V3.scale(b.w, 0.76); } }
+      else if (b.pos[2] > rz) { b.pos[2] = rz; if (b.vel[2] > 0) { b.vel[2] *= -0.34; b.vel[0] *= 0.78; b.w = V3.scale(b.w, 0.76); } }
+      if (b.pos[1] > 32) { b.pos[1] = 32; if (b.vel[1] > 0) b.vel[1] *= -0.25; }
+    };
     for (const b of blocks) {
       if (b.dead||b.sleeping) continue;
       b.pos=V3.add(b.pos,V3.scale(b.vel,dt)); b.q=Quat.integrate(b.q,b.w,dt);
       let minY=Infinity; for(const p of boxCorners(b)) if(p[1]<minY) minY=p[1];
       if (minY<0) { b.pos[1]-=minY*0.72; minY*=0.28; }
       b.minY_cached = minY;
+      containBlockInSite(b);
       // Never allow a brick/floor/slab to go to sleep floating in midair or without valid support!
       const canSleep = (mode !== 'demo') || (minY <= 0.30) || (b.supported === true);
       if (canSleep && V3.dot(b.vel,b.vel)<0.14 && V3.dot(b.w,b.w)<0.05 && quakeT<=0){
@@ -3080,9 +3323,20 @@
       const corr=Math.max(pen-0.03,0)*0.45, invM=(a.sleeping?0:a.invMass)+(b.sleeping?0:b.invMass);
       if (corr>0&&invM>0){ const s=corr/invM; if(!a.sleeping) a.pos=V3.sub(a.pos,V3.scale(n,s*a.invMass)); if(!b.sleeping) b.pos=V3.add(b.pos,V3.scale(n,s*b.invMass)); }
     }
+    // Final site containment pass after contact push-out so no piece ever drifts beyond the reachable yard
+    for (const b of blocks) { if (!b.dead && !b.sleeping) containBlockInSite(b); }
     for (const d of debris) {
       d.life-=dt; d.vel[1]-=18.5*dt; d.pos=V3.add(d.pos,V3.scale(d.vel,dt)); d.q=Quat.integrate(d.q,d.w,dt);
-      const fy=d.size[1]*0.4; if(d.pos[1]<fy){ d.pos[1]=fy; d.vel[1]*=-0.28; d.vel[0]*=0.72; d.vel[2]*=0.72; d.w=V3.scale(d.w,0.72); }
+      const fy=d.size[1]*0.4;
+      if(d.pos[1]<fy){
+        const hitSpd = -d.vel[1];
+        d.pos[1]=fy; d.vel[1]*=-0.28; d.vel[0]*=0.72; d.vel[2]*=0.72; d.w=V3.scale(d.w,0.72);
+        if (hitSpd > 3.2) sfx.debrisBounce(d.mat);
+      }
+      if (d.pos[0] < SITE_BOUNDS.minX) { d.pos[0] = SITE_BOUNDS.minX; if (d.vel[0] < 0) d.vel[0] *= -0.35; }
+      else if (d.pos[0] > SITE_BOUNDS.maxX) { d.pos[0] = SITE_BOUNDS.maxX; if (d.vel[0] > 0) d.vel[0] *= -0.35; }
+      if (d.pos[2] < SITE_BOUNDS.minZ) { d.pos[2] = SITE_BOUNDS.minZ; if (d.vel[2] < 0) d.vel[2] *= -0.35; }
+      else if (d.pos[2] > SITE_BOUNDS.maxZ) { d.pos[2] = SITE_BOUNDS.maxZ; if (d.vel[2] > 0) d.vel[2] *= -0.35; }
     }
     debris=debris.filter(d=>d.life>0); blocks=blocks.filter(b=>!b.dead); welds=welds.filter(w=>!w.dead&&!w.a.dead&&!w.b.dead);
   }
@@ -3416,9 +3670,9 @@
   // Expose Flutter bridge API
   window.EmpireEngine = {
     loadMission: (json) => loadMission(typeof json==='string'?JSON.parse(json):json),
-    setPaused: (v) => { paused = !!v; },
+    setPaused: (v) => { paused = !!v; sfx.setMuted(paused || !sfx.enabled); },
     resetMission: () => loadMission(cfg),
-    setSound: (v) => { sfx.enabled = !!v; },
+    setSound: (v) => { sfx.enabled = !!v; sfx.setMuted(!sfx.enabled || paused); },
     setQuality: (q) => { cfg.quality = q || 'high'; },
     setSafeArea: (l, t, r, b) => applySafeArea(l, t, r, b),
     finishEarly: () => completeMission(true),
@@ -5101,7 +5355,7 @@
         } else if (tool === 'c4' && hit) {
           const loc = hit.block ? Quat.invRotVec(hit.block.q, V3.sub(hit.point, hit.block.pos)) : [0,0,0];
           c4s.push({ block:hit.block, localPos:loc, pos:hit.point.slice() });
-          sfx.beep(980); triggerHaptic('light'); spawnParts(hit.point,'spark',4,0.5);
+          sfx.c4Plant(); triggerHaptic('light'); spawnParts(hit.point,'spark',4,0.5);
           consumeFuel(2.0); updateC4UI();
         }
       }
@@ -5137,7 +5391,7 @@
   }
   function detonateAll() {
     if (!c4s.length) return;
-    sfx.unlock(); const list = c4s.slice(), ep = epCounter; c4s=[]; updateC4UI();
+    sfx.unlock(); sfx.c4Detonate(); const list = c4s.slice(), ep = epCounter; c4s=[]; updateC4UI();
     const superMult = adUnlocks.superC4 ? 1.75 : 1.0;
     const rad = adUnlocks.superC4 ? 13.0 : 9.2;
     list.forEach((c,i) => setTimeout(() => {
@@ -5342,6 +5596,7 @@
       player.pos = findSafeExitPos(c4Op.pos[0], c4Op.pos[2], 'player');
     }
     setTool('onFoot');
+    sfx.cabDoor(false);
     spawnPopup([player.pos[0], 2.7, player.pos[2]], 'ON FOOT', '#34d399', 13);
   }
   function mkJoystick(xKey, yKey, caption, upLbl='▲', dnLbl='▼', ltLbl='◀', rtLbl='▶', extraCls='') {
@@ -5497,6 +5752,7 @@
     if (t === 'dozer'  && !adUnlocks.dozer)  { requestAdItem('dozer',  'UNLOCK BULLDOZER'); return false; }
     if (t === 'c4'     && !adUnlocks.c4)     { requestAdItem('c4',     'UNLOCK C4'); return false; }
     setTool(t);
+    if (t !== 'onFoot') sfx.cabDoor(true);
     return true;
   }
   document.getElementById('nearPrompt').onclick = () => {
@@ -5525,7 +5781,7 @@
   document.getElementById('quakeBtn').onclick = () => {
     sfx.unlock();
     if (!adUnlocks.quake) { requestAdItem('quake', 'QUAKE 7.5'); return; }
-    quakeT = 2.8; crewFlinch = 1.6; sfx.boom(0.6); triggerHaptic('heavy'); spawnPopup([0,8,0],'QUAKE 7.5!','#f59e0b',18);
+    quakeT = 2.8; crewFlinch = 1.6; sfx.quake(); triggerHaptic('heavy'); spawnPopup([0,8,0],'QUAKE 7.5!','#f59e0b',18);
   };
   document.getElementById('switchBuildBtn').onclick = () => setMode('build');
   document.getElementById('switchDemoBtn').onclick = () => setMode('demo');
@@ -5677,6 +5933,13 @@
       if (pp.life <= 0) pp.el.remove();
     }
     popups = popups.filter(p=>p.life>0);
+
+    const wtCurSfx = WORLDS[cfg.worldId] || WORLDS.suburb;
+    const drvLoad = Math.min(1, Math.max(Math.abs(ctrl.fwd), Math.abs(ctrl.turn), ctrl.smash > 0.5 ? 0.95 : 0));
+    const hydAct = (tool === 'jcb' || tool === 'breaker' || tool === 'dozer' || tool === 'ball')
+      ? Math.min(1, Math.max(Math.abs(ctrl.boom), Math.abs(ctrl.stick), Math.abs(ctrl.curl), Math.abs(ctrl.slew), Math.abs(ctrl.blade), Math.abs(ctrl.cable)))
+      : 0;
+    sfx.updateContinuous(rawDt, { paused, tool, load: Math.max(drvLoad, hydAct * 0.7), hyd: hydAct, rain: !!wtCurSfx.rain });
 
     hudT += rawDt;
     if (hudT > 0.2) {
