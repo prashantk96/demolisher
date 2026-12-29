@@ -2306,6 +2306,7 @@
   let fpvMode = false;
   let followMode = true;
   let followZoom = 1.0;
+  let returnJob = null; // { tool, phase:'drive'|'align', target, yaw, t }
   function fpvVertFov(targetHFovDeg, aspect, maxVFov = 95) {
     const hRad = targetHFovDeg * Math.PI / 180;
     const vRad = 2 * Math.atan(Math.tan(hRad * 0.5) / Math.max(1.1, aspect || 1.777));
@@ -3115,9 +3116,12 @@
       nearStation = null;
     }
 
+    // 1B. Smooth auto-return drive back to machine's parking bay before exiting on foot
+    if (returnJob) stepReturnToBay(dt);
+
     // 2. Hero JCB / Excavator — ALWAYS drives straight forward where tracks & cab face!
     {
-      const isJcb = (mode === 'demo' && tool === 'jcb');
+      const isJcb = (mode === 'demo' && tool === 'jcb' && !returnJob);
       if (isJcb) {
         if (Math.abs(ctrl.turn) > 0.01) {
           const dYaw = ctrl.turn * 1.55 * cfg.speedMult * dt;
@@ -3213,7 +3217,7 @@
 
     // 3. Dedicated Tracked Hydraulic Breaker Rig (FREE, parked beside JCB!)
     {
-      const isBrk = (mode === 'demo' && tool === 'breaker');
+      const isBrk = (mode === 'demo' && tool === 'breaker' && !returnJob);
       if (isBrk) {
         if (Math.abs(ctrl.turn) > 0.01) breakerRig.yaw += ctrl.turn * 1.85 * cfg.speedMult * dt;
         if (Math.abs(ctrl.slew) > 0.01) breakerRig.yaw += ctrl.slew * 1.45 * cfg.speedMult * dt;
@@ -3355,7 +3359,7 @@
       if (crane.ballPos[1] < crane.ballR) { crane.ballPos[1] = crane.ballR; crane.ballVel[1] = 0; }
     }
     // 6. Bulldozer (2D steerable cab controls + rolling trackPhase + blade lift!)
-    if (mode==='demo' && tool==='dozer') {
+    if (mode==='demo' && tool==='dozer' && !returnJob) {
       if (Math.abs(ctrl.turn) > 0.01) dozer.yaw -= ctrl.turn * 1.65 * cfg.speedMult * dt;
       if (Math.abs(ctrl.slew) > 0.01) dozer.yaw -= ctrl.slew * 1.25 * cfg.speedMult * dt;
       if (Math.abs(ctrl.blade) > 0.01) dozer.bladeY = clamp(dozer.bladeY + ctrl.blade * 1.6 * dt, -0.35, 1.35);
@@ -3827,6 +3831,7 @@
     followZoom = 1.0;
     cam.followPos = null; cam.followTgt = null;
     nearStation = null;
+    returnJob = null;
 
     // Reset all parked tools cleanly OUTSIDE the site perimeter & spawn player ON FOOT behind them!
     crane.jibYaw=0.35; crane.targetYaw=0.35; crane.cableLen=9.6;
@@ -5438,6 +5443,7 @@
   let swipeStart = null, swipeSteerMoved = false;
 
   function steerActiveToolBySwipe(dxPx) {
+    if (returnJob) return;
     const sens = cfg.sensitivity || 1.0;
     const dAng = dxPx * 0.0058 * sens; // positive dx (swipe right) => steer RIGHT visually
     if (tool === 'onFoot') {
@@ -5845,24 +5851,110 @@
     b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); exitActiveTool(); };
     return b;
   }
-  function exitActiveTool() {
-    if (tool === 'jcb') {
-      player.pos = findSafeExitPos(excavator.pos[0] + 3.6, excavator.pos[2] + 1.2, 'player');
-      player.yaw = Math.atan2(excavator.pos[0] - player.pos[0], excavator.pos[2] - player.pos[2]);
-    } else if (tool === 'breaker') {
-      player.pos = findSafeExitPos(breakerRig.pos[0] + 2.8, breakerRig.pos[2] + 1.0, 'player');
-    } else if (tool === 'cannon') {
-      player.pos = findSafeExitPos(cannonRig.pos[0], cannonRig.pos[2] + 3.2, 'player');
-    } else if (tool === 'dozer') {
-      player.pos = findSafeExitPos(dozer.pos[0] - 3.6, dozer.pos[2] + 1.4, 'player');
-    } else if (tool === 'ball') {
-      player.pos = findSafeExitPos(CRANE_PAD[0] + 2.4, CRANE_PAD[2] + 2.2, 'player');
-    } else if (tool === 'c4') {
-      player.pos = findSafeExitPos(c4Op.pos[0], c4Op.pos[2], 'player');
+  function getParkingSpec(t) {
+    if (t === 'jcb')     return { pos: JCB_SPAWN.pos.slice(),     yaw: JCB_SPAWN.yaw,     exit: [JCB_SPAWN.pos[0] + 2.8, 0, JCB_SPAWN.pos[2] + 3.0],     exitYaw: Math.atan2(8.0, -0.5) };
+    if (t === 'breaker') return { pos: BREAKER_SPAWN.pos.slice(), yaw: BREAKER_SPAWN.yaw, exit: [BREAKER_SPAWN.pos[0] + 1.8, 0, BREAKER_SPAWN.pos[2] + 2.8], exitYaw: Math.atan2(6.0, -1.5) };
+    if (t === 'dozer')   return { pos: DOZER_SPAWN.pos.slice(),   yaw: DOZER_SPAWN.yaw,   exit: [DOZER_SPAWN.pos[0] - 2.8, 0, DOZER_SPAWN.pos[2] + 3.0], exitYaw: Math.atan2(-8.0, -0.5) };
+    if (t === 'c4')      return { pos: [C4_SPAWN.pos[0], 0, C4_SPAWN.pos[2]], yaw: Math.PI, exit: [C4_SPAWN.pos[0], 0, C4_SPAWN.pos[2] + 2.8], exitYaw: Math.PI };
+    if (t === 'cannon')  return { pos: CANNON_SPAWN.pos.slice(),  yaw: CANNON_SPAWN.yaw,  exit: [CANNON_SPAWN.pos[0], 0, CANNON_SPAWN.pos[2] + 3.2], exitYaw: Math.PI };
+    return                      { pos: CRANE_PAD.slice(),         yaw: 0.35,              exit: [CRANE_PAD[0] + 2.6, 0, CRANE_PAD[2] + 3.8], exitYaw: 0.25 };
+  }
+  function finishReturnToBay(t) {
+    const sp = getParkingSpec(t);
+    returnJob = null;
+    if (t === 'jcb') {
+      excavator.pos = sp.pos.slice(); excavator.bodyYaw = sp.yaw; excavator.cabYaw = sp.yaw; excavator.targetCabYaw = sp.yaw;
+      excavator.boomA = 0.62; excavator.stickA = -1.12; excavator.bucketA = -0.45; excavator.smashing = false;
+    } else if (t === 'breaker') {
+      breakerRig.pos = sp.pos.slice(); breakerRig.yaw = sp.yaw; breakerRig.boomA = 0.56; breakerRig.smashing = false;
+    } else if (t === 'dozer') {
+      dozer.pos = sp.pos.slice(); dozer.yaw = sp.yaw; dozer.vel = 0; dozer.bladeY = 0; dozer.active = false;
+    } else if (t === 'c4') {
+      c4Op.pos = sp.pos.slice(); c4Op.yaw = sp.yaw;
     }
+    player.pos = findSafeExitPos(sp.exit[0], sp.exit[2], 'player');
+    player.yaw = sp.exitYaw;
     setTool('onFoot');
     sfx.cabDoor(false);
-    spawnPopup([player.pos[0], 2.7, player.pos[2]], 'ON FOOT', '#34d399', 13);
+    spawnPopup([player.pos[0], 2.7, player.pos[2]], 'PARKED — PICK A TOOL!', '#34d399', 13);
+  }
+  function stepReturnToBay(dt) {
+    const job = returnJob;
+    if (!job) return;
+    job.t += dt;
+    const t = job.tool;
+    const sp = getParkingSpec(t);
+    if (job.t > 3.2) { finishReturnToBay(t); return; }
+    const moveToward = (pos, curYaw, usesXForward, speed, turnRate, trackObj, trackDiv) => {
+      const dx = sp.pos[0] - pos[0], dz = sp.pos[2] - pos[2];
+      const dist = Math.hypot(dx, dz);
+      if (job.phase === 'drive') {
+        if (dist <= 0.45) { job.phase = 'align'; return curYaw; }
+        const desired = usesXForward ? Math.atan2(dz, dx) : Math.atan2(dx, dz);
+        const diff = wrapAngle(desired - curYaw);
+        const stepTurn = clamp(diff, -turnRate * dt, turnRate * dt);
+        const nextYaw = curYaw + stepTurn;
+        const moveScale = Math.max(0.25, Math.cos(Math.min(Math.PI * 0.5, Math.abs(diff))));
+        const step = Math.min(dist, speed * moveScale * dt);
+        const fx = usesXForward ? Math.cos(nextYaw) : Math.sin(nextYaw);
+        const fz = usesXForward ? Math.sin(nextYaw) : Math.cos(nextYaw);
+        pos[0] += fx * step;
+        pos[2] += fz * step;
+        if (trackObj && trackDiv) {
+          trackObj.trackPhase += step / trackDiv;
+          const idx = Math.floor(trackObj.trackPhase * 0.8);
+          if (step > 0.005 && idx !== sfx.lastTrackIdx) { sfx.lastTrackIdx = idx; sfx.trackStep(); }
+        }
+        if (step > 0.005 && Math.random() < 0.28) spawnParts([pos[0], 0.18, pos[2]], 'dust', 1, 0.42, [0.58,0.54,0.48]);
+        return nextYaw;
+      } else {
+        pos[0] = sp.pos[0]; pos[2] = sp.pos[2];
+        const diff = wrapAngle(sp.yaw - curYaw);
+        if (Math.abs(diff) <= 0.06) { finishReturnToBay(t); return sp.yaw; }
+        return curYaw + clamp(diff, -turnRate * 1.1 * dt, turnRate * 1.1 * dt);
+      }
+    };
+    if (t === 'jcb') {
+      excavator.boomA += (0.62 - excavator.boomA) * Math.min(1, dt * 4.5);
+      excavator.stickA += (-1.12 - excavator.stickA) * Math.min(1, dt * 4.5);
+      excavator.bucketA += (-0.45 - excavator.bucketA) * Math.min(1, dt * 4.5);
+      excavator.smashing = false;
+      const ny = moveToward(excavator.pos, excavator.bodyYaw, false, 11.5, 4.6, excavator, 0.48);
+      if (returnJob) { excavator.bodyYaw = ny; excavator.cabYaw = ny; excavator.targetCabYaw = ny; }
+    } else if (t === 'breaker') {
+      breakerRig.boomA += (0.56 - breakerRig.boomA) * Math.min(1, dt * 4.5);
+      breakerRig.smashing = false;
+      const ny = moveToward(breakerRig.pos, breakerRig.yaw, false, 11.8, 4.8, breakerRig, 0.34);
+      if (returnJob) breakerRig.yaw = ny;
+    } else if (t === 'dozer') {
+      dozer.bladeY += (0.35 - dozer.bladeY) * Math.min(1, dt * 4.5);
+      dozer.vel = 0; dozer.active = false;
+      const ny = moveToward(dozer.pos, dozer.yaw, true, 12.2, 4.6, dozer, 0.48);
+      if (returnJob) dozer.yaw = ny;
+    } else if (t === 'c4') {
+      const ny = moveToward(c4Op.pos, c4Op.yaw, false, 9.6, 6.2, null, 0);
+      if (returnJob) { c4Op.yaw = ny; sfx.footstep(); }
+    }
+  }
+  function exitActiveTool() {
+    if (returnJob) { finishReturnToBay(returnJob.tool); return; }
+    const mobile = (tool === 'jcb' || tool === 'breaker' || tool === 'dozer' || tool === 'c4');
+    if (mobile) {
+      const sp = getParkingSpec(tool);
+      const curPos = tool === 'jcb' ? excavator.pos : tool === 'breaker' ? breakerRig.pos : tool === 'dozer' ? dozer.pos : c4Op.pos;
+      const dist = Math.hypot(sp.pos[0] - curPos[0], sp.pos[2] - curPos[2]);
+      if (dist <= 1.2) { finishReturnToBay(tool); return; }
+      returnJob = { tool, phase: 'drive', t: 0 };
+      Object.keys(ctrl).forEach(k => ctrl[k] = 0);
+      fpvMode = false; followMode = true; orbitMode = false;
+      cam.followPos = null; cam.followTgt = null;
+      updateFpvUI();
+      const eb = document.getElementById('exitToolBtn');
+      if (eb) eb.textContent = '⏭ PARK NOW';
+      spawnPopup([curPos[0], 3.2, curPos[2]], 'RETURNING TO BAY...', '#fbbf24', 14);
+      return;
+    }
+    finishReturnToBay(tool);
   }
   function mkJoystick(xKey, yKey, caption, upLbl='▲', dnLbl='▼', ltLbl='◀', rtLbl='▶', extraCls='') {
     const outer = document.createElement('div');
@@ -6306,7 +6398,9 @@
     popups = popups.filter(p=>p.life>0);
 
     const wtCurSfx = WORLDS[cfg.worldId] || WORLDS.suburb;
-    const drvLoad = Math.min(1, Math.max(Math.abs(ctrl.fwd), Math.abs(ctrl.turn), ctrl.smash > 0.5 ? 0.95 : 0));
+    const drvLoad = returnJob
+      ? (returnJob.tool === 'c4' ? 0 : (returnJob.phase === 'drive' ? 0.58 : 0.25))
+      : Math.min(1, Math.max(Math.abs(ctrl.fwd), Math.abs(ctrl.turn), ctrl.smash > 0.5 ? 0.95 : 0));
     const hydAct = (tool === 'jcb' || tool === 'breaker' || tool === 'dozer' || tool === 'ball')
       ? Math.min(1, Math.max(Math.abs(ctrl.boom), Math.abs(ctrl.stick), Math.abs(ctrl.curl), Math.abs(ctrl.slew), Math.abs(ctrl.blade), Math.abs(ctrl.cable)))
       : 0;
