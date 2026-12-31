@@ -4214,6 +4214,8 @@
 
   function drawObjects(prog, isSh, worldTheme) {
     let curGeo = null;
+    const cabGlassQueue = [];
+    const seatedOps = [];
     const useGeo = (g) => { if (curGeo !== g) { bindGeo(prog, isSh, g); curGeo = g; } };
     const drawG = (g, pos, q, sc, tint, ro=0.68, me=0.12, tex=null, tl=1, dm=0, fl=0, gl_=0, al=1, pr=0, bump=1.4, meshUv=0, aoOff=0) => {
       useGeo(g);
@@ -4413,13 +4415,33 @@
 
       // Right-front glazed dark-frame operator cab (hidden only in Crane FPV!)
       const cabPos = xfPt(hOrig, jq, [1.95, 0.35, 2.15]);
-      if (!(!isSh && fpvMode && mode === 'demo' && tool === 'ball')) {
+      const inCrane = mode === 'demo' && tool === 'ball';
+      if (!(!isSh && fpvMode && inCrane)) {
         drawB(xfPt(cabPos, jq, [0, -0.78, 0]), jq, [2.15, 0.65, 1.68], machPaint([0.95,0.70,0.14]), 0.28, machMetal(0.42), TEX.paint, 0.9);
         drawB(xfPt(cabPos, jq, [0, 1.05, 0]), jq, [2.22, 0.14, 1.72], [0.95,0.70,0.14], 0.28, 0.42);
         for (const px of [-0.98, 0.98]) for (const pz of [-0.74, 0.74]) {
           drawB(xfPt(cabPos, jq, [px, 0.22, pz]), jq, [0.11, 1.62, 0.11], [0.18,0.20,0.24], 0.36, 0.82);
         }
-        drawB(xfPt(cabPos, jq, [0, 0.22, 0]), jq, [1.88, 1.44, 1.44], [0.22,0.36,0.48], 0.06, 0.34, null, 1, 0, isNight?0.16:0.05, 0.9, 0.56);
+        // Operator seat & twin winch control levers inside crane cab
+        drawB(xfPt(cabPos, jq, [-0.26, -0.02, 0.0]), jq, [0.46, 0.78, 0.56], [0.14,0.16,0.19], 0.72, 0.1);
+        for (const lz of [-0.28, 0.28]) {
+          drawB(xfPt(cabPos, jq, [0.58, 0.02, lz]), jq, [0.06, 0.48, 0.06], [0.18,0.20,0.24], 0.36, 0.8);
+          drawG(sphereGeo, xfPt(cabPos, jq, [0.58, 0.28, lz]), jq, [0.10, 0.10, 0.10], [0.14,0.15,0.17], 0.55, 0.2, null, 1, 0,0,0,1,0,0,1);
+        }
+        if (inCrane) {
+          drawB(xfPt(cabPos, jq, [0.12, 0.95, 0.0]), jq, [0.34, 0.05, 0.20], [1.0,0.95,0.82], 0.2, 0.1, null, 1, 0, isNight?1.8:0.55);
+          seatedOps.push({
+            pos: xfPt(cabPos, jq, [0.10, -0.04, 0.0]),
+            yaw: -crane.jibYaw + Math.PI * 0.5,
+            scale: 0.94,
+            lever: Math.sin(simTime * 3.0) * 0.08 + (crane.winchRate ? 0.12 : 0),
+            lookYaw: clamp(Math.sin(simTime * 0.7) * 0.16, -0.35, 0.35)
+          });
+        }
+        cabGlassQueue.push({
+          pos: xfPt(cabPos, jq, [0, 0.22, 0]), q: jq, sc: [1.88, 1.44, 1.44],
+          tint: [0.22,0.38,0.52], em: isNight?(inCrane?0.10:0.04):0.02, al: inCrane ? 0.20 : 0.34
+        });
         drawG(cylGeo, xfPt(cabPos, jq, [-0.5, 1.24, 0]), jq, [0.24, 0.26, 0.24], beaconOn?[1,0.62,0.08]:[0.5,0.3,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
       }
 
@@ -4534,7 +4556,8 @@
 
       // 4-Post Glazed Dark-Charcoal ROPS Operator Cabin (hidden only in JCB FPV for clear windshield!)
       const ecPos = xfPt(hOrigin, cQ, [-0.72, 0.96, 0.38]);
-      const hideEcCab = !isSh && fpvMode && mode === 'demo' && tool === 'jcb';
+      const inJcb = mode === 'demo' && tool === 'jcb';
+      const hideEcCab = !isSh && fpvMode && inJcb;
       if (!hideEcCab) {
         // Lower dark-charcoal steel cab base + charcoal/yellow roof cap
         drawB(xfPt(ecPos, cQ, [0, -0.46, 0]), cQ, [1.26, 0.58, 1.94], [0.20,0.22,0.26], 0.42, 0.68, TEX.steel, 0.9);
@@ -4543,9 +4566,27 @@
         for (const px of [-0.58, 0.58]) for (const pz of [-0.88, 0.88]) {
           drawB(xfPt(ecPos, cQ, [px, 0.22, pz]), cQ, [0.11, 1.08, 0.11], [0.15,0.17,0.20], 0.38, 0.82);
         }
-        // Tinted panoramic cab glass + operator seat
-        drawB(xfPt(ecPos, cQ, [0, 0.22, 0.04]), cQ, [1.14, 0.94, 1.72], [0.20,0.34,0.46], 0.06, 0.32, null, 1, 0, isNight?0.16:0.05, 0.9, 0.55);
+        // Operator seat & twin excavator hydraulic joysticks
         drawB(xfPt(ecPos, cQ, [0, 0.02, -0.22]), cQ, [0.52, 0.62, 0.46], [0.14,0.16,0.19], 0.72, 0.1);
+        for (const lx of [-0.26, 0.26]) {
+          drawB(xfPt(ecPos, cQ, [lx, -0.02, 0.34]), cQ, [0.05, 0.38, 0.05], [0.18,0.20,0.24], 0.36, 0.8);
+          drawG(sphereGeo, xfPt(ecPos, cQ, [lx, 0.18, 0.34]), cQ, [0.08, 0.08, 0.08], [0.14,0.15,0.17], 0.55, 0.2, null, 1, 0,0,0,1,0,0,1);
+        }
+        if (inJcb) {
+          drawB(xfPt(ecPos, cQ, [0, 0.66, 0.08]), cQ, [0.30, 0.04, 0.18], [1.0,0.95,0.82], 0.2, 0.1, null, 1, 0, isNight?1.8:0.55);
+          seatedOps.push({
+            pos: xfPt(ecPos, cQ, [0, -0.08, -0.04]),
+            yaw: excavator.cabYaw,
+            scale: 0.68,
+            lever: Math.sin(simTime * 3.4) * 0.07 + (excavator.boomA - 0.55) * 0.12,
+            lookYaw: clamp(Math.sin(simTime * 0.8) * 0.14, -0.3, 0.3)
+          });
+        }
+        // Transparent reflective cab glass queued for blended depthMask(false) pass
+        cabGlassQueue.push({
+          pos: xfPt(ecPos, cQ, [0, 0.22, 0.04]), q: cQ, sc: [1.14, 0.94, 1.72],
+          tint: [0.20,0.38,0.52], em: isNight?(inJcb?0.10:0.04):0.02, al: inJcb ? 0.20 : 0.34
+        });
         // Side mirror + roof beacon + door handle
         drawB(xfPt(ecPos, cQ, [-0.74, 0.34, 0.72]), cQ, [0.08, 0.36, 0.20], [0.16,0.18,0.22], 0.22, 0.85);
         drawB(xfPt(ecPos, cQ, [-0.66, -0.22, 0.22]), cQ, [0.05, 0.22, 0.05], [0.84,0.88,0.92], 0.24, 0.9);
@@ -4663,7 +4704,8 @@
       drawB(xfPt(hOrigin, rQ, [0.36, 0.64, -0.92]), rQ, [1.46, 0.52, 1.80], [0.22,0.24,0.27], 0.42, 0.68, TEX.container, 1.5);
       drawG(cylGeo, xfPt(hOrigin, rQ, [0.80, 1.12, -1.26]), rQ, [0.18, 0.84, 0.18], [0.16,0.18,0.21], 0.40, 0.84, null, 1, 0,0,0,1,0,0,1);
       // Glazed dark-charcoal ROPS cab with front rock-guard steel bars (hidden in Breaker FPV!)
-      const hideBrkCab = !isSh && fpvMode && mode === 'demo' && tool === 'breaker';
+      const inBrk = mode === 'demo' && tool === 'breaker';
+      const hideBrkCab = !isSh && fpvMode && inBrk;
       const bcPos = xfPt(hOrigin, rQ, [-0.68, 0.94, 0.36]);
       if (!hideBrkCab) {
         drawB(xfPt(bcPos, rQ, [0, -0.44, 0]), rQ, [1.22, 0.56, 1.88], [0.20,0.22,0.26], 0.42, 0.68, TEX.steel, 0.9);
@@ -4671,13 +4713,32 @@
         for (const px of [-0.56, 0.56]) for (const pz of [-0.86, 0.86]) {
           drawB(xfPt(bcPos, rQ, [px, 0.22, pz]), rQ, [0.10, 1.06, 0.10], [0.15,0.17,0.20], 0.38, 0.82);
         }
+        // Operator seat & twin hammer control joysticks inside breaker cab
+        drawB(xfPt(bcPos, rQ, [0, 0.0, -0.22]), rQ, [0.50, 0.60, 0.44], [0.14,0.16,0.19], 0.72, 0.1);
+        for (const lx of [-0.24, 0.24]) {
+          drawB(xfPt(bcPos, rQ, [lx, -0.02, 0.32]), rQ, [0.05, 0.36, 0.05], [0.18,0.20,0.24], 0.36, 0.8);
+          drawG(sphereGeo, xfPt(bcPos, rQ, [lx, 0.18, 0.32]), rQ, [0.08, 0.08, 0.08], [0.14,0.15,0.17], 0.55, 0.2, null, 1, 0,0,0,1,0,0,1);
+        }
+        if (inBrk) {
+          drawB(xfPt(bcPos, rQ, [0, 0.64, 0.06]), rQ, [0.28, 0.04, 0.18], [1.0,0.95,0.82], 0.2, 0.1, null, 1, 0, isNight?1.8:0.55);
+          seatedOps.push({
+            pos: xfPt(bcPos, rQ, [0, -0.08, -0.04]),
+            yaw: breakerRig.yaw,
+            scale: 0.68,
+            lever: Math.sin(simTime * (breakerRig.smashing ? 18 : 3.2)) * (breakerRig.smashing ? 0.11 : 0.06),
+            lookYaw: clamp(Math.sin(simTime * 0.75) * 0.12, -0.3, 0.3)
+          });
+        }
         // Protective steel rock-guard windshield cage bars (XCMG / CAT photo detail!)
         if (!isLow) {
           for (const gx of [-0.40, -0.20, 0.0, 0.20, 0.40]) {
             drawB(xfPt(bcPos, rQ, [gx, 0.22, 0.92]), rQ, [0.024, 0.96, 0.024], [0.18,0.20,0.24], 0.36, 0.86);
           }
         }
-        drawB(xfPt(bcPos, rQ, [0, 0.22, 0.04]), rQ, [1.10, 0.92, 1.66], [0.20,0.34,0.46], 0.06, 0.32, null, 1, 0, isNight?0.16:0.05, 0.9, 0.55);
+        cabGlassQueue.push({
+          pos: xfPt(bcPos, rQ, [0, 0.22, 0.04]), q: rQ, sc: [1.10, 0.92, 1.66],
+          tint: [0.20,0.38,0.52], em: isNight?(inBrk?0.10:0.04):0.02, al: inBrk ? 0.20 : 0.34
+        });
         drawG(cylGeo, xfPt(bcPos, rQ, [-0.34, 0.92, -0.54]), rQ, [0.22, 0.26, 0.22], beaconOn?[1.0,0.62,0.08]:[0.48,0.26,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
         for (const lx of [-0.38, 0.38]) {
           drawB(xfPt(bcPos, rQ, [lx, 0.76, 0.98]), rQ, [0.22, 0.14, 0.12], [1.0,0.96,0.84], 0.12, 0.2, null, 1, 0, isNight?1.9:0.5);
@@ -4811,6 +4872,22 @@
       drawB(xfPt(trunnion, pitchQ, [0, 0.92, 0.22]), pitchQ, [0.46, 0.22, 0.52], [0.95,0.70,0.12], 0.30, 0.46);
       drawG(sphereGeo, xfPt(trunnion, pitchQ, [0, 1.06, 0.46]), pitchQ, [0.16,0.16,0.16], [1.0,0.24,0.12], 0.18, 0.1, null, 1, 0,1.6,0,1,0,0,1);
       drawG(cylGeo, xfPt(gP, gQ, [0, 3.60, -0.10]), gQ, [0.20, 0.22, 0.20], beaconOn?[1.0,0.52,0.08]:[0.45,0.22,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.6:0.2,0,1,0,0,1);
+      // Left-side open armored gunner seat, footrest & firing console (clear of barrel & recoil!)
+      const gSeat = xfPt(gP, gQ, [-1.18, 1.56, -0.95]);
+      drawB(xfPt(gSeat, gQ, [0, -0.02, 0.08]), gQ, [0.72, 0.10, 0.96], [0.22,0.24,0.28], 0.46, 0.78, TEX.steel, 0.9);
+      drawB(xfPt(gSeat, gQ, [0, 0.22, -0.04]), gQ, [0.48, 0.12, 0.46], [0.14,0.16,0.19], 0.72, 0.1);
+      drawB(xfPt(gSeat, gQ, [0, 0.50, -0.22]), gQ, [0.46, 0.56, 0.12], [0.14,0.16,0.19], 0.72, 0.1);
+      drawB(xfPt(gSeat, gQ, [0, 0.34, 0.42]), gQ, [0.44, 0.52, 0.22], [0.20,0.22,0.26], 0.42, 0.72);
+      drawB(xfPt(gSeat, gQ, [0, 0.64, 0.44]), gQ, [0.10, 0.24, 0.06], [0.95,0.70,0.12], 0.32, 0.45);
+      if (mode === 'demo' && tool === 'cannon' && (!fpvMode || isSh)) {
+        seatedOps.push({
+          pos: xfPt(gSeat, gQ, [0, 0.34, -0.02]),
+          yaw: cannonRig.yaw,
+          scale: 0.86,
+          lever: Math.sin(simTime * 3.0) * 0.06 + (cannonRig.recoil || 0) * 0.25,
+          lookYaw: clamp(Math.sin(simTime * 0.65) * 0.12, -0.25, 0.25)
+        });
+      }
     }
 
     // =====================================================================
@@ -5011,14 +5088,33 @@
       drawG(cylGeo, xfPt(dozer.pos, dq, [dir*0.85, 2.38, 0.45]), dq, [0.17, 0.82, 0.17], [0.16,0.18,0.21], 0.40, 0.84, null, 1, 0,0,0,1,0,0,1);
       drawCylLink(xfPt(dozer.pos, dq, [dir*0.85, 2.74, 0.45]), xfPt(dozer.pos, dq, [dir*1.12, 2.94, 0.45]), 0.085, [0.16,0.18,0.21], 0.40, 0.84);
       // Tall 4-Post Glazed Dark-Charcoal ROPS Cab with yellow roof & orange beacon
+      const inDozer = mode === 'demo' && tool === 'dozer';
       if (!hideDzCab) {
         drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.02, 0]), dq, [1.86, 0.24, 1.84], [0.20,0.22,0.26], 0.40, 0.68);
         drawB(xfPt(dozer.pos, dq, [-dir*0.72, 3.26, 0]), dq, [1.94, 0.14, 1.92], [0.96,0.70,0.12], 0.28, 0.42);
         for (const px of [-1.56, 0.12]) for (const pz of [-0.84, 0.84]) {
           drawB(xfPt(dozer.pos, dq, [px, 2.66, pz]), dq, [0.11, 1.12, 0.11], [0.15,0.17,0.20], 0.38, 0.82);
         }
-        drawB(xfPt(dozer.pos, dq, [-dir*0.72, 2.66, 0]), dq, [1.62, 0.98, 1.62], [0.20,0.34,0.46], 0.06, 0.32, null, 1, 0, 0.05, 0.9, 0.55);
+        // Operator seat & twin blade/track levers inside dozer cab
         drawB(xfPt(dozer.pos, dq, [-dir*0.82, 2.42, 0]), dq, [0.46, 0.54, 0.50], [0.14,0.16,0.19], 0.72, 0.1);
+        for (const lz of [-0.28, 0.28]) {
+          drawB(xfPt(dozer.pos, dq, [-dir*0.20, 2.42, lz]), dq, [0.05, 0.40, 0.05], [0.18,0.20,0.24], 0.36, 0.8);
+          drawG(sphereGeo, xfPt(dozer.pos, dq, [-dir*0.20, 2.64, lz]), dq, [0.09, 0.09, 0.09], [0.14,0.15,0.17], 0.55, 0.2, null, 1, 0,0,0,1,0,0,1);
+        }
+        if (inDozer) {
+          drawB(xfPt(dozer.pos, dq, [-dir*0.66, 3.16, 0]), dq, [0.32, 0.05, 0.20], [1.0,0.95,0.82], 0.2, 0.1, null, 1, 0, isNight?1.8:0.55);
+          seatedOps.push({
+            pos: xfPt(dozer.pos, dq, [-dir*0.60, 2.30, 0]),
+            yaw: -dozer.yaw + Math.PI * 0.5,
+            scale: 0.84,
+            lever: Math.sin(simTime * 3.2) * 0.07 + (dozer.bladeY || 0) * 0.10,
+            lookYaw: clamp(Math.sin(simTime * 0.75) * 0.14, -0.3, 0.3)
+          });
+        }
+        cabGlassQueue.push({
+          pos: xfPt(dozer.pos, dq, [-dir*0.72, 2.66, 0]), q: dq, sc: [1.62, 0.98, 1.62],
+          tint: [0.20,0.38,0.52], em: isNight?(inDozer?0.10:0.04):0.02, al: inDozer ? 0.20 : 0.34
+        });
         drawB(xfPt(dozer.pos, dq, [-dir*0.95, 3.42, 0]), dq, [0.58, 0.20, 0.66], [0.22,0.24,0.28], 0.45, 0.72);
         drawG(cylGeo, xfPt(dozer.pos, dq, [-dir*0.58, 3.48, 0]), dq, [0.22, 0.24, 0.22], beaconOn?[1,0.58,0.08]:[0.48,0.28,0.05], 0.2, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
       }
@@ -5203,6 +5299,63 @@
       drawG(cylGeo, xfPt(headP, hq, [0, 0.052, 0.032]), hq, [0.34, 0.028, 0.39], opts.hat, 0.22, 0.10, null, 1, 0,0,0,1,0,0,1);
       drawB(xfPt(headP, hq, [0, 0.098, 0.152]), hq, [0.092, 0.056, 0.046], [1.0,0.98,0.88], 0.1, 0.2, null, 1, 0, isNight?2.1:0.35);
     };
+
+    // Seated Hero Operator rendered inside whichever machine the player has entered!
+    const drawSeatedHero = (seatPos, yaw, sc=0.80, lever=0, lookYaw=0) => {
+      const wq = qYaw(yaw);
+      const breath = Math.sin(simTime * 2.1) * 0.01 * sc;
+      const vest = [0.98,0.44,0.08], vestBack = [0.84,0.96,0.14], shirt = [0.18,0.19,0.21];
+      const pants = [0.16,0.16,0.18], skin = [0.79,0.59,0.44], hat = [0.98,0.78,0.10];
+      const gloveCol = [0.96,0.74,0.14], bootCol = [0.44,0.30,0.19];
+      const S = (v) => v * sc;
+      const P = (ox, oy, oz) => xfPt(seatPos, wq, [ox*sc, oy*sc, oz*sc]);
+      // Seated pelvis + bent forward thighs + vertical calves + lugged boots resting on cab floor
+      drawG(capsuleGeo, P(0, 0.04, 0), Quat.mul(wq, qRotZ(Math.PI*0.5)), [S(0.24), S(0.36), S(0.24)], pants, 0.84, 0.02, null, 1, 0,0,0,1,0,0,1);
+      for (const side of [-1, 1]) {
+        const thQ = Quat.mul(wq, qRotX(-Math.PI * 0.48));
+        drawG(capsuleGeo, P(side*0.115, 0.02, 0.21), thQ, [S(0.165), S(0.44), S(0.175)], pants, 0.84, 0.02, null, 1, 0,0,0,1,0,0,1);
+        drawG(capsuleGeo, P(side*0.115, -0.18, 0.40), wq, [S(0.14), S(0.38), S(0.15)], pants, 0.86, 0.02, null, 1, 0,0,0,1,0,0,1);
+        drawB(P(side*0.115, -0.37, 0.46), wq, [S(0.125), S(0.10), S(0.24)], bootCol, 0.72, 0.06);
+      }
+      // Sculpted torso w/ Orange Front / Neon-Lime Back High-Vis Reflective Vest
+      const torsoQ = Quat.mul(wq, qRotX(0.06 + lever * 0.12));
+      const torsoP = [seatPos[0], seatPos[1] + S(0.34) + breath, seatPos[2]];
+      drawG(torsoGeo, torsoP, torsoQ, [S(0.46), S(0.58), S(0.40)], vest, 0.48, 0.08, TEX.paint, 1.0, 0,0,0,1,0,0.3,1);
+      drawB(xfPt(torsoP, torsoQ, [0, S(0.085), -S(0.115)]), torsoQ, [S(0.36), S(0.34), S(0.07)], vestBack, 0.42, 0.06);
+      drawB(xfPt(torsoP, torsoQ, [0, S(0.19), S(0.118)]), torsoQ, [S(0.14), S(0.14), S(0.055)], shirt, 0.80, 0.02);
+      const refEm = isNight ? 0.65 : 0.22;
+      for (const ry of [0.06, -0.09]) {
+        drawB(xfPt(torsoP, torsoQ, [0, S(ry),  S(0.132)]), torsoQ, [S(0.39), S(0.044), S(0.028)], [0.92,0.95,0.98], 0.14, 0.72, null, 1, 0, refEm);
+        drawB(xfPt(torsoP, torsoQ, [0, S(ry), -S(0.148)]), torsoQ, [S(0.39), S(0.044), S(0.028)], [0.92,0.95,0.98], 0.14, 0.72, null, 1, 0, refEm);
+      }
+      // Articulated arms reaching forward onto twin machine control levers
+      for (const side of [-1, 1]) {
+        const shP = xfPt(torsoP, torsoQ, [side * S(0.245), S(0.20), 0]);
+        const armQ = Quat.mul(torsoQ, Quat.mul(qRotZ(side * 0.10), qRotX(-0.92 + lever * side)));
+        const elP = xfPt(shP, armQ, [0, -S(0.26), 0]);
+        const foreQ = Quat.mul(armQ, qRotX(-0.56));
+        const handP = xfPt(elP, foreQ, [0, -S(0.26), 0]);
+        drawG(sphereGeo, shP, armQ, [S(0.14), S(0.14), S(0.14)], shirt, 0.78, 0.02, null, 1, 0,0,0,1,0,0,1);
+        drawG(capsuleGeo, xfPt(shP, armQ, [0, -S(0.13), 0]), armQ, [S(0.12), S(0.28), S(0.12)], shirt, 0.80, 0.02, null, 1, 0,0,0,1,0,0,1);
+        drawG(capsuleGeo, xfPt(elP, foreQ, [0, -S(0.12), 0]), foreQ, [S(0.10), S(0.25), S(0.10)], skin, 0.68, 0.0, null, 1, 0,0,0,1,0,0,1);
+        drawG(capsuleGeo, handP, Quat.mul(foreQ, qRotX(0.15)), [S(0.095), S(0.125), S(0.075)], gloveCol, 0.68, 0.0, null, 1, 0,0,0,1,0,0,1);
+      }
+      // Neck, head, safety glasses & ribbed bright-yellow hard hat w/ headlamp
+      const neckP = xfPt(torsoP, torsoQ, [0, S(0.31), 0]);
+      const hq = Quat.mul(torsoQ, qYaw(lookYaw));
+      drawG(capsuleGeo, neckP, torsoQ, [S(0.115), S(0.14), S(0.115)], skin, 0.68, 0.0, null, 1, 0,0,0,1,0,0,1);
+      const headP = xfPt(neckP, hq, [0, S(0.145), S(0.008)]);
+      drawG(headGeo, headP, hq, [S(0.27), S(0.29), S(0.27)], skin, 0.62, 0.0, null, 1, 0,0,0,1,0,0,1);
+      drawG(sphereGeo, xfPt(headP, hq, [0, S(0.03), -S(0.04)]), hq, [S(0.23), S(0.20), S(0.22)], [0.14,0.10,0.08], 0.82, 0.0, null, 1, 0,0,0,1,0,0,1);
+      drawB(xfPt(headP, hq, [0, S(0.024), S(0.105)]), hq, [S(0.205), S(0.052), S(0.058)], [0.16,0.22,0.28], 0.08, 0.55);
+      drawG(domeGeo, xfPt(headP, hq, [0, S(0.105), -S(0.005)]), hq, [S(0.305), S(0.155), S(0.335)], hat, 0.20, 0.10, null, 1, 0,0,0,1,0,0,1);
+      drawB(xfPt(headP, hq, [0, S(0.165), -S(0.005)]), hq, [S(0.06), S(0.05), S(0.26)], hat, 0.20, 0.10);
+      drawG(cylGeo, xfPt(headP, hq, [0, S(0.052), S(0.032)]), hq, [S(0.34), S(0.028), S(0.39)], hat, 0.22, 0.10, null, 1, 0,0,0,1,0,0,1);
+      drawB(xfPt(headP, hq, [0, S(0.098), S(0.152)]), hq, [S(0.092), S(0.056), S(0.046)], [1.0,0.98,0.88], 0.1, 0.2, null, 1, 0, isNight?2.1:0.35);
+    };
+    for (const op of seatedOps) {
+      drawSeatedHero(op.pos, op.yaw, op.scale, op.lever, op.lookYaw);
+    }
 
     // Glowing ground marker rings under parked tool stations
     if (!isSh && mode === 'demo') {
@@ -5507,9 +5660,12 @@
       drawG(sphereGeo, p.pos, Quat.id(), [0.78,0.78,0.78], [1.0,0.62,0.18], 0.22, 0.8, null, 1, 0,1.2,0,1,0,0,1);
     }
 
-    // Glass curtain-wall windows (mullion reflections & lit offices at night!)
+    // Glass curtain-wall windows + transparent reflective machine cab glass!
     if (!isSh) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      for (const cg of cabGlassQueue) {
+        drawB(cg.pos, cg.q, cg.sc, cg.tint, 0.06, 0.44, null, 1, 0, cg.em, 0, cg.al, 0, 0);
+      }
       for (const b of blocks) {
         const m = MATS[b.mat]; if (!m.glass) continue;
         const glow = (remActive && !b.dead && b.isOrig && !b.protected) ? Math.max(b.flash, remPulse) : b.flash;
