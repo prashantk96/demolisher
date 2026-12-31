@@ -2322,6 +2322,7 @@
   // Runtime state
   let blocks=[], welds=[], debris=[], projectiles=[], c4s=[], particles=[], dynLights=[], popups=[], skyline=[], siteProps=[], crew=[];
   let nextId=1, simTime=0, elapsed=0, paused=false, finished=false, finishDelay=0;
+  let rubbleQueue=[], dumperLoadCount=0, c4PlantAnim=0, c4Evacuate=false;
   let totalOrig=0, destroyedOrig=0, protectedIntact=true, collectedMats={}, fuel=100, maxFuel=100;
   let mode='demo', tool='onFoot', buildMat='concrete', shapeIdx=0, weldOn=true;
   let orbitMode=false, slowToggle=false, autoSlow=0, quakeT=0, shake=0, flash=0, camPresetIdx=0;
@@ -2531,15 +2532,15 @@
   function initCrew() {
     crew = [
       // Lead Foreman with white hard hat & clipboard watching staging line
-      { name:'Foreman',   pos:[-8.4,0,8.2],  yaw:-2.5, hat:[0.96,0.96,0.94], vest:[0.98,0.44,0.08], shirt:[0.18,0.24,0.34], skin:[0.78,0.58,0.44], prop:'clipboard', phase:0.2 },
+      { name:'Foreman',   pos:[-16.2,0,10.2], yaw:-2.5, hat:[0.96,0.96,0.94], vest:[0.98,0.44,0.08], shirt:[0.18,0.24,0.34], skin:[0.78,0.58,0.44], prop:'clipboard', phase:0.2, home:[-16.2,0,10.2], homeYaw:-2.5, walkPh:0, moveAmt:0 },
       // Safety Spotter waving hazard wand near front right
-      { name:'Spotter',   pos:[8.6,0,8.0],   yaw:2.6,  hat:[0.98,0.82,0.08], vest:[0.62,0.98,0.14], shirt:[0.20,0.22,0.26], skin:[0.58,0.39,0.28], prop:'wand',      phase:1.4 },
-      // Demolition Rigger inspecting concrete barriers
-      { name:'Rigger',    pos:[11.2,0,5.2],  yaw:2.3,  hat:[0.98,0.52,0.08], vest:[0.62,0.98,0.14], shirt:[0.16,0.20,0.28], skin:[0.84,0.66,0.52], prop:'radio',     phase:2.8 },
+      { name:'Spotter',   pos:[16.4,0,10.0],  yaw:2.6,  hat:[0.98,0.82,0.08], vest:[0.62,0.98,0.14], shirt:[0.20,0.22,0.26], skin:[0.58,0.39,0.28], prop:'wand',      phase:1.4, home:[16.4,0,10.0], homeYaw:2.6, walkPh:0, moveAmt:0 },
+      // Demolition Rigger — hauls demolished rubble chunks to Dump Truck!
+      { name:'Rigger',    pos:[18.4,0,2.2],  yaw:2.3,  hat:[0.98,0.52,0.08], vest:[0.62,0.98,0.14], shirt:[0.16,0.20,0.28], skin:[0.84,0.66,0.52], prop:'radio',     phase:2.8, isHauler:true, state:'idle', timer:0, target:null, carryCol:null, home:[18.4,0,2.2], homeYaw:2.3, walkPh:0, moveAmt:0 },
       // Site Engineer near Dump Truck
-      { name:'Engineer',  pos:[14.8,0,-0.4], yaw:1.9,  hat:[0.96,0.96,0.94], vest:[0.98,0.44,0.08], shirt:[0.22,0.32,0.48], skin:[0.68,0.48,0.36], prop:'tablet',    phase:4.1 },
-      // Heavy Operator near crane boarding area
-      { name:'Safety',    pos:[-12.2,0,-3.2],yaw:-1.1, hat:[0.98,0.82,0.08], vest:[0.62,0.98,0.14], shirt:[0.28,0.22,0.18], skin:[0.74,0.55,0.42], prop:'shovel',    phase:5.2 },
+      { name:'Engineer',  pos:[20.8,0,-1.8], yaw:1.9,  hat:[0.96,0.96,0.94], vest:[0.98,0.44,0.08], shirt:[0.22,0.32,0.48], skin:[0.68,0.48,0.36], prop:'tablet',    phase:4.1, home:[20.8,0,-1.8], homeYaw:1.9, walkPh:0, moveAmt:0 },
+      // Safety Hauler — collects broken blocks into Dump Truck!
+      { name:'Safety',    pos:[19.6,0,-5.4], yaw:-1.1, hat:[0.98,0.82,0.08], vest:[0.62,0.98,0.14], shirt:[0.28,0.22,0.18], skin:[0.74,0.55,0.42], prop:'shovel',    phase:5.2, isHauler:true, state:'idle', timer:0, target:null, carryCol:null, home:[19.6,0,-5.4], homeYaw:-1.1, walkPh:0, moveAmt:0 },
     ];
   }
 
@@ -2625,14 +2626,24 @@
     };
   }
   function broadR(b) { return Math.hypot(b.half[0], b.half[1], b.half[2]); }
-  function sphereTouchesOBB(pt, rad, b) {
+  function toolContactOBB(pt, rad, b) {
     const l = Quat.invRotVec(b.q, V3.sub(pt, b.pos));
     const cx = clamp(l[0], -b.half[0], b.half[0]);
     const cy = clamp(l[1], -b.half[1], b.half[1]);
     const cz = clamp(l[2], -b.half[2], b.half[2]);
     const dx = l[0] - cx, dy = l[1] - cy, dz = l[2] - cz;
-    return (dx * dx + dy * dy + dz * dz) <= rad * rad;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 > rad * rad) return null;
+    const d = Math.sqrt(d2);
+    let ln;
+    if (d > 1e-4) { ln = [dx / d, dy / d, dz / d]; }
+    else {
+      const ox = b.half[0] - Math.abs(l[0]), oy = b.half[1] - Math.abs(l[1]), oz = b.half[2] - Math.abs(l[2]);
+      ln = ox < oy && ox < oz ? [l[0] >= 0 ? 1 : -1, 0, 0] : (oy < oz ? [0, l[1] >= 0 ? 1 : -1, 0] : [0, 0, l[2] >= 0 ? 1 : -1]);
+    }
+    return { pen: rad - d, normal: Quat.rotVec(b.q, ln) };
   }
+  function sphereTouchesOBB(pt, rad, b) { return !!toolContactOBB(pt, rad, b); }
   function boxCorners(b) {
     const [hx,hy,hz]=b.half, [ax,ay,az]=Quat.toAxes(b.q), p=b.pos, o=[];
     for (const sx of [-1,1]) for (const sy of [-1,1]) for (const sz of [-1,1])
@@ -2950,6 +2961,9 @@
       machineDust = Math.min(0.28, machineDust + 0.008);
     }
     if (b.mat==='steel') spawnParts(b.pos,'spark',9,1.0);
+    if (!b.protected && b.isOrig && b.mat !== 'tnt' && rubbleQueue.length < 16) {
+      rubbleQueue.push({ pos:[clamp(b.pos[0],-12.5,12.5), 0.34, clamp(b.pos[2],-9.5,9.5)], col:(MATS[b.mat]||MATS.concrete).tint.slice(), mat:b.mat });
+    }
     if (b.protected) {
       protectedIntact = false;
       spawnPopup(b.pos, 'NEIGHBOR DAMAGED!', '#ef4444', 15);
@@ -3274,9 +3288,11 @@
           excavator.cabYaw += ctrl.slew * 1.65 * cfg.speedMult * dt;
           excavator.targetCabYaw = excavator.cabYaw;
         }
+        const prevBoomA = excavator.boomA, prevStickA = excavator.stickA, prevBucketA = excavator.bucketA;
         excavator.boomA   = clamp(excavator.boomA   + ctrl.boom  * 1.05 * cfg.speedMult * dt, 0.04, 1.32);
         excavator.stickA  = clamp(excavator.stickA  + ctrl.stick * 1.25 * cfg.speedMult * dt, -2.05, -0.18);
         excavator.bucketA = clamp(excavator.bucketA + ctrl.curl  * 1.45 * cfg.speedMult * dt, -1.6, 0.6);
+        excavator._prevAngles = [prevBoomA, prevStickA, prevBucketA];
         if (ctrl.smash > 0.5) {
           excavator.strikeT = Math.max(excavator.strikeT, 0.42);
           excavator.smashing = true;
@@ -3287,42 +3303,75 @@
       }
       const cQ = qYaw(excavator.cabYaw);
       const recoil = Math.sin(excavator.strikeT * 18.0) * Math.min(1, excavator.strikeT) * 0.32;
-      const bAng = excavator.boomA + recoil * 0.45;
-      const sAng = excavator.stickA - recoil * 0.85;
-      const kAng = excavator.bucketA + recoil * 1.25;
+      let bAng = excavator.boomA + recoil * 0.45;
+      let sAng = excavator.stickA - recoil * 0.85;
+      let kAng = excavator.bucketA + recoil * 1.25;
       const hOrigin = xfPt(excavator.pos, cQ, [0, 1.56, 0]);
       const shoulder = xfPt(hOrigin, cQ, [0.46, 0.28, 1.32]);
-      const elbow = xfPt(shoulder, cQ, [0, Math.sin(bAng)*4.9, Math.cos(bAng)*4.9]);
-      const wrist = xfPt(elbow, cQ, [0, Math.sin(bAng+sAng)*3.6, Math.cos(bAng+sAng)*3.6]);
       const reach = 1.65;
+      let elbow = xfPt(shoulder, cQ, [0, Math.sin(bAng)*4.9, Math.cos(bAng)*4.9]);
+      let wrist = xfPt(elbow, cQ, [0, Math.sin(bAng+sAng)*3.6, Math.cos(bAng+sAng)*3.6]);
       excavator.prevTipPos = excavator.tipPos.slice();
       excavator.tipPos = xfPt(wrist, cQ, [0, Math.sin(bAng+sAng+kAng)*reach, Math.cos(bAng+sAng+kAng)*reach]);
 
-      // Real 3D demolition collision at bucket tip
+      // Prevent bucket/arm from ever sinking below the ground surface (+ dirt traction puffs!)
+      if (excavator.tipPos[1] < 0.16) {
+        const lift = clamp((0.16 - excavator.tipPos[1]) * 0.24, 0.01, 0.16);
+        excavator.boomA = clamp(excavator.boomA + lift, 0.04, 1.32);
+        bAng = excavator.boomA + recoil * 0.45;
+        elbow = xfPt(shoulder, cQ, [0, Math.sin(bAng)*4.9, Math.cos(bAng)*4.9]);
+        wrist = xfPt(elbow, cQ, [0, Math.sin(bAng+sAng)*3.6, Math.cos(bAng+sAng)*3.6]);
+        excavator.tipPos = xfPt(wrist, cQ, [0, Math.sin(bAng+sAng+kAng)*reach, Math.cos(bAng+sAng+kAng)*reach]);
+        excavator.tipPos[1] = Math.max(0.16, excavator.tipPos[1]);
+        if (isJcb && (Math.abs(ctrl.fwd) > 0.05 || Math.abs(ctrl.boom) > 0.05 || Math.abs(ctrl.stick) > 0.05 || excavator.smashing)) {
+          if (Math.random() < 0.55) spawnParts([excavator.tipPos[0], 0.12, excavator.tipPos[2]], 'dust', 2, 0.62, [0.56,0.48,0.36]);
+          shake = Math.max(shake, 0.06);
+        }
+      }
+
+      // Real solid 3D collision & hydraulic resistance at bucket tip (never passes through blocks!)
       if (isJcb && (fuel > 0 || cfg.isSandbox)) {
         const tipV = V3.scale(V3.sub(excavator.tipPos, excavator.prevTipPos), 1 / Math.max(dt, 0.001));
         const tipSpd = V3.len(tipV);
         const bucketMid = V3.scale(V3.add(wrist, excavator.tipPos), 0.5);
+        let armBlocked = false;
         for (const b of blocks) {
           if (b.dead) continue;
-          const touching = sphereTouchesOBB(excavator.tipPos, 0.72, b) || sphereTouchesOBB(bucketMid, 0.62, b);
-          if (touching && (excavator.smashing || tipSpd > 2.2)) {
-            const dVec = V3.sub(b.pos, excavator.tipPos);
-            const dist = V3.len(dVec);
-            b.sleeping = false; b.sleepT = 0; wakeAbove(b.pos, 9);
-            const dir = dist > 0.05 ? V3.scale(dVec, 1/dist) : [Math.sin(excavator.cabYaw), 0.2, Math.cos(excavator.cabYaw)];
-            const push = (excavator.smashing ? 11.5 : 4.2) * cfg.powerMult;
-            b.vel = V3.add(b.vel, V3.scale(dir, push * dt * 8));
-            b.w = V3.add(b.w, [(Math.random()-0.5)*3*dt*8, (Math.random()-0.5)*2*dt*8, (Math.random()-0.5)*3*dt*8]);
-            const dmg = 225 * (excavator.smashing ? 1.65 : 0.8) * cfg.powerMult * dt;
-            damageBlock(b, dmg);
-            if (Math.random() < 0.4) {
-              spawnParts(excavator.tipPos, 'spark', 2, 0.65);
-              spawnParts(excavator.tipPos, 'dust', 2, 0.6);
+          const ct = toolContactOBB(excavator.tipPos, 0.72, b) || toolContactOBB(bucketMid, 0.62, b);
+          if (ct) {
+            armBlocked = true;
+            excavator.tipPos = V3.add(excavator.tipPos, V3.scale(ct.normal, Math.min(0.45, ct.pen)));
+            if (ct.pen > 0.04) {
+              excavator.pos[0] += ct.normal[0] * Math.min(0.14, ct.pen * 0.25);
+              excavator.pos[2] += ct.normal[2] * Math.min(0.14, ct.pen * 0.25);
+              resolveActorCollision(excavator.pos, 1.85, 2.9, 'jcb', VEHICLE_BOUNDS);
             }
-            shake = Math.max(shake, excavator.smashing ? 0.28 : 0.12);
-            if (excavator.smashing) { sfx.hammer(); triggerHaptic('medium'); }
+            if (Math.random() < 0.45) {
+              spawnParts([excavator.pos[0], 0.16, excavator.pos[2]], 'dust', 1, 0.5, [0.58,0.52,0.42]);
+              spawnParts(excavator.tipPos, 'spark', 2, 0.6);
+            }
+            if (excavator.smashing || tipSpd > 1.8) {
+              const dVec = V3.sub(b.pos, excavator.tipPos);
+              const dist = V3.len(dVec);
+              b.sleeping = false; b.sleepT = 0; wakeAbove(b.pos, 9);
+              const dir = dist > 0.05 ? V3.scale(dVec, 1/dist) : [Math.sin(excavator.cabYaw), 0.2, Math.cos(excavator.cabYaw)];
+              const push = (excavator.smashing ? 11.5 : 4.2) * cfg.powerMult;
+              b.vel = V3.add(b.vel, V3.scale(dir, push * dt * 8));
+              b.w = V3.add(b.w, [(Math.random()-0.5)*3*dt*8, (Math.random()-0.5)*2*dt*8, (Math.random()-0.5)*3*dt*8]);
+              const dmg = 225 * (excavator.smashing ? 1.65 : 0.8) * cfg.powerMult * dt;
+              damageBlock(b, dmg);
+              if (Math.random() < 0.45) spawnParts(excavator.tipPos, 'dust', 2, 0.65);
+              shake = Math.max(shake, excavator.smashing ? 0.28 : 0.12);
+              if (excavator.smashing) { sfx.hammer(); triggerHaptic('medium'); }
+            } else {
+              shake = Math.max(shake, 0.05);
+            }
           }
+        }
+        if (armBlocked && excavator._prevAngles) {
+          excavator.boomA = excavator.boomA * 0.3 + excavator._prevAngles[0] * 0.7;
+          excavator.stickA = excavator.stickA * 0.3 + excavator._prevAngles[1] * 0.7;
+          excavator.bucketA = excavator.bucketA * 0.3 + excavator._prevAngles[2] * 0.7;
         }
       }
     }
@@ -3346,6 +3395,7 @@
           if (actualMove > 0.005 && Math.random() < 0.25) spawnParts([breakerRig.pos[0], 0.16, breakerRig.pos[2]], 'dust', 1, 0.45, [0.6,0.56,0.5]);
           consumeFuel(0.75 * dt);
         }
+        breakerRig._prevBoomA = breakerRig.boomA;
         breakerRig.boomA = clamp(breakerRig.boomA + ctrl.boom * 1.15 * cfg.speedMult * dt, 0.06, 1.25);
         if (ctrl.smash > 0.5) {
           breakerRig.strikeT = Math.max(breakerRig.strikeT, 0.42);
@@ -3362,25 +3412,45 @@
       const armL = 3.2 + (breakerRig.smashing ? 0.35 : 0) + jack;
       breakerRig.prevTipPos = breakerRig.tipPos.slice();
       breakerRig.tipPos = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA) * armL, Math.cos(breakerRig.boomA) * armL]);
-      if (isBrk && (fuel > 0 || cfg.isSandbox) && breakerRig.smashing) {
+      if (breakerRig.tipPos[1] < 0.16) {
+        breakerRig.boomA = clamp(breakerRig.boomA + 0.12, 0.06, 1.25);
+        breakerRig.tipPos = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA) * armL, Math.cos(breakerRig.boomA) * armL]);
+        breakerRig.tipPos[1] = Math.max(0.16, breakerRig.tipPos[1]);
+        if (isBrk && Math.random() < 0.5) spawnParts([breakerRig.tipPos[0], 0.12, breakerRig.tipPos[2]], 'dust', 2, 0.6, [0.56,0.48,0.36]);
+      }
+      if (isBrk && (fuel > 0 || cfg.isSandbox)) {
         const chiselMid = V3.scale(V3.add(shP, breakerRig.tipPos), 0.72);
+        let brkBlocked = false;
         for (const b of blocks) {
           if (b.dead) continue;
-          const touching = sphereTouchesOBB(breakerRig.tipPos, 0.58, b) || sphereTouchesOBB(chiselMid, 0.42, b);
-          if (touching) {
-            const dVec = V3.sub(b.pos, breakerRig.tipPos);
-            const dist = V3.len(dVec);
-            b.sleeping = false; b.sleepT = 0; wakeAbove(b.pos, 9);
-            const dir = dist > 0.05 ? V3.scale(dVec, 1/dist) : [Math.sin(breakerRig.yaw), 0.2, Math.cos(breakerRig.yaw)];
-            b.vel = V3.add(b.vel, V3.scale(dir, 10.5 * cfg.powerMult * dt * 8));
-            damageBlock(b, 320 * cfg.powerMult * dt);
-            if (Math.random() < 0.45) {
-              spawnParts(breakerRig.tipPos, 'spark', 2, 0.7);
-              spawnParts(breakerRig.tipPos, 'dust', 2, 0.6);
+          const ct = toolContactOBB(breakerRig.tipPos, 0.58, b) || toolContactOBB(chiselMid, 0.42, b);
+          if (ct) {
+            brkBlocked = true;
+            breakerRig.tipPos = V3.add(breakerRig.tipPos, V3.scale(ct.normal, Math.min(0.4, ct.pen)));
+            if (ct.pen > 0.04) {
+              breakerRig.pos[0] += ct.normal[0] * Math.min(0.12, ct.pen * 0.25);
+              breakerRig.pos[2] += ct.normal[2] * Math.min(0.12, ct.pen * 0.25);
+              resolveActorCollision(breakerRig.pos, 1.25, 2.5, 'breaker', VEHICLE_BOUNDS);
             }
-            shake = Math.max(shake, 0.22);
-            sfx.hammer(); triggerHaptic('medium');
+            if (Math.random() < 0.45) {
+              spawnParts([breakerRig.pos[0], 0.15, breakerRig.pos[2]], 'dust', 1, 0.48, [0.58,0.52,0.42]);
+              spawnParts(breakerRig.tipPos, 'spark', 2, 0.7);
+            }
+            if (breakerRig.smashing) {
+              const dVec = V3.sub(b.pos, breakerRig.tipPos);
+              const dist = V3.len(dVec);
+              b.sleeping = false; b.sleepT = 0; wakeAbove(b.pos, 9);
+              const dir = dist > 0.05 ? V3.scale(dVec, 1/dist) : [Math.sin(breakerRig.yaw), 0.2, Math.cos(breakerRig.yaw)];
+              b.vel = V3.add(b.vel, V3.scale(dir, 10.5 * cfg.powerMult * dt * 8));
+              damageBlock(b, 320 * cfg.powerMult * dt);
+              if (Math.random() < 0.45) spawnParts(breakerRig.tipPos, 'dust', 2, 0.65);
+              shake = Math.max(shake, 0.22);
+              sfx.hammer(); triggerHaptic('medium');
+            }
           }
+        }
+        if (brkBlocked && breakerRig._prevBoomA !== undefined) {
+          breakerRig.boomA = breakerRig.boomA * 0.3 + breakerRig._prevBoomA * 0.7;
         }
       }
     }
@@ -3466,7 +3536,7 @@
     if (mode==='demo' && tool==='dozer' && !returnJob) {
       if (Math.abs(ctrl.turn) > 0.01) dozer.yaw -= ctrl.turn * 1.65 * cfg.speedMult * dt;
       if (Math.abs(ctrl.slew) > 0.01) dozer.yaw -= ctrl.slew * 1.25 * cfg.speedMult * dt;
-      if (Math.abs(ctrl.blade) > 0.01) dozer.bladeY = clamp(dozer.bladeY + ctrl.blade * 1.6 * dt, -0.35, 1.35);
+      if (Math.abs(ctrl.blade) > 0.01) dozer.bladeY = clamp(dozer.bladeY + ctrl.blade * 1.6 * dt, 0.0, 1.35);
       if (Math.abs(ctrl.fwd) > 0.01 && (fuel > 0 || cfg.isSandbox)) {
         dozer.vel = ctrl.fwd * 9.8 * cfg.speedMult;
         consumeFuel(1.1 * dt);
@@ -3485,6 +3555,9 @@
       const dIdx = Math.floor(dozer.trackPhase * 0.8);
       if (actualD > 0.005 && dIdx !== sfx.lastTrackIdx) { sfx.lastTrackIdx = dIdx; sfx.trackStep(); }
       if (actualD > 0.005 && Math.abs(dozer.vel)>1.2 && Math.random()<0.3) spawnParts([dozer.pos[0],0.2,dozer.pos[2]],'dust',1,0.55,[0.58,0.54,0.48]);
+      if (dozer.bladeY <= 0.14 && Math.abs(dozer.vel) > 0.6 && Math.random() < 0.5) {
+        spawnParts([dozer.pos[0] + dFx * 2.75, 0.14, dozer.pos[2] + dFz * 2.75], 'dust', 2, 0.58, [0.58,0.50,0.38]);
+      }
       const dqBlade = qYaw(-dozer.yaw);
       const bladePushing = (dozer.vel > 0.8 || ctrl.smash > 0.5);
       const bladePts = [-1.85, -0.92, 0.0, 0.92, 1.85].map((lz) => xfPt(dozer.pos, dqBlade, [2.78, 0.95 + dozer.bladeY, lz]));
@@ -3507,9 +3580,10 @@
       }
     }
     // 7. C4 ground-level operator walking (solid against walls & vehicles, animated & visible!)
+    if (c4PlantAnim > 0) c4PlantAnim = Math.max(0, c4PlantAnim - dt);
     if (mode==='demo' && tool==='c4') {
-      if (Math.abs(ctrl.turn) > 0.01) c4Op.yaw += ctrl.turn * 2.1 * cfg.speedMult * dt;
-      const cMoveMag = Math.min(1, Math.abs(ctrl.fwd));
+      if (c4PlantAnim < 0.18 && Math.abs(ctrl.turn) > 0.01) c4Op.yaw += ctrl.turn * 2.1 * cfg.speedMult * dt;
+      const cMoveMag = c4PlantAnim < 0.18 ? Math.min(1, Math.abs(ctrl.fwd)) : 0;
       if (cMoveMag > 0.01) {
         const cSpd = ctrl.fwd * 6.0 * cfg.speedMult;
         c4Op.pos[0] += Math.sin(c4Op.yaw) * cSpd * dt;
@@ -3527,6 +3601,7 @@
       player.moveAmt = (player.moveAmt || 0) + (cTgt - (player.moveAmt || 0)) * Math.min(1, dt * 8.5);
       player.pos[0] = c4Op.pos[0]; player.pos[2] = c4Op.pos[2]; player.yaw = c4Op.yaw;
     }
+    updateCrewWorkers(dt);
     // Cannon shells (precise swept ray-OBB impact so shells never detonate early or tunnel!)
     for (const p of projectiles) {
       const prev = p.pos.slice();
@@ -3924,6 +3999,7 @@
     popups.forEach(p=>p.el.remove()); popups=[];
     collectedMats={}; protectedIntact=true; finished=false; finishDelay=0; elapsed=0; combo=0; comboTimer=0; bestCombo=0;
     score=0; machineDust=0; calloutTimer=0; lastCalloutAt=-99; lightPresetIdx=0;
+    rubbleQueue=[]; dumperLoadCount=0; c4PlantAnim=0; c4Evacuate=false;
     updateScoreUI();
     const scEl = document.getElementById('skillCallout'); if (scEl) scEl.style.opacity = '0';
     const lbEl = document.getElementById('lightBtn'); if (lbEl) lbEl.textContent = LIGHT_PRESETS[0].label;
@@ -4727,6 +4803,13 @@
       if (!isLow) {
         drawG(rockGeo,  xfPt(dtP, dtQ, [-0.55, 3.04, -1.25]), qYaw(0.6), [1.3, 0.95, 1.3], [0.70,0.72,0.74], 0.9, 0.02, TEX.concrete, 0.8, 0.3,0,0,1,0,2.2,1);
         drawG(rockGeo2, xfPt(dtP, dtQ, [ 0.48, 3.14, -1.85]), qYaw(1.9), [1.5, 1.05, 1.4], [0.66,0.44,0.38], 0.9, 0.02, TEX.brick, 0.8, 0.3,0,0,1,0,2.2,1);
+        const pileN = Math.min(8, dumperLoadCount);
+        for (let pi = 0; pi < pileN; pi++) {
+          const px = ((pi % 3) - 1) * 0.62;
+          const pz = -0.8 - Math.floor(pi / 3) * 0.72;
+          const py = 3.28 + Math.floor(pi / 4) * 0.42;
+          drawG(pi % 2 === 0 ? rockGeo : rockGeo2, xfPt(dtP, dtQ, [px, py, pz]), qYaw(pi * 0.9), [0.82, 0.62, 0.80], pi % 3 === 0 ? [0.72,0.74,0.76] : [0.68,0.46,0.38], 0.9, 0.02, TEX.concrete, 0.8, 0.3,0,0,1,0,2.0,1);
+        }
       }
 
       // 4B. Parked Mobile Tracked Rubble Crusher (Sheet-1, rear-right yard apron)
@@ -4969,6 +5052,9 @@
         if (ch > 0.1) { shPitch = -2.65 + Math.sin(simTime * 11 + phase + side) * 0.26; elBend = -0.35; shRoll = side * 0.28; }
         else if (fl > 0.15) { shPitch = -1.95; elBend = -1.15; }
         else if (isR && prop === 'wand') { shPitch = -1.55 + armWave; elBend = -0.3; }
+        else if (prop === 'c4Plant') { shPitch = -1.25; elBend = -0.45; }
+        else if (prop === 'carry') { shPitch = -0.95; elBend = -0.75; shRoll = side * -0.10; }
+        else if (prop === 'pickup') { shPitch = -1.35; elBend = -0.28; }
         else if (isR && prop === 'c4') { shPitch = -0.82; elBend = -0.92; }
         else if (isR && (prop === 'clipboard' || prop === 'tablet' || prop === 'radio')) { shPitch = -0.78; elBend = -0.95; }
         else if (isHero && nearStation && moveAmt < 0.05) { shPitch = isR ? -0.58 : 0.12; elBend = isR ? -0.82 : -0.22; }
@@ -4993,10 +5079,13 @@
         } else if (isR && prop === 'radio') {
           drawB(xfPt(handP, foreQ, [0, -0.04, 0.06]), foreQ, [0.08, 0.18, 0.05], [0.12,0.14,0.16], 0.42, 0.4);
           drawG(cylGeo, xfPt(handP, foreQ, [0.025, 0.09, 0.06]), foreQ, [0.015, 0.16, 0.015], [0.14,0.16,0.18], 0.4, 0.8, null, 1, 0,0,0,1,0,0,1);
-        } else if (isR && prop === 'c4') {
+        } else if (isR && (prop === 'c4' || prop === 'c4Plant')) {
           const c4Led = Math.sin(simTime * 11) > 0;
           drawG(boxGeo, xfPt(handP, foreQ, [0.0, -0.02, 0.14]), Quat.mul(foreQ, qRotX(0.35)), [0.46, 0.18, 0.24], [1.0,1.0,1.0], 0.42, 0.14, TEX.c4prop, 1.0, 0,0,0,1,0,0.8,1);
           drawG(sphereGeo, xfPt(handP, foreQ, [0.0, 0.09, 0.15]), foreQ, [0.09, 0.09, 0.09], c4Led?[1,0.14,0.10]:[0.35,0.06,0.06], 0.2, 0.1, null, 1, 0, c4Led?1.8:0, 0,1,0,0,1);
+        } else if (isR && prop === 'carry') {
+          const cCol = opts.carryCol || [0.74,0.72,0.68];
+          drawG(rockGeo, xfPt(handP, foreQ, [-0.18, -0.02, 0.22]), foreQ, [0.56, 0.44, 0.52], cCol, 0.92, 0.02, TEX.concrete, 1.0, 0.3,0,0,1,0,1.8,1);
         }
       }
       if (prop === 'shovel') {
@@ -5048,7 +5137,7 @@
         : Math.sin(simTime * 0.85) * 0.18;
       drawHuman(
         hp, hy,
-        { moveAmt: player.moveAmt || 0, walkPh: player.walkPhase, fl: clamp(crewFlinch,0,1)*0.35, ch: 0, breathe: Math.sin(simTime*2.1)*0.012, headYaw: lookYaw, prop: tool === 'c4' ? 'c4' : undefined, isHero: true },
+        { moveAmt: c4PlantAnim > 0.08 ? 0 : (player.moveAmt || 0), walkPh: player.walkPhase, fl: clamp(crewFlinch,0,1)*0.35 + (c4PlantAnim > 0.08 ? 0.55 : 0), ch: 0, breathe: Math.sin(simTime*2.1)*0.012, headYaw: lookYaw, prop: tool === 'c4' ? (c4PlantAnim > 0.08 ? 'c4Plant' : 'c4') : undefined, isHero: true },
         { hat:[0.98,0.78,0.10], vest:[0.98,0.44,0.08], vestBack:[0.84,0.96,0.14], shirt:[0.18,0.19,0.21], pants:[0.16,0.16,0.18], skin:[0.79,0.59,0.44], hair:[0.14,0.10,0.08] }
       );
     }
@@ -5060,10 +5149,12 @@
       const fl = clamp(crewFlinch, 0, 1);
       const ch = clamp(crewCheer, 0, 1);
       for (const w of crew) {
+        const wProp = (w.state === 'pickup' || w.state === 'dump') ? 'pickup' : (w.state === 'toDumper' ? 'carry' : w.prop);
+        const wFl = fl + ((w.state === 'pickup') ? 0.58 : 0);
         drawHuman(
           w.pos, w.yaw,
-          { moveAmt: 0, walkPh: 0, fl, ch, breathe: Math.sin(simTime * 2.6 + w.phase) * 0.018, headYaw: Math.sin(simTime * 0.9 + w.phase) * 0.28, prop: w.prop, phase: w.phase },
-          { hat: w.hat, vest: w.vest, shirt: w.shirt, pants: [0.15,0.21,0.31], skin: w.skin, hair: [0.14,0.10,0.08] }
+          { moveAmt: w.moveAmt || 0, walkPh: w.walkPh || 0, fl: wFl, ch, breathe: Math.sin(simTime * 2.6 + w.phase) * 0.018, headYaw: Math.sin(simTime * 0.9 + w.phase) * 0.22, prop: wProp, phase: w.phase },
+          { hat: w.hat, vest: w.vest, shirt: w.shirt, pants: [0.15,0.21,0.31], skin: w.skin, hair: [0.14,0.10,0.08], carryCol: w.carryCol }
         );
       }
     }
@@ -5176,12 +5267,17 @@
     // =====================================================================
     // 9. C4 CHARGES, DESTRUCTIBLE BUILDING, REBAR & FRACTURED RUBBLE
     // =====================================================================
+    const c4SafeNow = (!isSh && c4s.length) ? getC4SafeInfo() : null;
     for (const c of c4s) {
       const p = c.block && !c.block.dead ? xfPt(c.block.pos, c.block.q, c.localPos) : c.pos;
       const on = Math.sin(simTime * 14) > 0;
       const cq = c.block ? c.block.q : Quat.id();
       drawG(boxGeo, p, cq, [0.92, 0.30, 0.36], [1.0,1.0,1.0], 0.42, 0.14, TEX.c4prop, 1.0, 0,0,0,1,0,0.8,1);
       drawG(sphereGeo, xfPt(p, cq, [0, 0.19, 0]), cq, [0.18,0.18,0.18], on?[1,0.12,0.10]:[0.35,0.06,0.06], 0.2, 0.1, null, 1, 0,on?1.8:0,0,1,0,0,1);
+      if (c4SafeNow) {
+        const ringCol = c4SafeNow.allSafe ? [0.18, 0.96, 0.56] : (on ? [1.0, 0.22, 0.16] : [0.98, 0.52, 0.12]);
+        drawG(torusGeo, [p[0], 0.12, p[2]], Quat.id(), [c4SafeNow.safeR*2, 0.22, c4SafeNow.safeR*2], ringCol, 0.2, 0.1, null, 1, 0, c4SafeNow.allSafe ? 0.9 : 1.5, 0, 1, 0, 0, 1, 1);
+      }
     }
 
     const remActive = !isSh && mode === 'demo' && !finished && calcPct() >= 70;
@@ -5795,12 +5891,101 @@
     document.getElementById('detonateBtn').disabled = n === 0;
     document.getElementById('detonateFloat').classList.toggle('show', n > 0);
   }
+  function getC4SafeInfo() {
+    const safeR = adUnlocks.superC4 ? 14.5 : 11.5;
+    if (!c4s.length) return { allSafe: true, minDist: 99, safeR, who: null, pos: null };
+    const heroPos = tool === 'c4' ? c4Op.pos : player.pos;
+    let minDist = Infinity, who = null, pos = null;
+    const check = (label, p) => {
+      for (const c of c4s) {
+        const cp = c.block && !c.block.dead ? V3.add(c.block.pos, Quat.rotVec(c.block.q, c.localPos)) : c.pos;
+        const d = Math.hypot(p[0] - cp[0], p[2] - cp[2]);
+        if (d < minDist) { minDist = d; who = label; pos = p; }
+      }
+    };
+    if (tool === 'onFoot' || tool === 'c4') check('YOU', heroPos);
+    for (const w of crew) check(w.name, w.pos);
+    return { allSafe: minDist >= safeR, minDist, safeR, who, pos };
+  }
+  function updateCrewWorkers(dt) {
+    const dumperDrop = xfPt(DUMP_TRUCK_POSE.pos, qYaw(DUMP_TRUCK_POSE.yaw), [-2.35, 0, -1.35]);
+    const moveW = (w, tx, tz, spd) => {
+      const dx = tx - w.pos[0], dz = tz - w.pos[2];
+      const d = Math.hypot(dx, dz);
+      if (d <= 0.45) { w.moveAmt = 0; return true; }
+      const step = Math.min(d, spd * dt);
+      w.pos[0] += (dx / d) * step;
+      w.pos[2] += (dz / d) * step;
+      w.yaw = Math.atan2(dx, dz);
+      w.walkPh = (w.walkPh || 0) + step * 2.1;
+      w.moveAmt = 1.0;
+      return false;
+    };
+    for (const w of crew) {
+      if (c4Evacuate && c4s.length) {
+        let nearC = null, bestD = Infinity;
+        for (const c of c4s) {
+          const cp = c.block && !c.block.dead ? V3.add(c.block.pos, Quat.rotVec(c.block.q, c.localPos)) : c.pos;
+          const d = Math.hypot(w.pos[0] - cp[0], w.pos[2] - cp[2]);
+          if (d < bestD) { bestD = d; nearC = cp; }
+        }
+        const safeR = (adUnlocks.superC4 ? 14.5 : 11.5) + 2.5;
+        if (nearC && bestD < safeR) {
+          const dx = w.pos[0] - nearC[0], dz = w.pos[2] - nearC[2];
+          const l = Math.hypot(dx, dz) || 1;
+          const gx = clamp(nearC[0] + (dx / l) * (safeR + 1.5), -29, 29);
+          const gz = clamp(nearC[2] + (dz / l) * (safeR + 1.5), -17, 27);
+          moveW(w, gx, gz, 6.2);
+        } else { w.moveAmt = 0; }
+        continue;
+      }
+      if (!w.isHauler) {
+        if (w.home) moveW(w, w.home[0], w.home[2], 3.4);
+        continue;
+      }
+      if (w.state === 'idle') {
+        if (rubbleQueue.length > 0 && !c4s.length) {
+          w.target = rubbleQueue.shift();
+          w.state = 'toRubble';
+        } else if (w.home) {
+          if (moveW(w, w.home[0], w.home[2], 3.2)) w.yaw = w.homeYaw;
+        }
+      } else if (w.state === 'toRubble') {
+        if (!w.target) { w.state = 'idle'; continue; }
+        if (moveW(w, w.target.pos[0], w.target.pos[2], 4.2)) {
+          w.state = 'pickup'; w.timer = 0.55;
+        }
+      } else if (w.state === 'pickup') {
+        w.moveAmt = 0; w.timer -= dt;
+        if (w.timer <= 0) {
+          w.carryCol = w.target ? w.target.col : [0.72,0.70,0.66];
+          w.state = 'toDumper';
+        }
+      } else if (w.state === 'toDumper') {
+        if (moveW(w, dumperDrop[0], dumperDrop[2], 3.8)) {
+          w.state = 'dump'; w.timer = 0.52;
+        }
+      } else if (w.state === 'dump') {
+        w.moveAmt = 0; w.timer -= dt;
+        if (w.timer <= 0) {
+          dumperLoadCount++;
+          w.carryCol = null; w.target = null; w.state = 'idle';
+          spawnParts([DUMP_TRUCK_POSE.pos[0], 3.3, DUMP_TRUCK_POSE.pos[2]], 'dust', 3, 0.55, [0.72,0.68,0.62]);
+          spawnPopup([DUMP_TRUCK_POSE.pos[0], 4.4, DUMP_TRUCK_POSE.pos[2]], '+1 LOADED', '#34d399', 11);
+          sfx.debrisBounce('concrete');
+        }
+      }
+    }
+  }
   function plantC4At(blk, pt) {
     if (fuel <= 0 && !cfg.isSandbox) { spawnPopup([c4Op.pos[0], 3.0, c4Op.pos[2]], 'LOW FUEL!', '#ef4444', 15); return; }
+    c4PlantAnim = 0.68;
+    const dpx = pt[0] - c4Op.pos[0], dpz = pt[2] - c4Op.pos[2];
+    if (Math.hypot(dpx, dpz) > 0.12) { c4Op.yaw = Math.atan2(dpx, dpz); player.yaw = c4Op.yaw; }
     const loc = blk ? Quat.invRotVec(blk.q, V3.sub(pt, blk.pos)) : [0,0,0];
     c4s.push({ block: blk, localPos: loc, pos: pt.slice() });
     sfx.c4Plant(); triggerHaptic('light'); spawnParts(pt, 'spark', 6, 0.55);
-    spawnPopup([pt[0], pt[1] + 0.9, pt[2]], 'C4 PLANTED!', '#fb923c', 12);
+    spawnPopup([pt[0], pt[1] + 0.9, pt[2]], 'C4 PLANTED! STEP BACK', '#fb923c', 12);
     consumeFuel(2.0); updateC4UI();
   }
   function plantC4InFront() {
@@ -5828,7 +6013,19 @@
   }
   function detonateAll() {
     if (!c4s.length) return;
-    sfx.unlock(); sfx.c4Detonate(); const list = c4s.slice(), ep = epCounter; c4s=[]; updateC4UI();
+    sfx.unlock();
+    const info = getC4SafeInfo();
+    if (!info.allSafe) {
+      c4Evacuate = true;
+      sfx.beep(460); setTimeout(() => sfx.beep(360), 90);
+      triggerHaptic('light');
+      triggerCallout(`CLEAR BLAST ZONE! ${info.who} (${info.minDist.toFixed(1)}m / ${info.safeR}m)`, '#fecaca', 'rgba(239,68,68,0.95)');
+      if (info.pos) spawnPopup([info.pos[0], 3.1, info.pos[2]], `MOVE BACK! (${info.minDist.toFixed(0)}m)`, '#ef4444', 13);
+      return;
+    }
+    c4Evacuate = false;
+    triggerCallout('ALL CLEAR — DETONATING!', '#6ee7b7', 'rgba(52,211,153,0.9)');
+    sfx.c4Detonate(); const list = c4s.slice(), ep = epCounter; c4s=[]; updateC4UI();
     const superMult = adUnlocks.superC4 ? 1.75 : 1.0;
     const rad = adUnlocks.superC4 ? 13.0 : 9.2;
     list.forEach((c,i) => setTimeout(() => {
