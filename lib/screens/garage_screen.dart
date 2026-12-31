@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../controllers/empire_controller.dart';
 import '../core/theme.dart';
+import '../models/career_model.dart';
 import '../models/machine_model.dart';
 
 class GarageScreen extends StatefulWidget {
@@ -26,9 +27,20 @@ class _GarageScreenState extends State<GarageScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Center(
-              child: Obx(() => Text(
-                '\$${c.progress.cash}',
-                style: const TextStyle(fontWeight: FontWeight.w900, color: EmpireColors.success),
+              child: Obx(() => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${c.progress.blueprints} BP', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: EmpireColors.info)),
+                  const SizedBox(width: 10),
+                  Text('${c.progress.upgradeParts} PTS', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: EmpireColors.accentBright)),
+                  const SizedBox(width: 10),
+                  Text('${c.progress.tokens} T', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: EmpireColors.info)),
+                  const SizedBox(width: 10),
+                  Text(
+                    '\$${c.progress.cash}',
+                    style: const TextStyle(fontWeight: FontWeight.w900, color: EmpireColors.success),
+                  ),
+                ],
               )),
             ),
           ),
@@ -126,6 +138,27 @@ class _GarageScreenState extends State<GarageScreen> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Text(spec.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                                const SizedBox(height: 3),
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: EmpireColors.accent.withValues(alpha: 0.2),
+                                        borderRadius: BorderRadius.circular(5),
+                                      ),
+                                      child: Text(
+                                        'TIER LV.${c.progress.totalUpgradeLevel(_inspected)}',
+                                        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: EmpireColors.accentBright),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Text(
+                                      'Visible 3D trim & sheen upgrade',
+                                      style: TextStyle(fontSize: 9.5, color: EmpireColors.textSecondary),
+                                    ),
+                                  ],
+                                ),
                                 const SizedBox(height: 4),
                                 Text('${spec.strengths}  •  Weakness: ${spec.weaknesses}', style: const TextStyle(fontSize: 11, color: EmpireColors.textSecondary)),
                                 if (!spec.isPlayableInArena)
@@ -157,6 +190,74 @@ class _GarageScreenState extends State<GarageScreen> {
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    const Text('FLEET PAINT SKINS  •  APPLIES LIVE IN 3D', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: EmpireColors.accent)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: MachineSkinCatalog.all.map((skin) {
+                        final unlocked = c.progress.unlockedSkins.contains(skin.id);
+                        final active = c.progress.selectedSkin == skin.id;
+                        return InkWell(
+                          onTap: () {
+                            if (unlocked) {
+                              c.selectSkin(skin.id);
+                            } else if (c.buySkinWithTokens(skin.id)) {
+                              Get.snackbar('Paint Unlocked!', '${skin.name} equipped on your fleet.', snackPosition: SnackPosition.TOP);
+                            } else {
+                              Get.snackbar('Not Enough Tokens', 'Need ${skin.tokenCost}T to unlock ${skin.name}.', snackPosition: SnackPosition.TOP);
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            width: 158,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: active ? EmpireColors.surfaceElevated : EmpireColors.surface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: active ? EmpireColors.accent : EmpireColors.border,
+                                width: active ? 1.6 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: Color(skin.hexColor),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white54, width: 1.2),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(skin.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+                                      Text(
+                                        active ? 'ACTIVE' : (unlocked ? 'EQUIP' : '${skin.tokenCost} T'),
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: active
+                                              ? EmpireColors.accentBright
+                                              : (unlocked ? EmpireColors.success : EmpireColors.info),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
                     ),
                     const SizedBox(height: 16),
 

@@ -3,6 +3,8 @@ import 'package:demolition_empire/controllers/empire_controller.dart';
 import 'package:demolition_empire/core/constants.dart';
 import 'package:demolition_empire/game/buildings/building_generator.dart';
 import 'package:demolition_empire/game/demolition_empire_game.dart';
+import 'package:demolition_empire/models/achievement_model.dart';
+import 'package:demolition_empire/models/career_model.dart';
 import 'package:demolition_empire/models/machine_model.dart';
 import 'package:demolition_empire/models/material_type.dart';
 import 'package:demolition_empire/models/player_progress.dart';
@@ -151,6 +153,125 @@ void main() {
       expect(a.components.length, b.components.length);
       expect(a.components.first.isStaticAnchor, isTrue);
       expect(a.totalDemolishable, greaterThan(8));
+    });
+  });
+
+  group('AAA Career, Skins, Challenges & Backward Compat', () {
+    test('CareerCatalog progresses across 7 stages and bounds progressToNext', () {
+      expect(CareerCatalog.stages.length, 7);
+      expect(CareerCatalog.stageForXp(0).level, 1);
+      expect(CareerCatalog.stageForXp(400).level, 2);
+      expect(CareerCatalog.stageForXp(20000).level, 7);
+      expect(CareerCatalog.nextStageForXp(20000), isNull);
+      expect(CareerCatalog.progressToNext(20000), 1.0);
+      expect(CareerCatalog.progressToNext(200), closeTo(0.5, 0.01));
+    });
+
+    test('PlayerProgress JSON supports new AAA fields and legacy saves missing them', () {
+      final legacy = PlayerProgress.fromJson({'cash': 900, 'tokens': 12});
+      expect(legacy.xp, 0);
+      expect(legacy.blueprints, 0);
+      expect(legacy.upgradeParts, 0);
+      expect(legacy.bestCombo, 0);
+      expect(legacy.highScore, 0);
+      expect(legacy.selectedSkin, 'factory_amber');
+      expect(legacy.unlockedSkins.contains('factory_amber'), isTrue);
+
+      final modern = PlayerProgress(
+        xp: 1250,
+        blueprints: 4,
+        upgradeParts: 17,
+        bestCombo: 9,
+        highScore: 6400,
+        selectedSkin: 'crimson_works',
+        lastIncomeClaimIso: '2026-12-30',
+        unlockedSkins: {'factory_amber', 'crimson_works'},
+        claimedDailyIds: {'daily_clear_2026-12-30'},
+      );
+      final restored = PlayerProgress.fromJson(modern.toJson());
+      expect(restored.xp, 1250);
+      expect(restored.blueprints, 4);
+      expect(restored.upgradeParts, 17);
+      expect(restored.bestCombo, 9);
+      expect(restored.highScore, 6400);
+      expect(restored.selectedSkin, 'crimson_works');
+      expect(restored.lastIncomeClaimIso, '2026-12-30');
+      expect(restored.unlockedSkins.contains('crimson_works'), isTrue);
+      expect(restored.claimedDailyIds.contains('daily_clear_2026-12-30'), isTrue);
+    });
+
+    test('EmpireController grants XP/BP/parts, rank-up, skins, yard income, daily challenges & settings', () async {
+      final storage = LocalStorageService();
+      await storage.init(useMemoryOnly: true);
+      final progressRepo = ProgressRepository(storage);
+      final missionRepo = MissionRepository();
+      final ctrl = EmpireController(
+        progressRepo: progressRepo,
+        missionRepo: missionRepo,
+        audio: AudioService(enabled: false),
+        haptics: HapticService(enabled: false),
+        analytics: AnalyticsService(),
+        ads: AdService(),
+        iap: IapService(),
+      )..onInit();
+
+      expect(AchievementCatalog.all.length, 10);
+
+      // Shake & target FPS persistence
+      await ctrl.setShakeIntensity(0.45);
+      await ctrl.setTargetFps(30);
+      expect(progressRepo.shakeIntensity, closeTo(0.45, 0.001));
+      expect(progressRepo.targetFps, 30);
+
+      // Incomplete attempt still gives meaningful progress
+      final failRes = MissionResultData(
+        mission: missionRepo.allMissions.first,
+        destructionPct: 40,
+        stars: 0,
+        blocksDestroyed: 6,
+        collectedMaterials: {},
+        protectedIntact: true,
+        elapsedSeconds: 20,
+      );
+      final failCash = ctrl.applyMissionResult(failRes, combo: 2, score: 650);
+      expect(failCash, greaterThan(0));
+      expect(ctrl.lastXpEarned, greaterThan(0));
+      expect(ctrl.lastPartsEarned, 1);
+
+      // Strong 3-star finish ranks up from Lv.1 to Lv.2
+      final winRes = MissionResultData(
+        mission: missionRepo.allMissions.first,
+        destructionPct: 96,
+        stars: 3,
+        blocksDestroyed: 28,
+        collectedMaterials: {MaterialType.concrete: 10},
+        protectedIntact: true,
+        elapsedSeconds: 45,
+      );
+      ctrl.applyMissionResult(winRes, combo: 6, score: 5400);
+      expect(ctrl.lastRankedUp, isTrue);
+      expect(ctrl.careerStage.level, greaterThanOrEqualTo(2));
+      expect(ctrl.lastBlueprintsEarned, 2);
+      expect(ctrl.progress.unlockedAchievements.contains('chain_master'), isTrue);
+      expect(ctrl.progress.unlockedAchievements.contains('score_legend'), isTrue);
+
+      // Passive yard income claims once per day
+      expect(ctrl.canClaimYardIncome, isTrue);
+      final yardPaid = ctrl.claimYardIncome();
+      expect(yardPaid, greaterThan(0));
+      expect(ctrl.canClaimYardIncome, isFalse);
+
+      // Daily challenge claim
+      final ch = ctrl.dailyChallenges.first;
+      expect(ch.isComplete, isTrue);
+      expect(ctrl.claimDailyChallenge(ch), isTrue);
+      expect(ctrl.claimDailyChallenge(ch), isFalse);
+
+      // Buy & equip paint skin with tokens
+      ctrl.progress.tokens = 50;
+      expect(ctrl.buySkinWithTokens('crimson_works'), isTrue);
+      expect(ctrl.progress.selectedSkin, 'crimson_works');
+      expect(ctrl.progress.unlockedSkins.contains('crimson_works'), isTrue);
     });
   });
 }

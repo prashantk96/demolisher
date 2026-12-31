@@ -7,6 +7,7 @@ import '../controllers/empire_controller.dart';
 import '../core/theme.dart';
 import '../game/controls/touch_controls_overlay.dart';
 import '../game/demolition_empire_game.dart';
+import '../models/career_model.dart';
 import '../models/machine_model.dart';
 import '../models/material_type.dart' as gm;
 import '../models/mission_model.dart';
@@ -45,6 +46,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
   MissionResultData? _result;
   int _earnedCash = 0;
   int _bestCombo = 0;
+  int _missionScore = 0;
   bool _doubleClaimed = false;
   double _safeL = 0, _safeT = 0, _safeR = 0, _safeB = 0;
   String _lastSafeKey = '';
@@ -136,6 +138,8 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
     final turboActive = _adTurboActive;
     final nitroOwned = p.adUnlockedItems.contains('nitro_breaker_tip');
     final finalPower = powerMult * (turboActive ? 1.25 : 1.0) * (nitroOwned ? 1.12 : 1.0);
+    final skin = MachineSkinCatalog.byId(p.selectedSkin);
+    final upgradeTier = p.totalUpgradeLevel(mach);
     return {
       'missionId': m.id,
       'worldId': m.worldId,
@@ -153,6 +157,11 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
       'speedMult': speedMult,
       'fuelMult': fuelMult,
       'sensitivity': _ctrl.controlSensitivity.value,
+      'shakeIntensity': _ctrl.shakeIntensity.value,
+      'targetFps': _ctrl.targetFps.value,
+      'skinTint': skin.rgb,
+      'skinMetalBoost': skin.metalBoost,
+      'upgradeTier': upgradeTier,
       'quality': _ctrl.graphicsQuality.value.name,
       'soundEnabled': _ctrl.soundEnabled.value,
       'ownsDozer': p.isMachineUnlocked(MachineType.bulldozer),
@@ -239,6 +248,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
           mats[parsed] = (v as num).toInt();
         });
         _bestCombo = (data['bestCombo'] as num?)?.toInt() ?? 0;
+        _missionScore = (data['score'] as num?)?.toInt() ?? 0;
         _handleComplete(
           MissionResultData(
             mission: widget.mission,
@@ -265,7 +275,7 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
   }
 
   void _handleComplete(MissionResultData res) {
-    final earned = _ctrl.applyMissionResult(res);
+    final earned = _ctrl.applyMissionResult(res, combo: _bestCombo, score: _missionScore);
     if (!mounted) return;
     setState(() {
       _result = res;
@@ -294,6 +304,8 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
       _pct = 0;
       _fuel = 100;
       _combo = 0;
+      _bestCombo = 0;
+      _missionScore = 0;
       _collected = 0;
       _doubleClaimed = false;
     });
@@ -731,6 +743,21 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                               }),
                             ),
                             const SizedBox(height: 10),
+                            if (_ctrl.lastRankedUp)
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [Color(0xFFF59E0B), Color(0xFFEA580C)],
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  'RANK UP: ${_ctrl.careerStage.title.toUpperCase()}!',
+                                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Color(0xFF1A1205), letterSpacing: 0.6),
+                                ),
+                              ),
                             TweenAnimationBuilder<double>(
                               tween: Tween(begin: 0, end: _earnedCash.toDouble()),
                               duration: const Duration(milliseconds: 850),
@@ -753,10 +780,18 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                               runSpacing: 6,
                               alignment: WrapAlignment.center,
                               children: [
+                                if (_missionScore > 0)
+                                  _ResultStatChip(label: 'SCORE', value: '$_missionScore', color: const Color(0xFFFDE68A)),
                                 _ResultStatChip(label: 'CLEARED', value: '${_result!.destructionPct}%', color: EmpireColors.accentBright),
                                 _ResultStatChip(label: 'BLOCKS', value: '${_result!.blocksDestroyed}', color: EmpireColors.info),
                                 if (_bestCombo >= 3)
                                   _ResultStatChip(label: 'MAX CHAIN', value: '×$_bestCombo', color: const Color(0xFFFB7185)),
+                                if (_ctrl.lastXpEarned > 0)
+                                  _ResultStatChip(label: 'XP', value: '+${_ctrl.lastXpEarned}', color: EmpireColors.success),
+                                if (_ctrl.lastPartsEarned > 0)
+                                  _ResultStatChip(label: 'PARTS', value: '+${_ctrl.lastPartsEarned}', color: EmpireColors.accentBright),
+                                if (_ctrl.lastBlueprintsEarned > 0)
+                                  _ResultStatChip(label: 'BP', value: '+${_ctrl.lastBlueprintsEarned}', color: EmpireColors.info),
                               ],
                             ),
                             if (_result!.stars > 0)

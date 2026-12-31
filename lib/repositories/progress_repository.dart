@@ -32,4 +32,12 @@ class ProgressRepository {
       _storage.getSetting<String>('graphics_preset', 'high');
   Future<void> setGraphicsPreset(String v) =>
       _storage.setSetting('graphics_preset', v);
+
+  double get shakeIntensity =>
+      _storage.getSetting<double>('shake_intensity', 1.0);
+  Future<void> setShakeIntensity(double v) =>
+      _storage.setSetting('shake_intensity', v);
+
+  int get targetFps => _storage.getSetting<int>('target_fps', 60);
+  Future<void> setTargetFps(int v) => _storage.setSetting('target_fps', v);
 }

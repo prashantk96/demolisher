@@ -18,6 +18,13 @@ class PlayerProgress {
     this.totalBlocksDestroyed = 0,
     this.totalContractsCompleted = 0,
     this.adTurboCharges = 0,
+    this.xp = 0,
+    this.blueprints = 0,
+    this.upgradeParts = 0,
+    this.bestCombo = 0,
+    this.highScore = 0,
+    this.selectedSkin = 'factory_amber',
+    this.lastIncomeClaimIso = '',
     Set<String>? unlockedMachines,
     Map<String, int>? upgradeLevels,
     Map<String, int>? missionStars,
@@ -48,6 +55,13 @@ class PlayerProgress {
   int totalBlocksDestroyed;
   int totalContractsCompleted;
   int adTurboCharges;
+  int xp;
+  int blueprints;
+  int upgradeParts;
+  int bestCombo;
+  int highScore;
+  String selectedSkin;
+  String lastIncomeClaimIso;
   Set<String> unlockedMachines;
   Map<String, int> upgradeLevels; // key: "<machineName>.<categoryName>"
   Map<String, int> missionStars;  // key: missionId -> 1..3
@@ -61,6 +75,14 @@ class PlayerProgress {
 
   int upgradeLevel(MachineType machine, UpgradeCategory cat) =>
       upgradeLevels['${machine.name}.${cat.name}'] ?? 0;
+
+  int totalUpgradeLevel(MachineType machine) {
+    var sum = 0;
+    for (final cat in UpgradeCategory.values) {
+      sum += upgradeLevel(machine, cat);
+    }
+    return sum;
+  }
 
   void setUpgradeLevel(MachineType machine, UpgradeCategory cat, int level) {
     upgradeLevels['${machine.name}.${cat.name}'] = level;
@@ -88,6 +110,13 @@ class PlayerProgress {
     'totalBlocksDestroyed': totalBlocksDestroyed,
     'totalContractsCompleted': totalContractsCompleted,
     'adTurboCharges': adTurboCharges,
+    'xp': xp,
+    'blueprints': blueprints,
+    'upgradeParts': upgradeParts,
+    'bestCombo': bestCombo,
+    'highScore': highScore,
+    'selectedSkin': selectedSkin,
+    'lastIncomeClaimIso': lastIncomeClaimIso,
     'unlockedMachines': unlockedMachines.toList(),
     'upgradeLevels': upgradeLevels,
     'missionStars': missionStars,
@@ -122,6 +151,13 @@ class PlayerProgress {
       totalBlocksDestroyed: (json['totalBlocksDestroyed'] as num?)?.toInt() ?? 0,
       totalContractsCompleted: (json['totalContractsCompleted'] as num?)?.toInt() ?? 0,
       adTurboCharges: (json['adTurboCharges'] as num?)?.toInt() ?? 0,
+      xp: (json['xp'] as num?)?.toInt() ?? 0,
+      blueprints: (json['blueprints'] as num?)?.toInt() ?? 0,
+      upgradeParts: (json['upgradeParts'] as num?)?.toInt() ?? 0,
+      bestCombo: (json['bestCombo'] as num?)?.toInt() ?? 0,
+      highScore: (json['highScore'] as num?)?.toInt() ?? 0,
+      selectedSkin: json['selectedSkin'] as String? ?? 'factory_amber',
+      lastIncomeClaimIso: json['lastIncomeClaimIso'] as String? ?? '',
       unlockedMachines: Set<String>.from(
         (json['unlockedMachines'] as List?) ?? [MachineType.excavator.name],
       ),

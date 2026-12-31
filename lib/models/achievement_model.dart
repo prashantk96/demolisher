@@ -53,5 +53,40 @@ class AchievementCatalog {
       rewardCash: 2500,
       rewardTokens: 25,
     ),
+    AchievementDefinition(
+      id: 'chain_master',
+      title: 'Chain Reaction',
+      description: 'Trigger a destruction combo of ×5 or higher.',
+      rewardCash: 650,
+      rewardTokens: 10,
+    ),
+    AchievementDefinition(
+      id: 'demolition_pro',
+      title: 'Rubble Baron',
+      description: 'Destroy 250 structural components across contracts.',
+      rewardCash: 1600,
+      rewardTokens: 16,
+    ),
+    AchievementDefinition(
+      id: 'star_collector',
+      title: 'Precision Master',
+      description: 'Earn 15 total contract stars across worlds.',
+      rewardCash: 1400,
+      rewardTokens: 15,
+    ),
+    AchievementDefinition(
+      id: 'full_fleet',
+      title: 'Heavy Division',
+      description: 'Own 6 different heavy machines in your yard.',
+      rewardCash: 2200,
+      rewardTokens: 22,
+    ),
+    AchievementDefinition(
+      id: 'score_legend',
+      title: 'Demolition Legend',
+      description: 'Reach a single-contract score of 5,000 points.',
+      rewardCash: 2000,
+      rewardTokens: 20,
+    ),
   ];
 }
