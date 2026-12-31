@@ -4451,7 +4451,8 @@
       drawPivotPin(xfPt(bRoot, jq, [0, 0,  0.78]), winchQ, 0.19, 0.52);
       const bTip  = [CRANE_BASE[0] + Math.cos(crane.jibYaw) * CRANE_TIP_R, CRANE_TIP_Y, CRANE_BASE[2] + Math.sin(crane.jibYaw) * CRANE_TIP_R];
       const bVec = V3.sub(bTip, bRoot), bLen = V3.len(bVec);
-      const bQ = qFromYTo(bVec);
+      // Lock lattice truss roll to crane house yaw (jq) — qFromYTo twisted the square boom 1:1 with jibYaw!
+      const bQ = Quat.mul(jq, qRotZ(-Math.atan2(Math.hypot(bVec[0], bVec[2]), bVec[1])));
       const jSegs = isLow ? 4 : 7;
       for (let i=0; i<jSegs; i++) {
         const f = (i + 0.5) / jSegs;
