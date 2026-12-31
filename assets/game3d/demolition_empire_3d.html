@@ -2350,12 +2350,19 @@
     jibYaw: CRANE_PARK_YAW,
     targetYaw: CRANE_PARK_YAW,
     cableLen: CRANE_PARK_CABLE,
+    targetCable: null,
     ballPos: [CRANE_PARK_TIP[0], CRANE_TIP_Y - CRANE_PARK_CABLE, CRANE_PARK_TIP[2]],
     ballVel: [0, 0, 0],
     ballR: 1.8,
     dragging: false,
     swingTarget: null,
   };
+  function aimCraneAtSite() {
+    crane.targetYaw = Math.atan2(0 - CRANE_BASE[2], 0 - CRANE_BASE[0]);
+    crane.targetCable = 9.8;
+    spawnPopup([0, 9.0, 0], 'CRANE AIMING AT SITE', '#fbbf24', 13);
+    sfx.beep(780);
+  }
   const JCB_SPAWN = { pos:[-15.2, 0, 16.4], yaw: Math.atan2(15.2, -16.4) };
   const BREAKER_SPAWN = { pos:[-7.2, 0, 17.6], yaw: Math.atan2(7.2, -17.6) };
   const CANNON_SPAWN = { pos:[2.2, 0, 18.0], yaw: Math.atan2(-2.2, -18.0) };
@@ -2391,13 +2398,30 @@
   const breakerRig = {
     pos: BREAKER_SPAWN.pos.slice(),
     yaw: BREAKER_SPAWN.yaw,
-    boomA: 0.56,
+    boomA: 0.82,
+    stickA: -1.18,
     strikeT: 0,
     smashing: false,
     trackPhase: 0,
     tipPos: [-4, 2.5, 11],
     prevTipPos: [-4, 2.5, 11],
   };
+  function getBreakerPose(jack=0) {
+    const rQ = qYaw(breakerRig.yaw);
+    const bAng = breakerRig.boomA;
+    const sAng = bAng + breakerRig.stickA;
+    // Head bends cleanly downward from upside when stick pulls back so it hammers flat-lying pillars!
+    const hAng = clamp(sAng - 0.62, -Math.PI * 0.56, -0.18);
+    const shP = xfPt(breakerRig.pos, rQ, [0, 1.35, 0.65]);
+    const elbow = xfPt(shP, rQ, [0, Math.sin(bAng) * 2.55, Math.cos(bAng) * 2.55]);
+    const headP = xfPt(elbow, rQ, [0, Math.sin(sAng) * 2.05, Math.cos(sAng) * 2.05]);
+    const hDir = [Math.sin(breakerRig.yaw) * Math.cos(hAng), Math.sin(hAng), Math.cos(breakerRig.yaw) * Math.cos(hAng)];
+    const brkMount = V3.add(headP, V3.scale(hDir, 0.24 + jack * 0.35));
+    const brkBody = V3.add(headP, V3.scale(hDir, 0.88 + jack));
+    const brkSleeve = V3.add(headP, V3.scale(hDir, 1.48 + jack));
+    const chiselTip = V3.add(headP, V3.scale(hDir, 2.26 + jack));
+    return { rQ, bAng, sAng, hAng, shP, elbow, headP, hDir, brkMount, brkBody, brkSleeve, chiselTip };
+  }
   // Dedicated Wheeled Demolition Cannon (AD-LOCKED in Career, parked outside the site!)
   const cannonRig = {
     pos: CANNON_SPAWN.pos.slice(),
@@ -2444,13 +2468,13 @@
       const jibTipX = CRANE_BASE[0] + fx * CRANE_TIP_R;
       const jibTipZ = CRANE_BASE[2] + fz * CRANE_TIP_R;
       pose = {
-        pos: [CRANE_BASE[0] - fx * 16.5 * z - fz * 6.5 * z, Math.max(6.0, 12.5 * z), CRANE_BASE[2] - fz * 16.5 * z + fx * 6.5 * z],
+        pos: [CRANE_BASE[0] - fx * 12.5 * z - fz * 12.0 * z, Math.max(8.0, 14.5 * z), CRANE_BASE[2] - fz * 12.5 * z + fx * 12.0 * z],
         tgt: [
-          jibTipX * 0.42 + crane.ballPos[0] * 0.58,
-          Math.max(3.5, crane.ballPos[1] * 0.65 + CRANE_TIP_Y * 0.25),
-          jibTipZ * 0.42 + crane.ballPos[2] * 0.58,
+          jibTipX * 0.35 + crane.ballPos[0] * 0.40,
+          Math.max(4.5, crane.ballPos[1] * 0.55 + CRANE_TIP_Y * 0.22),
+          jibTipZ * 0.35 + crane.ballPos[2] * 0.40,
         ],
-        fov: 56,
+        fov: 58,
       };
     } else if (t === 'cannon') {
       const fx = Math.sin(cannonRig.yaw), fz = Math.cos(cannonRig.yaw);
@@ -3396,7 +3420,9 @@
           consumeFuel(0.75 * dt);
         }
         breakerRig._prevBoomA = breakerRig.boomA;
-        breakerRig.boomA = clamp(breakerRig.boomA + ctrl.boom * 1.15 * cfg.speedMult * dt, 0.06, 1.25);
+        breakerRig._prevStickA = breakerRig.stickA;
+        breakerRig.boomA = clamp(breakerRig.boomA + ctrl.boom * 1.15 * cfg.speedMult * dt, 0.14, 1.34);
+        breakerRig.stickA = clamp(breakerRig.stickA + ctrl.stick * 1.45 * cfg.speedMult * dt, -2.15, -0.18);
         if (ctrl.smash > 0.5) {
           breakerRig.strikeT = Math.max(breakerRig.strikeT, 0.42);
           breakerRig.smashing = true;
@@ -3406,24 +3432,24 @@
         }
       }
       if (breakerRig.strikeT > 0) breakerRig.strikeT = Math.max(0, breakerRig.strikeT - dt * 2.2);
-      const rQ = qYaw(breakerRig.yaw);
-      const jack = Math.sin(breakerRig.strikeT * 28.0) * Math.min(1, breakerRig.strikeT) * 0.28;
-      const shP = xfPt(breakerRig.pos, rQ, [0, 1.35, 0.65]);
-      const armL = 3.2 + (breakerRig.smashing ? 0.35 : 0) + jack;
+      const jack = Math.sin(breakerRig.strikeT * 28.0) * Math.min(1, breakerRig.strikeT) * 0.24;
+      let bp = getBreakerPose(jack + (breakerRig.smashing ? 0.18 : 0));
       breakerRig.prevTipPos = breakerRig.tipPos.slice();
-      breakerRig.tipPos = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA) * armL, Math.cos(breakerRig.boomA) * armL]);
+      breakerRig.tipPos = bp.chiselTip.slice();
       if (breakerRig.tipPos[1] < 0.16) {
-        breakerRig.boomA = clamp(breakerRig.boomA + 0.12, 0.06, 1.25);
-        breakerRig.tipPos = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA) * armL, Math.cos(breakerRig.boomA) * armL]);
+        const lift = clamp((0.16 - breakerRig.tipPos[1]) * 0.28, 0.015, 0.16);
+        breakerRig.boomA = clamp(breakerRig.boomA + lift, 0.14, 1.34);
+        bp = getBreakerPose(jack + (breakerRig.smashing ? 0.18 : 0));
+        breakerRig.tipPos = bp.chiselTip.slice();
         breakerRig.tipPos[1] = Math.max(0.16, breakerRig.tipPos[1]);
         if (isBrk && Math.random() < 0.5) spawnParts([breakerRig.tipPos[0], 0.12, breakerRig.tipPos[2]], 'dust', 2, 0.6, [0.56,0.48,0.36]);
       }
       if (isBrk && (fuel > 0 || cfg.isSandbox)) {
-        const chiselMid = V3.scale(V3.add(shP, breakerRig.tipPos), 0.72);
+        const chiselMid = bp.brkBody;
         let brkBlocked = false;
         for (const b of blocks) {
           if (b.dead) continue;
-          const ct = toolContactOBB(breakerRig.tipPos, 0.58, b) || toolContactOBB(chiselMid, 0.42, b);
+          const ct = toolContactOBB(breakerRig.tipPos, 0.62, b) || toolContactOBB(chiselMid, 0.46, b);
           if (ct) {
             brkBlocked = true;
             breakerRig.tipPos = V3.add(breakerRig.tipPos, V3.scale(ct.normal, Math.min(0.4, ct.pen)));
@@ -3440,9 +3466,9 @@
               const dVec = V3.sub(b.pos, breakerRig.tipPos);
               const dist = V3.len(dVec);
               b.sleeping = false; b.sleepT = 0; wakeAbove(b.pos, 9);
-              const dir = dist > 0.05 ? V3.scale(dVec, 1/dist) : [Math.sin(breakerRig.yaw), 0.2, Math.cos(breakerRig.yaw)];
+              const dir = dist > 0.05 ? V3.scale(dVec, 1/dist) : [Math.sin(breakerRig.yaw), -0.35, Math.cos(breakerRig.yaw)];
               b.vel = V3.add(b.vel, V3.scale(dir, 10.5 * cfg.powerMult * dt * 8));
-              damageBlock(b, 320 * cfg.powerMult * dt);
+              damageBlock(b, 340 * cfg.powerMult * dt);
               if (Math.random() < 0.45) spawnParts(breakerRig.tipPos, 'dust', 2, 0.65);
               shake = Math.max(shake, 0.22);
               sfx.hammer(); triggerHaptic('medium');
@@ -3451,6 +3477,7 @@
         }
         if (brkBlocked && breakerRig._prevBoomA !== undefined) {
           breakerRig.boomA = breakerRig.boomA * 0.3 + breakerRig._prevBoomA * 0.7;
+          breakerRig.stickA = breakerRig.stickA * 0.3 + (breakerRig._prevStickA ?? breakerRig.stickA) * 0.7;
         }
       }
     }
@@ -3464,28 +3491,40 @@
 
     // 5. Wrecking ball crane (dual joysticks: jib slew/pump + cable/lateral sway!)
     if (mode==='demo' && tool==='ball') {
-      if (Math.abs(ctrl.slew) > 0.01) crane.targetYaw -= ctrl.slew * 1.1 * cfg.speedMult * dt;
-      if (Math.abs(ctrl.cable) > 0.01) crane.cableLen = clamp(crane.cableLen - ctrl.cable * 9.0 * dt, 2.6, 17.5);
-      crane.jibYaw += (crane.targetYaw - crane.jibYaw)*Math.min(1,dt*3.5);
+      if (Math.abs(ctrl.slew) > 0.01) { crane.targetYaw -= ctrl.slew * 1.45 * cfg.speedMult * dt; }
+      if (Math.abs(ctrl.cable) > 0.01) {
+        crane.targetCable = null;
+        crane.cableLen = clamp(crane.cableLen - ctrl.cable * 9.5 * dt, 2.6, 17.5);
+      } else if (crane.targetCable !== null) {
+        const cd = crane.targetCable - crane.cableLen;
+        if (Math.abs(cd) < 0.08) { crane.cableLen = crane.targetCable; crane.targetCable = null; }
+        else { crane.cableLen += cd * Math.min(1, dt * 4.5); }
+      }
+      crane.jibYaw += (crane.targetYaw - crane.jibYaw) * Math.min(1, dt * 4.2);
       const anc=[CRANE_BASE[0]+Math.cos(crane.jibYaw)*CRANE_TIP_R, CRANE_TIP_Y, CRANE_BASE[2]+Math.sin(crane.jibYaw)*CRANE_TIP_R];
       if (crane.dragging && crane.swingTarget) {
         const df=V3.sub(crane.swingTarget, crane.ballPos);
         crane.ballVel=[clamp(df[0]*8.5,-28,28), clamp(df[1]*8.5,-24,24), clamp(df[2]*8.5,-28,28)];
       } else {
-        crane.ballVel[1]-=19*dt; crane.ballVel=V3.scale(crane.ballVel,0.995);
+        crane.ballVel[1]-=19*dt;
+        const activeSwing = (Math.abs(ctrl.fwd) > 0.05 || Math.abs(ctrl.ballLat) > 0.05 || ctrl.smash > 0.5);
+        crane.ballVel=V3.scale(crane.ballVel, activeSwing ? 0.992 : 0.982);
         const jFx = Math.cos(crane.jibYaw), jFz = Math.sin(crane.jibYaw);
         if (Math.abs(ctrl.fwd) > 0.01) {
-          crane.ballVel[0] += jFx * ctrl.fwd * 24 * dt;
-          crane.ballVel[2] += jFz * ctrl.fwd * 24 * dt;
+          crane.ballVel[0] += jFx * ctrl.fwd * 28 * dt;
+          crane.ballVel[2] += jFz * ctrl.fwd * 28 * dt;
         }
         if (Math.abs(ctrl.ballLat) > 0.01) {
-          // Left (+ctrl.ballLat) swings ball perpendicular-left to jib forward
-          crane.ballVel[0] += jFz * ctrl.ballLat * 24 * dt;
-          crane.ballVel[2] -= jFx * ctrl.ballLat * 24 * dt;
+          crane.ballVel[0] += jFz * ctrl.ballLat * 26 * dt;
+          crane.ballVel[2] -= jFx * ctrl.ballLat * 26 * dt;
         }
         if (ctrl.smash > 0.5) {
-          crane.ballVel[0] += jFx * 28 * dt;
-          crane.ballVel[2] += jFz * 28 * dt;
+          // Smart aimed swing straight toward the building center!
+          const tx = -crane.ballPos[0], tz = -crane.ballPos[2];
+          const td = Math.hypot(tx, tz);
+          const sx = td > 0.5 ? tx / td : jFx, sz = td > 0.5 ? tz / td : jFz;
+          crane.ballVel[0] += sx * 36 * dt;
+          crane.ballVel[2] += sz * 36 * dt;
         }
       }
       crane.ballPos=V3.add(crane.ballPos,V3.scale(crane.ballVel,dt));
@@ -4029,7 +4068,7 @@
     dozer.pos=DOZER_SPAWN.pos.slice(); dozer.yaw=DOZER_SPAWN.yaw; dozer.vel=0; dozer.bladeY=0; dozer.active=false; dozer.trackPhase=0;
     excavator.pos=JCB_SPAWN.pos.slice(); excavator.bodyYaw=JCB_SPAWN.yaw; excavator.cabYaw=JCB_SPAWN.yaw; excavator.targetCabYaw=JCB_SPAWN.yaw;
     excavator.boomA=0.62; excavator.stickA=-1.12; excavator.bucketA=-0.45; excavator.strikeT=0; excavator.smashing=false; excavator.trackPhase=0;
-    breakerRig.pos=BREAKER_SPAWN.pos.slice(); breakerRig.yaw=BREAKER_SPAWN.yaw; breakerRig.boomA=0.56; breakerRig.strikeT=0; breakerRig.smashing=false; breakerRig.trackPhase=0;
+    breakerRig.pos=BREAKER_SPAWN.pos.slice(); breakerRig.yaw=BREAKER_SPAWN.yaw; breakerRig.boomA=0.82; breakerRig.stickA=-1.18; breakerRig.strikeT=0; breakerRig.smashing=false; breakerRig.trackPhase=0;
     cannonRig.pos=CANNON_SPAWN.pos.slice(); cannonRig.yaw=CANNON_SPAWN.yaw; cannonRig.pitch=0.24; cannonRig.recoil=0;
     c4Op.pos=[C4_SPAWN.pos[0], 0, C4_SPAWN.pos[2]]; c4Op.yaw=Math.PI;
     player.pos=[-1.8, 0, 23.6]; player.yaw=Math.PI; player.walkPhase=0; player.moving=false;
@@ -4608,18 +4647,19 @@
         drawB(xfPt(rP, rQ, [-0.15, 1.38, -0.52]), rQ, [0.46, 0.48, 0.36], [0.14,0.16,0.19], 0.72, 0.1);
         drawG(cylGeo, xfPt(rP, rQ, [-0.15, 2.22, -0.35]), rQ, [0.22, 0.24, 0.22], beaconOn?[1.0,0.62,0.08]:[0.45,0.22,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
       }
-      // Articulated boom + Sheet-3 DEMOLITION EMPIRE Hydraulic Breaker Attachment!
-      const jack = Math.sin(breakerRig.strikeT * 28.0) * Math.min(1, breakerRig.strikeT) * 0.28;
-      const shP = xfPt(rP, rQ, [0, 1.35, 0.65]);
-      const brkQ = Quat.mul(rQ, qRotX(Math.PI * 0.5 - breakerRig.boomA));
-      const brkMid = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*1.55, Math.cos(breakerRig.boomA)*1.55]);
-      const brkMount = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(1.68+jack), Math.cos(breakerRig.boomA)*(1.68+jack)]);
-      const brkBody = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(2.38+jack), Math.cos(breakerRig.boomA)*(2.38+jack)]);
-      const brkSleeve = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(3.02+jack), Math.cos(breakerRig.boomA)*(3.02+jack)]);
-      const chiselTip = xfPt(shP, rQ, [0, Math.sin(breakerRig.boomA)*(3.88+jack), Math.cos(breakerRig.boomA)*(3.88+jack)]);
-      drawCylLink(shP, brkMid, 0.20, machPaint([0.96,0.70,0.12]), 0.28, machMetal(0.48), TEX.paint);
+      // Articulated 2-joint boom + bending stick + downward-angled DEMOLITION EMPIRE Hydraulic Breaker!
+      const jack = Math.sin(breakerRig.strikeT * 28.0) * Math.min(1, breakerRig.strikeT) * 0.24;
+      const bp = getBreakerPose(jack + (breakerRig.smashing ? 0.18 : 0));
+      const { shP, elbow, headP, brkMount, brkBody, brkSleeve, chiselTip, hAng } = bp;
+      const brkQ = Quat.mul(rQ, qRotX(Math.PI * 0.5 - hAng));
+      const brkMid = V3.scale(V3.add(shP, elbow), 0.5);
+      drawCylLink(shP, elbow, 0.21, machPaint([0.96,0.70,0.12]), 0.28, machMetal(0.48), TEX.paint);
+      drawCylLink(elbow, headP, 0.17, machPaint([0.96,0.70,0.12]), 0.28, machMetal(0.48), TEX.paint);
+      drawHydraulic(xfPt(shP, rQ, [0, 0.42, 0.28]), V3.scale(V3.add(elbow, headP), 0.42), 0.07);
       const pinQ2 = Quat.mul(rQ, qRotZ(Math.PI * 0.5));
       drawPivotPin(shP, pinQ2, 0.16, 0.68);
+      drawPivotPin(elbow, pinQ2, 0.14, 0.58);
+      drawPivotPin(headP, pinQ2, 0.12, 0.52);
       // Dark-charcoal twin-pin mounting bracket + machined clevis pivot pins
       drawB(brkMount, brkQ, [0.68, 0.40, 0.64], [0.19,0.21,0.25], 0.42, 0.78, TEX.steel, 0.9);
       drawPivotPin(xfPt(brkMount, brkQ, [0, 0.14, 0.16]), pinQ2, 0.11, 0.78);
@@ -6229,13 +6269,13 @@
       excavator.pos = sp.pos.slice(); excavator.bodyYaw = sp.yaw; excavator.cabYaw = sp.yaw; excavator.targetCabYaw = sp.yaw;
       excavator.boomA = 0.62; excavator.stickA = -1.12; excavator.bucketA = -0.45; excavator.smashing = false;
     } else if (t === 'breaker') {
-      breakerRig.pos = sp.pos.slice(); breakerRig.yaw = sp.yaw; breakerRig.boomA = 0.56; breakerRig.smashing = false;
+      breakerRig.pos = sp.pos.slice(); breakerRig.yaw = sp.yaw; breakerRig.boomA = 0.82; breakerRig.stickA = -1.18; breakerRig.smashing = false;
     } else if (t === 'dozer') {
       dozer.pos = sp.pos.slice(); dozer.yaw = sp.yaw; dozer.vel = 0; dozer.bladeY = 0; dozer.active = false;
     } else if (t === 'c4') {
       c4Op.pos = sp.pos.slice(); c4Op.yaw = sp.yaw;
     } else if (t === 'ball') {
-      crane.jibYaw = CRANE_PARK_YAW; crane.targetYaw = CRANE_PARK_YAW; crane.cableLen = CRANE_PARK_CABLE;
+      crane.jibYaw = CRANE_PARK_YAW; crane.targetYaw = CRANE_PARK_YAW; crane.cableLen = CRANE_PARK_CABLE; crane.targetCable = null;
       crane.ballPos = [CRANE_PARK_TIP[0], CRANE_TIP_Y - CRANE_PARK_CABLE, CRANE_PARK_TIP[2]]; crane.ballVel = [0, 0, 0];
     }
     player.pos = findSafeExitPos(sp.exit[0], sp.exit[2], 'player');
@@ -6385,6 +6425,15 @@
     wrap.addEventListener('pointercancel', end);
     return outer;
   }
+  function mkAimCraneBtn() {
+    const b = document.createElement('button');
+    b.className = 'cbtn';
+    b.style.background = 'rgba(245,158,11,0.34)';
+    b.style.borderColor = '#fbbf24';
+    b.innerHTML = '🎯 AIM<span>SITE</span>';
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); userInteracted = true; aimCraneAtSite(); };
+    return b;
+  }
   function mkFireBtn() {
     const b = document.createElement('button');
     b.className = 'cbtn smash';
@@ -6411,7 +6460,7 @@
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'breaker') {
       L.appendChild(mkJoystick('turn', 'fwd', 'DRIVE RIG'));
-      addRow(R, [mkExitBtn()]);
+      addRow(R, [mkHoldBtn('↗','REACH','stick',1), mkHoldBtn('↙','BEND ↓','stick',-1), mkExitBtn()]);
       R.appendChild(mkJoystick('slew', 'boom', 'BOOM / AIM', '▲', '▼', '↺', '↻', 'fn'));
       addRow(R, [mkHoldBtn('🔨 CHIP', 'HOLD TO BREAK', 'smash', 1, 'smash')]);
       L.classList.add('show'); R.classList.add('show');
@@ -6427,10 +6476,10 @@
       addRow(R, [mkHoldBtn('🚜 RAM','PUSH WALL','smash',1,'smash')]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'ball') {
-      L.appendChild(mkJoystick('slew', 'fwd', 'SLEW / PUMP', '▲', '▼', '↺', '↻'));
-      addRow(R, [mkExitBtn()]);
-      R.appendChild(mkJoystick('ballLat', 'cable', 'CABLE / SWAY', '▲', '▼', '◀', '▶', 'fn'));
-      addRow(R, [mkHoldBtn('⚫ SWING','RELEASE','smash',1,'smash')]);
+      L.appendChild(mkJoystick('slew', 'fwd', 'BOOM / SWING', '▲', '▼', '↺', '↻'));
+      addRow(R, [mkAimCraneBtn(), mkHoldBtn('▲','UP','cable',1), mkHoldBtn('▼','DOWN','cable',-1), mkExitBtn()]);
+      R.appendChild(mkJoystick('ballLat', 'cable', 'UP/DN • SWAY', '▲', '▼', '◀', '▶', 'fn'));
+      addRow(R, [mkHoldBtn('⚫ SMASH','AIM AT SITE','smash',1,'smash')]);
       L.classList.add('show'); R.classList.add('show');
     } else if (mode === 'demo' && t === 'c4') {
       L.appendChild(mkJoystick('turn', 'fwd', 'WALK'));
@@ -6485,6 +6534,8 @@
     if (t !== 'onFoot') {
       sfx.cabDoor(true);
       if (t !== 'c4' && sfx.engineStart) sfx.engineStart();
+      if (t === 'ball') spawnPopup([CRANE_BASE[0], 6.5, CRANE_BASE[2]], 'TAP 🎯 AIM SITE!', '#fbbf24', 14);
+      if (t === 'breaker') spawnPopup([breakerRig.pos[0], 4.2, breakerRig.pos[2]], 'USE ↙ BEND ↓ FOR FLAT PILLARS', '#fbbf24', 13);
     }
     return true;
   }
