@@ -4499,10 +4499,10 @@
         drawB(xfPt(ecPos, cQ, [-0.74, 0.34, 0.72]), cQ, [0.08, 0.36, 0.20], [0.16,0.18,0.22], 0.22, 0.85);
         drawB(xfPt(ecPos, cQ, [-0.66, -0.22, 0.22]), cQ, [0.05, 0.22, 0.05], [0.84,0.88,0.92], 0.24, 0.9);
         drawG(cylGeo, xfPt(ecPos, cQ, [-0.36, 0.94, -0.58]), cQ, [0.22, 0.28, 0.22], beaconOn?[1.0,0.68,0.10]:[0.55,0.32,0.05], 0.18, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
-      }
-      // Twin front LED work headlights
-      for (const lx of [-0.42, 0.42]) {
-        drawB(xfPt(ecPos, cQ, [lx, 0.76, 1.02]), cQ, [0.26, 0.16, 0.14], [1.0,0.96,0.84], 0.12, 0.2, null, 1, 0,isNight?2.0:0.55);
+        // Twin front LED work headlights (hidden in FPV so they never block the windshield!)
+        for (const lx of [-0.42, 0.42]) {
+          drawB(xfPt(ecPos, cQ, [lx, 0.76, 1.02]), cQ, [0.26, 0.16, 0.14], [1.0,0.96,0.84], 0.12, 0.2, null, 1, 0,isNight?2.0:0.55);
+        }
       }
 
       // Articulated 3-stage Hydraulic Boom -> Stick -> Hydraulic Hoses -> Weathered 5-Tooth Dark-Steel Bucket
