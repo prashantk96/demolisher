@@ -33,7 +33,7 @@ class PlayerProgress {
     Set<String>? unlockedSkins,
     Set<String>? claimedDailyIds,
     Set<String>? adUnlockedItems,
-  }) : unlockedMachines = unlockedMachines ?? {MachineType.excavator.name},
+  }) : unlockedMachines = unlockedMachines ?? {MachineType.excavator.name, MachineType.miniExcavator.name},
        upgradeLevels = upgradeLevels ?? {},
        missionStars = missionStars ?? {},
        recycledInventory = recycledInventory ?? {},

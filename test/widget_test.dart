@@ -157,14 +157,51 @@ void main() {
   });
 
   group('AAA Career, Skins, Challenges & Backward Compat', () {
-    test('CareerCatalog progresses across 7 stages and bounds progressToNext', () {
+    test('CareerCatalog progresses across 7 stages and Lv.1-50 curve', () {
       expect(CareerCatalog.stages.length, 7);
       expect(CareerCatalog.stageForXp(0).level, 1);
-      expect(CareerCatalog.stageForXp(400).level, 2);
-      expect(CareerCatalog.stageForXp(20000).level, 7);
-      expect(CareerCatalog.nextStageForXp(20000), isNull);
-      expect(CareerCatalog.progressToNext(20000), 1.0);
-      expect(CareerCatalog.progressToNext(200), closeTo(0.5, 0.01));
+      expect(CareerCatalog.stageForXp(1800).level, 5);
+      expect(CareerCatalog.stageForXp(10725).level, 12);
+      expect(CareerCatalog.stageForXp(200000).level, 50);
+      expect(CareerCatalog.nextStageForXp(200000), isNull);
+      expect(CareerCatalog.progressToNext(200000), 1.0);
+      expect(CareerCatalog.playerLevelForXp(0), 1);
+      expect(CareerCatalog.playerLevelForXp(1800), 5);
+      expect(CareerCatalog.playerLevelForXp(10725), 12);
+      expect(CareerCatalog.playerLevelForXp(29925), 20);
+      expect(CareerCatalog.playerLevelForXp(91800), 35);
+      expect(CareerCatalog.playerLevelForXp(187425), 50);
+      expect(CareerCatalog.milestoneBlueprintsBetween(1, 5), 2);
+      expect(CareerCatalog.milestoneBlueprintsBetween(4, 20), 8);
+    });
+
+    test('Recommended reward economy and Lv.1-50 machine unlocks match spec', () {
+      final repo = MissionRepository();
+      expect(repo.byWorld('suburb').first.contractValue, 500);
+      expect(repo.byWorld('urban').first.contractValue, 1500);
+      expect(repo.byWorld('industrial').first.contractValue, 4000);
+      expect(repo.byWorld('mega').first.contractValue, 15000);
+      expect(repo.byWorld('suburb').first.bonusReward, 250); // +50%
+
+      const rec = RecyclingService();
+      expect(rec.recyclingBonusPct(1), 10);
+      expect(rec.recyclingBonusPct(3), 20);
+      expect(rec.recyclingBonusPct(5), 30);
+
+      final core = MachineCatalog.coreMilestones;
+      expect(core.length, 6);
+      expect(core[0].unlockLevel, 1);
+      expect(core[0].unlockCost, 0);
+      expect(core[1].unlockLevel, 5);
+      expect(core[1].unlockCost, 5000);
+      expect(core[2].unlockLevel, 12);
+      expect(core[2].unlockCost, 18000);
+      expect(core[3].unlockLevel, 20);
+      expect(core[3].unlockCost, 45000);
+      expect(core[4].unlockLevel, 35);
+      expect(core[4].unlockCost, 120000);
+      expect(core[5].unlockLevel, 50);
+      expect(core[5].unlockCost, 300000);
     });
 
     test('PlayerProgress JSON supports new AAA fields and legacy saves missing them', () {
@@ -200,7 +237,7 @@ void main() {
       expect(restored.claimedDailyIds.contains('daily_clear_2026-12-30'), isTrue);
     });
 
-    test('EmpireController grants XP/BP/parts, rank-up, skins, yard income, daily challenges & settings', () async {
+    test('EmpireController applies +50%/+25%/+10% bonuses, blueprint milestones, and level-gating', () async {
       final storage = LocalStorageService();
       await storage.init(useMemoryOnly: true);
       final progressRepo = ProgressRepository(storage);
@@ -223,6 +260,10 @@ void main() {
       expect(progressRepo.shakeIntensity, closeTo(0.45, 0.001));
       expect(progressRepo.targetFps, 30);
 
+      // Level-gating prevents buying Hydraulic Breaker before Lv.5 even with cash
+      ctrl.progress.cash = 10000;
+      expect(ctrl.buyMachine(MachineType.hydraulicBreaker), isFalse);
+
       // Incomplete attempt still gives meaningful progress
       final failRes = MissionResultData(
         mission: missionRepo.allMissions.first,
@@ -238,7 +279,7 @@ void main() {
       expect(ctrl.lastXpEarned, greaterThan(0));
       expect(ctrl.lastPartsEarned, 1);
 
-      // Strong 3-star finish ranks up from Lv.1 to Lv.2
+      // 3-star house contract awards 500 base + 250 perfect (+50%) + 50 recycle (+10%) = 800
       final winRes = MissionResultData(
         mission: missionRepo.allMissions.first,
         destructionPct: 96,
@@ -248,12 +289,20 @@ void main() {
         protectedIntact: true,
         elapsedSeconds: 45,
       );
-      ctrl.applyMissionResult(winRes, combo: 6, score: 5400);
-      expect(ctrl.lastRankedUp, isTrue);
-      expect(ctrl.careerStage.level, greaterThanOrEqualTo(2));
-      expect(ctrl.lastBlueprintsEarned, 2);
+      final earnedHouse = ctrl.applyMissionResult(winRes, combo: 6, score: 5400);
+      expect(ctrl.lastBaseReward, 500);
+      expect(ctrl.lastPerfectBonus, 250);
+      expect(ctrl.lastRecyclingBonus, 50);
+      expect(earnedHouse, 800);
+      expect(ctrl.lastLeveledUp, isTrue);
       expect(ctrl.progress.unlockedAchievements.contains('chain_master'), isTrue);
       expect(ctrl.progress.unlockedAchievements.contains('score_legend'), isTrue);
+
+      // Reach Lv.5 and verify Hydraulic Breaker unlocks for purchase at 5,000 coins
+      ctrl.progress.xp = CareerCatalog.totalXpForLevel(5);
+      ctrl.progress.cash = 6000;
+      expect(ctrl.canBuyMachine(MachineType.hydraulicBreaker), isTrue);
+      expect(ctrl.buyMachine(MachineType.hydraulicBreaker), isTrue);
 
       // Passive yard income claims once per day
       expect(ctrl.canClaimYardIncome, isTrue);

@@ -51,14 +51,37 @@ class EmpireController extends GetxController {
   final Rx<GraphicsQuality> graphicsQuality = GraphicsQuality.high.obs;
 
   // Last completed mission reward breakdown (for celebratory results UI)
+  int lastBaseReward = 0;
+  int lastPerfectBonus = 0;
+  int lastPrecisionBonus = 0;
+  int lastRecyclingBonus = 0;
+  int lastRecyclingBonusPct = 10;
   int lastXpEarned = 0;
   int lastBlueprintsEarned = 0;
   int lastPartsEarned = 0;
+  int lastNewLevel = 1;
+  bool lastLeveledUp = false;
   bool lastRankedUp = false;
+  List<String> lastUnlockedMachineNames = const [];
 
+  int get playerLevel => CareerCatalog.playerLevelForXp(progress.xp);
+  double get levelProgress => CareerCatalog.levelProgressForXp(progress.xp);
+  int get nextLevelXp => CareerCatalog.totalXpForLevel(playerLevel + 1);
+  int get recyclingBonusPct => recycling.recyclingBonusPct(progress.recyclingFacilityLevel);
   CareerStage get careerStage => CareerCatalog.stageForXp(progress.xp);
   CareerStage? get nextCareerStage => CareerCatalog.nextStageForXp(progress.xp);
   double get careerProgress => CareerCatalog.progressToNext(progress.xp);
+
+  /// Next locked milestone machine the player is working toward (by level).
+  MachineSpec? get nextMilestoneMachine {
+    final curLvl = playerLevel;
+    for (final m in MachineCatalog.coreMilestones) {
+      if (!progress.isMachineUnlocked(m.type) || curLvl < m.unlockLevel) {
+        return m;
+      }
+    }
+    return null;
+  }
 
   @override
   void onInit() {
@@ -117,16 +140,23 @@ class EmpireController extends GetxController {
     await progressRepo.setGraphicsPreset(q.name);
   }
 
+  bool canBuyMachine(MachineType type) {
+    if (progress.isMachineUnlocked(type)) return false;
+    final spec = MachineCatalog.byType(type);
+    return playerLevel >= spec.unlockLevel && progress.cash >= spec.unlockCost;
+  }
+
   bool buyMachine(MachineType type) {
     if (progress.isMachineUnlocked(type)) return false;
     final spec = MachineCatalog.byType(type);
+    if (playerLevel < spec.unlockLevel) return false;
     if (progress.cash < spec.unlockCost) return false;
     progress.cash -= spec.unlockCost;
     progress.unlockedMachines.add(type.name);
     progress.selectedMachine = type;
     _checkAchievements();
     _commit();
-    analytics.logEvent('machine_purchased', {'machine': type.name});
+    analytics.logEvent('machine_purchased', {'machine': type.name, 'cost': spec.unlockCost});
     return true;
   }
 
@@ -164,10 +194,18 @@ class EmpireController extends GetxController {
     int score = 0,
   }) {
     final mission = result.mission;
+    lastBaseReward = 0;
+    lastPerfectBonus = 0;
+    lastPrecisionBonus = 0;
+    lastRecyclingBonus = 0;
+    lastRecyclingBonusPct = recyclingBonusPct;
     lastXpEarned = 0;
     lastBlueprintsEarned = 0;
     lastPartsEarned = 0;
+    lastNewLevel = playerLevel;
+    lastLeveledUp = false;
     lastRankedUp = false;
+    lastUnlockedMachineNames = const [];
 
     if (mission.type == MissionType.sandbox) {
       progress.totalBlocksDestroyed += result.blocksDestroyed;
@@ -177,12 +215,28 @@ class EmpireController extends GetxController {
       return 0;
     }
 
+    final prevLevel = playerLevel;
     final prevStage = careerStage.level;
     var earned = 0;
     if (result.stars > 0) {
-      final starBonus = (result.stars == 3) ? mission.bonusReward : (result.stars == 2 ? (mission.bonusReward ~/ 2) : 0);
+      lastBaseReward = mission.contractValue;
+      // Perfect demolition: +50% bonus (3★)
+      if (result.stars == 3) {
+        lastPerfectBonus = (lastBaseReward * 0.50).round();
+      }
+      // Precision challenge: +25% bonus
+      final isPrecision = mission.type == MissionType.precisionDemolition ||
+          (mission.type == MissionType.protectNeighbor && result.protectedIntact) ||
+          mission.type == MissionType.selectiveWall;
+      if (isPrecision && result.protectedIntact) {
+        lastPrecisionBonus = (lastBaseReward * 0.25).round();
+      }
+      // Material recycling bonus: +10% (Lv.1) .. +30% (Lv.5)
+      if (result.collectedMaterials.isNotEmpty) {
+        lastRecyclingBonus = (lastBaseReward * lastRecyclingBonusPct / 100.0).round();
+      }
       final rankBoost = 1.0 + careerStage.incomeBonusPct / 100.0;
-      earned = ((mission.contractValue + starBonus) * rankBoost).round();
+      earned = ((lastBaseReward + lastPerfectBonus + lastPrecisionBonus + lastRecyclingBonus) * rankBoost).round();
       if (doubleReward) earned *= 2;
       progress.cash += earned;
       progress.totalContractsCompleted++;
@@ -190,21 +244,46 @@ class EmpireController extends GetxController {
       if (result.stars > prevStars) {
         progress.missionStars[mission.id] = result.stars;
       }
-      lastXpEarned = 140 + result.stars * 90 + (mission.difficulty * 35) + (combo >= 3 ? combo * 18 : 0);
-      lastBlueprintsEarned = result.stars >= 3 ? 2 : (result.stars == 2 ? 1 : 0);
+      final tierXpScale = switch (mission.worldId) {
+        'suburb' => 1.0,
+        'urban' => 1.45,
+        'industrial' || 'mountain' => 2.1,
+        'mega' || 'disaster' => 3.4,
+        _ => 1.0,
+      };
+      lastXpEarned = ((280 + result.stars * 120 + mission.difficulty * 45) * tierXpScale).round() +
+          (combo >= 3 ? combo * 22 : 0);
       lastPartsEarned = 2 + result.stars * 2;
     } else {
       // Meaningful progress even on incomplete attempts!
-      lastXpEarned = 40 + (result.destructionPct ~/ 2);
+      lastXpEarned = 60 + result.destructionPct;
       lastPartsEarned = 1;
-      earned = (result.destructionPct * 3);
+      earned = (mission.contractValue * 0.12 * (result.destructionPct / 100.0)).round().clamp(40, 2500);
+      lastBaseReward = earned;
       progress.cash += earned;
     }
 
     progress.xp += lastXpEarned;
+    final newLevel = playerLevel;
+    lastNewLevel = newLevel;
+    lastLeveledUp = newLevel > prevLevel;
+    lastRankedUp = careerStage.level > prevStage;
+
+    // Career milestones award Machine Blueprints!
+    final milestoneBps = CareerCatalog.milestoneBlueprintsBetween(prevLevel, newLevel);
+    final stageBp = lastRankedUp ? 1 : 0;
+    final starBp = result.stars >= 3 ? 1 : 0;
+    lastBlueprintsEarned = milestoneBps + stageBp + starBp;
+
+    if (lastLeveledUp) {
+      lastUnlockedMachineNames = MachineCatalog.all
+          .where((m) => m.unlockLevel > prevLevel && m.unlockLevel <= newLevel)
+          .map((m) => m.shortName)
+          .toList(growable: false);
+    }
+
     progress.blueprints += lastBlueprintsEarned;
     progress.upgradeParts += lastPartsEarned;
-    lastRankedUp = careerStage.level > prevStage;
 
     result.collectedMaterials.forEach((mat, qty) {
       progress.addMaterialUnits(mat, qty);
@@ -223,6 +302,7 @@ class EmpireController extends GetxController {
       'pct': result.destructionPct,
       'score': score,
       'xp': lastXpEarned,
+      'level': newLevel,
     });
     return earned;
   }

@@ -168,8 +168,21 @@ class MissionRepository {
             : (3 + (i % 3) + (world.index ~/ 2)).clamp(3, 6);
         final rooms = (2 + (i % 2) + (world.index >= 1 ? 1 : 0)).clamp(2, 4);
         final mat = mats[i % mats.length];
-        final value = 650 + world.index * 950 + i * 180 + floors * 140;
-        final bonus = (value * 0.35).round();
+        // Recommended reward economy:
+        // Small house (suburb): 500 | Apartment (urban): 1,500 |
+        // Industrial / mountain: 4,000 | Skyscraper / mega / disaster: 15,000
+        final baseByWorld = switch (world.id) {
+          'suburb' => 500,
+          'urban' => 1500,
+          'industrial' => 4000,
+          'mountain' => 4000,
+          'mega' => 15000,
+          'disaster' => 15000,
+          _ => 500,
+        };
+        final stepScale = (baseByWorld * 0.045 * i).round();
+        final value = baseByWorld + stepScale;
+        final bonus = (value * 0.50).round(); // +50% perfect demolition bonus
         final target = switch (type) {
           MissionType.partialDemolition => 68,
           MissionType.selectiveWall => 58,

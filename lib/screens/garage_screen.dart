@@ -4,6 +4,7 @@ import '../controllers/empire_controller.dart';
 import '../core/theme.dart';
 import '../models/career_model.dart';
 import '../models/machine_model.dart';
+import '../widgets/engagement_loop_bar.dart';
 
 class GarageScreen extends StatefulWidget {
   const GarageScreen({super.key});
@@ -46,13 +47,21 @@ class _GarageScreenState extends State<GarageScreen> {
           ),
         ],
       ),
-      body: Row(
+      body: Column(
         children: [
-          // Left list: 12 heavy machines
+          const Padding(
+            padding: EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: EngagementLoopBar(activeStep: 3, compact: true),
+          ),
+          Expanded(
+            child: Row(
+        children: [
+          // Left list: 14 heavy machines (6 core Lv.1-50 milestones + supporting fleet)
           SizedBox(
-            width: 260,
+            width: 268,
             child: Obx(() {
               final p = c.progress;
+              final curLvl = c.playerLevel;
               return ListView.builder(
                 padding: const EdgeInsets.all(10),
                 itemCount: MachineCatalog.all.length,
@@ -61,6 +70,7 @@ class _GarageScreenState extends State<GarageScreen> {
                   final owned = p.isMachineUnlocked(m.type);
                   final active = p.selectedMachine == m.type;
                   final sel = m.type == _inspected;
+                  final lvlLocked = !owned && curLvl < m.unlockLevel;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 7),
                     child: InkWell(
@@ -71,7 +81,11 @@ class _GarageScreenState extends State<GarageScreen> {
                         decoration: BoxDecoration(
                           color: sel ? EmpireColors.surfaceElevated : EmpireColors.surface,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: sel ? EmpireColors.accent : EmpireColors.border),
+                          border: Border.all(
+                            color: sel
+                                ? EmpireColors.accent
+                                : (m.isCoreMilestone ? EmpireColors.accent.withValues(alpha: 0.35) : EmpireColors.border),
+                          ),
                         ),
                         child: Row(
                           children: [
@@ -79,17 +93,46 @@ class _GarageScreenState extends State<GarageScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(m.shortName, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                                  Text(m.role, style: const TextStyle(fontSize: 10, color: EmpireColors.textSecondary)),
+                                  Row(
+                                    children: [
+                                      if (m.isCoreMilestone)
+                                        Container(
+                                          margin: const EdgeInsets.only(right: 5),
+                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                          decoration: BoxDecoration(
+                                            color: EmpireColors.accent.withValues(alpha: 0.22),
+                                            borderRadius: BorderRadius.circular(4),
+                                          ),
+                                          child: Text(
+                                            'LV.${m.unlockLevel}',
+                                            style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w900, color: EmpireColors.accentBright),
+                                          ),
+                                        ),
+                                      Flexible(
+                                        child: Text(
+                                          m.shortName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(m.role, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: EmpireColors.textSecondary)),
                                 ],
                               ),
                             ),
+                            const SizedBox(width: 4),
                             if (active)
-                              const Text('ACTIVE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: EmpireColors.accent))
+                              const Text('ACTIVE', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: EmpireColors.accent))
                             else if (owned)
-                              const Text('OWNED', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: EmpireColors.success))
+                              const Text('OWNED', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: EmpireColors.success))
+                            else if (lvlLocked)
+                              Text('LV.${m.unlockLevel}', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: EmpireColors.textMuted))
+                            else if (m.unlockCost == 0)
+                              const Text('FREE', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: EmpireColors.success))
                             else
-                              Text('\$${m.unlockCost}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: EmpireColors.textSecondary)),
+                              Text('\$${m.unlockCost}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: EmpireColors.textSecondary)),
                           ],
                         ),
                       ),
@@ -105,13 +148,14 @@ class _GarageScreenState extends State<GarageScreen> {
           Expanded(
             child: Obx(() {
               final owned = c.progress.isMachineUnlocked(_inspected);
+              final lvlOk = c.playerLevel >= spec.unlockLevel;
               return SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      height: 112,
+                      height: 118,
                       width: double.infinity,
                       margin: const EdgeInsets.only(bottom: 12),
                       decoration: BoxDecoration(
@@ -153,9 +197,9 @@ class _GarageScreenState extends State<GarageScreen> {
                                       ),
                                     ),
                                     const SizedBox(width: 6),
-                                    const Text(
-                                      'Visible 3D trim & sheen upgrade',
-                                      style: TextStyle(fontSize: 9.5, color: EmpireColors.textSecondary),
+                                    Text(
+                                      'Unlocks Lv.${spec.unlockLevel} · ${spec.unlockCost == 0 ? 'FREE' : '\$${spec.unlockCost}'}',
+                                      style: const TextStyle(fontSize: 9.5, color: EmpireColors.textSecondary, fontWeight: FontWeight.w700),
                                     ),
                                   ],
                                 ),
@@ -176,10 +220,14 @@ class _GarageScreenState extends State<GarageScreen> {
                             padding: const EdgeInsets.only(right: 12),
                             child: !owned
                                 ? ElevatedButton(
-                                    onPressed: c.progress.cash >= spec.unlockCost
+                                    onPressed: c.canBuyMachine(_inspected)
                                         ? () => c.buyMachine(_inspected)
                                         : null,
-                                    child: Text('BUY \$${spec.unlockCost}'),
+                                    child: Text(
+                                      !lvlOk
+                                          ? 'LV.${spec.unlockLevel} REQ'
+                                          : (spec.unlockCost == 0 ? 'CLAIM FREE' : 'BUY \$${spec.unlockCost}'),
+                                    ),
                                   )
                                 : (c.progress.selectedMachine != _inspected && spec.isPlayableInArena)
                                     ? ElevatedButton(
@@ -383,6 +431,9 @@ class _GarageScreenState extends State<GarageScreen> {
                 ),
               );
             }),
+          ),
+        ],
+      ),
           ),
         ],
       ),

@@ -6,8 +6,13 @@ class RecyclingService {
 
   static const int maxFacilityLevel = 5;
 
-  /// Each facility level adds +18% resale value to all recycled materials.
-  double priceMultiplier(int facilityLevel) => 1.0 + (facilityLevel - 1) * 0.18;
+  /// Contract recycling bonus percentage: +10% at Lv.1 up to +30% at Lv.5.
+  int recyclingBonusPct(int facilityLevel) =>
+      (10 + (facilityLevel.clamp(1, maxFacilityLevel) - 1) * 5);
+
+  /// Resale multiplier aligned to the +10%..+30% material recycling bonus.
+  double priceMultiplier(int facilityLevel) =>
+      1.0 + recyclingBonusPct(facilityLevel) / 100.0;
 
   int unitSalePrice(MaterialType type, int facilityLevel) {
     final base = MaterialCatalog.of(type).recycleValuePerUnit;

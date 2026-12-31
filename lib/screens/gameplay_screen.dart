@@ -12,6 +12,7 @@ import '../models/machine_model.dart';
 import '../models/material_type.dart' as gm;
 import '../models/mission_model.dart';
 import '../widgets/celebration_overlay.dart';
+import '../widgets/engagement_loop_bar.dart';
 
 /// Full-screen 3D WebGL GameplayScreen backed by our offline hardware-accelerated
 /// 3D engine (with live bidirectional EmpireBridge to GetX/Hive), plus an
@@ -743,9 +744,9 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                               }),
                             ),
                             const SizedBox(height: 10),
-                            if (_ctrl.lastRankedUp)
+                            if (_ctrl.lastLeveledUp || _ctrl.lastRankedUp)
                               Container(
-                                margin: const EdgeInsets.only(bottom: 8),
+                                margin: const EdgeInsets.only(bottom: 6),
                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                                 decoration: BoxDecoration(
                                   gradient: const LinearGradient(
@@ -754,8 +755,19 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
-                                  'RANK UP: ${_ctrl.careerStage.title.toUpperCase()}!',
+                                  _ctrl.lastRankedUp
+                                      ? 'LEVEL ${_ctrl.lastNewLevel} • ${_ctrl.careerStage.title.toUpperCase()}!'
+                                      : 'LEVEL UP! NOW LV.${_ctrl.lastNewLevel}',
                                   style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Color(0xFF1A1205), letterSpacing: 0.6),
+                                ),
+                              ),
+                            if (_ctrl.lastUnlockedMachineNames.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Text(
+                                  'GARAGE UNLOCKED: ${_ctrl.lastUnlockedMachineNames.join(', ').toUpperCase()}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: EmpireColors.info, letterSpacing: 0.5),
                                 ),
                               ),
                             TweenAnimationBuilder<double>(
@@ -764,8 +776,8 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                               curve: Curves.easeOutCubic,
                               builder: (_, val, _) => Text(
                                 _result!.stars > 0
-                                    ? '+\$${val.round()} EARNED'
-                                    : 'Earned \$${val.round()}',
+                                    ? '+\$${val.round()} COINS EARNED'
+                                    : 'Earned \$${val.round()} coins',
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
@@ -776,14 +788,21 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                             ),
                             const SizedBox(height: 8),
                             Wrap(
-                              spacing: 8,
-                              runSpacing: 6,
+                              spacing: 6,
+                              runSpacing: 5,
                               alignment: WrapAlignment.center,
                               children: [
+                                if (_ctrl.lastBaseReward > 0)
+                                  _ResultStatChip(label: 'BASE', value: '\$${_ctrl.lastBaseReward}', color: EmpireColors.textPrimary),
+                                if (_ctrl.lastPerfectBonus > 0)
+                                  _ResultStatChip(label: 'PERFECT +50%', value: '+\$${_ctrl.lastPerfectBonus}', color: const Color(0xFFFDE68A)),
+                                if (_ctrl.lastPrecisionBonus > 0)
+                                  _ResultStatChip(label: 'PRECISION +25%', value: '+\$${_ctrl.lastPrecisionBonus}', color: EmpireColors.info),
+                                if (_ctrl.lastRecyclingBonus > 0)
+                                  _ResultStatChip(label: 'RECYCLE +${_ctrl.lastRecyclingBonusPct}%', value: '+\$${_ctrl.lastRecyclingBonus}', color: EmpireColors.success),
                                 if (_missionScore > 0)
                                   _ResultStatChip(label: 'SCORE', value: '$_missionScore', color: const Color(0xFFFDE68A)),
                                 _ResultStatChip(label: 'CLEARED', value: '${_result!.destructionPct}%', color: EmpireColors.accentBright),
-                                _ResultStatChip(label: 'BLOCKS', value: '${_result!.blocksDestroyed}', color: EmpireColors.info),
                                 if (_bestCombo >= 3)
                                   _ResultStatChip(label: 'MAX CHAIN', value: '×$_bestCombo', color: const Color(0xFFFB7185)),
                                 if (_ctrl.lastXpEarned > 0)
@@ -794,6 +813,8 @@ class _GameplayScreenState extends State<GameplayScreen> with WidgetsBindingObse
                                   _ResultStatChip(label: 'BP', value: '+${_ctrl.lastBlueprintsEarned}', color: EmpireColors.info),
                               ],
                             ),
+                            const SizedBox(height: 8),
+                            const EngagementLoopBar(activeStep: 2, compact: true),
                             if (_result!.stars > 0)
                               Container(
                                 margin: const EdgeInsets.only(top: 10),

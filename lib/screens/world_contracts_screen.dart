@@ -56,9 +56,23 @@ class _WorldContractsScreenState extends State<WorldContractsScreen> {
                       ),
                     ),
                     const Spacer(),
-                    Text(
-                      '\$${m.contractValue} (+ \$${m.bonusReward} bonus)',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: EmpireColors.success),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '\$${m.contractValue} base  •  +\$${m.bonusReward} (+50% Perfect)',
+                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: EmpireColors.success),
+                        ),
+                        Text(
+                          (m.type == MissionType.precisionDemolition ||
+                                  m.type == MissionType.protectNeighbor ||
+                                  m.type == MissionType.selectiveWall)
+                              ? '+25% Precision  •  +10–30% Recycling'
+                              : '+10–30% Recycling  •  XP & Blueprints',
+                          style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: EmpireColors.accentBright),
+                        ),
+                      ],
                     ),
                     const SizedBox(width: 8),
                     IconButton(

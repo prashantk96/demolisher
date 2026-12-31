@@ -54,7 +54,7 @@ class RecyclingScreen extends StatelessWidget {
                               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
                             ),
                             Text(
-                              'Resale multiplier: ${(c.recycling.priceMultiplier(lvl) * 100).round()}%  •  Total inventory value: \$$totalVal',
+                              'Material recycling bonus: +${c.recycling.recyclingBonusPct(lvl)}%  •  Inventory value: \$$totalVal',
                               style: const TextStyle(fontSize: 12, color: EmpireColors.textSecondary),
                             ),
                           ],

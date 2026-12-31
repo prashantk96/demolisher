@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import '../controllers/empire_controller.dart';
 import '../core/theme.dart';
 import '../models/world_model.dart';
+import '../widgets/engagement_loop_bar.dart';
 import 'gameplay_screen.dart';
 import 'garage_screen.dart';
 import 'meta_screens.dart';
@@ -59,119 +60,136 @@ class MainMenuScreen extends StatelessWidget {
 
               // Career Rank & Equipment Yard Status Bar
               Obx(() {
+                final lvl = c.playerLevel;
                 final stage = c.careerStage;
-                final next = c.nextCareerStage;
-                final pct = c.careerProgress;
+                final pct = c.levelProgress;
+                final nextXp = c.nextLevelXp;
+                final nextMach = c.nextMilestoneMachine;
                 final canClaim = c.canClaimYardIncome;
                 final income = c.dailyYardIncome;
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: EmpireColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: EmpireColors.accent.withValues(alpha: 0.35)),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: EmpireColors.accent.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: Text(
-                          'LV.${stage.level}',
-                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: EmpireColors.accentBright),
-                        ),
+                return Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: EmpireColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: EmpireColors.accent.withValues(alpha: 0.35)),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: EmpireColors.accent.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Text(
+                              'LV.$lvl',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: EmpireColors.accentBright),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  stage.title.toUpperCase(),
-                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                                Row(
+                                  children: [
+                                    Text(
+                                      stage.title.toUpperCase(),
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.5),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    if (nextMach != null)
+                                      Flexible(
+                                        child: Text(
+                                          '• NEXT: ${nextMach.shortName} (Lv.${nextMach.unlockLevel} · \$${nextMach.unlockCost})',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 10, color: EmpireColors.accentBright, fontWeight: FontWeight.w700),
+                                        ),
+                                      )
+                                    else
+                                      Flexible(
+                                        child: Text(
+                                          '• ${stage.yardLabel}',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 10, color: EmpireColors.textSecondary),
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: Text(
-                                    '• ${stage.yardLabel}',
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 10, color: EmpireColors.textSecondary),
-                                  ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(4),
+                                        child: LinearProgressIndicator(
+                                          value: pct,
+                                          minHeight: 5,
+                                          backgroundColor: EmpireColors.surfaceElevated,
+                                          color: EmpireColors.accent,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '${c.progress.xp}/$nextXp XP',
+                                      style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: EmpireColors.textSecondary),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: LinearProgressIndicator(
-                                      value: pct,
-                                      minHeight: 5,
-                                      backgroundColor: EmpireColors.surfaceElevated,
-                                      color: EmpireColors.accent,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  next != null ? '${c.progress.xp}/${next.minXp} XP' : '${c.progress.xp} XP (MAX)',
-                                  style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: EmpireColors.textSecondary),
-                                ),
-                              ],
+                          ),
+                          const SizedBox(width: 10),
+                          _ResourceChip(
+                            icon: Icons.architecture_rounded,
+                            value: '${c.progress.blueprints} BP',
+                            color: EmpireColors.info,
+                          ),
+                          const SizedBox(width: 6),
+                          _ResourceChip(
+                            icon: Icons.build_rounded,
+                            value: '${c.progress.upgradeParts}',
+                            color: EmpireColors.accentBright,
+                          ),
+                          if (canClaim) ...[
+                            const SizedBox(width: 8),
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                final paid = c.claimYardIncome();
+                                if (paid > 0) {
+                                  Get.snackbar(
+                                    'Yard Income Collected',
+                                    '+\$$paid business revenue from ${stage.yardLabel}!',
+                                    snackPosition: SnackPosition.TOP,
+                                    backgroundColor: const Color(0xEE1A202B),
+                                    colorText: Colors.white,
+                                  );
+                                }
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: EmpireColors.success,
+                                foregroundColor: const Color(0xFF0A1410),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                minimumSize: const Size(0, 30),
+                              ),
+                              icon: const Icon(Icons.payments_rounded, size: 14),
+                              label: Text('CLAIM +\$$income', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
                             ),
                           ],
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      _ResourceChip(
-                        icon: Icons.architecture_rounded,
-                        value: '${c.progress.blueprints} BP',
-                        color: EmpireColors.info,
-                      ),
-                      const SizedBox(width: 6),
-                      _ResourceChip(
-                        icon: Icons.build_rounded,
-                        value: '${c.progress.upgradeParts}',
-                        color: EmpireColors.accentBright,
-                      ),
-                      if (canClaim) ...[
-                        const SizedBox(width: 8),
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            final paid = c.claimYardIncome();
-                            if (paid > 0) {
-                              Get.snackbar(
-                                'Yard Income Collected',
-                                '+\$$paid business revenue from ${stage.yardLabel}!',
-                                snackPosition: SnackPosition.TOP,
-                                backgroundColor: const Color(0xEE1A202B),
-                                colorText: Colors.white,
-                              );
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: EmpireColors.success,
-                            foregroundColor: const Color(0xFF0A1410),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            minimumSize: const Size(0, 30),
-                          ),
-                          icon: const Icon(Icons.payments_rounded, size: 14),
-                          label: Text('CLAIM +\$$income', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 6),
+                    const EngagementLoopBar(activeStep: 0),
+                  ],
                 );
               }),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
 
               // Main Landscape Grid
               Expanded(
@@ -300,7 +318,7 @@ class MainMenuScreen extends StatelessWidget {
                           _MenuTile(
                             icon: Icons.precision_manufacturing_rounded,
                             title: 'Garage',
-                            subtitle: '12 Machines & Upgrades',
+                            subtitle: '14 Machines & Upgrades',
                             onTap: () => Get.to(() => const GarageScreen()),
                           ),
                           _MenuTile(
