@@ -6146,6 +6146,7 @@
   }
   canvas.addEventListener('pointerup', endPt);
   canvas.addEventListener('pointercancel', endPt);
+  canvas.addEventListener('lostpointercapture', endPt);
   canvas.addEventListener('wheel', e => {
     e.preventDefault(); userInteracted=true;
     if (followMode && !fpvMode && !orbitMode && mode === 'demo') {
@@ -6473,16 +6474,68 @@
     fb.classList.toggle('alt', fpvMode);
     fb.textContent = fpvMode ? '🎥 3rd' : '👁 FPV';
   }
+  const inputResets = new Set();
+  function resetAllInputs() {
+    inputResets.forEach(fn => { try { fn(); } catch (_) {} });
+    Object.keys(ctrl).forEach(k => ctrl[k] = 0);
+    pts.clear(); pinchDist0 = 0; isOrbit = false; toolDown = false;
+    wasMultiTouch = false; swipeStart = null; swipeSteerMoved = false;
+    crane.dragging = false; dozer.active = false;
+  }
+  window.addEventListener('blur', resetAllInputs);
+  window.addEventListener('pagehide', resetAllInputs);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetAllInputs(); });
+  // Ultimate Android WebView safety net: when literally zero fingers remain on screen, release any stuck control!
+  const onAllTouchEnd = (e) => {
+    if (e.touches && e.touches.length === 0) {
+      inputResets.forEach(fn => { try { fn(); } catch (_) {} });
+    }
+  };
+  window.addEventListener('touchend', onAllTouchEnd, { passive: true });
+  window.addEventListener('touchcancel', onAllTouchEnd, { passive: true });
+
   function mkHoldBtn(label, sub, key, val, extraCls='') {
     const b = document.createElement('button');
     b.className = 'cbtn' + (extraCls ? ' ' + extraCls : '');
     b.innerHTML = `${label}${sub ? `<span>${sub}</span>` : ''}`;
-    const down = (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); userInteracted = true; ctrl[key] = val; b.classList.add('held'); };
-    const up   = (e) => { e.preventDefault(); e.stopPropagation(); if (ctrl[key] === val) ctrl[key] = 0; b.classList.remove('held'); };
+    let heldId = null;
+    const onWinUp = (e) => { if (heldId !== null && e.pointerId === heldId) release(); };
+    const onWinMove = (e) => {
+      if (heldId !== null && e.pointerId === heldId && e.pointerType === 'mouse' && e.buttons === 0) release();
+    };
+    const release = () => {
+      if (heldId !== null) {
+        try { if (b.hasPointerCapture && b.hasPointerCapture(heldId)) b.releasePointerCapture(heldId); } catch (_) {}
+      }
+      heldId = null;
+      window.removeEventListener('pointerup', onWinUp, true);
+      window.removeEventListener('pointercancel', onWinUp, true);
+      window.removeEventListener('pointermove', onWinMove, true);
+      if (ctrl[key] === val) ctrl[key] = 0;
+      b.classList.remove('held');
+    };
+    const down = (e) => {
+      e.preventDefault(); e.stopPropagation(); sfx.unlock(); userInteracted = true;
+      if (heldId !== null && heldId !== e.pointerId) release();
+      heldId = e.pointerId;
+      ctrl[key] = val;
+      b.classList.add('held');
+      try { b.setPointerCapture(e.pointerId); } catch (_) {}
+      window.addEventListener('pointerup', onWinUp, true);
+      window.addEventListener('pointercancel', onWinUp, true);
+      window.addEventListener('pointermove', onWinMove, true);
+    };
+    const up = (e) => {
+      if (heldId !== null && e.pointerId !== undefined && e.pointerId !== heldId) return;
+      e.preventDefault(); e.stopPropagation();
+      release();
+    };
     b.addEventListener('pointerdown', down);
     b.addEventListener('pointerup', up);
     b.addEventListener('pointercancel', up);
-    b.addEventListener('pointerleave', up);
+    b.addEventListener('lostpointercapture', up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    inputResets.add(release);
     return b;
   }
   function mkExitBtn() {
@@ -6621,7 +6674,7 @@
     outer.appendChild(wrap);
     outer.appendChild(cap);
 
-    let activeId = null, cx = 0, cy = 0, maxR = 38;
+    let activeId = null, cx = 0, cy = 0, maxR = 38, lastEvTs = 0;
     const dead = 0.12;
     const applyVec = (dx, dy) => {
       const dist = Math.hypot(dx, dy);
@@ -6635,33 +6688,70 @@
       if (xKey) ctrl[xKey] = -ax;
       if (yKey) ctrl[yKey] = -ay;
     };
+    const onWinMove = (e) => {
+      if (activeId === null || e.pointerId !== activeId) return;
+      if (e.pointerType === 'mouse' && e.buttons === 0) { release(); return; }
+      lastEvTs = Date.now();
+      e.preventDefault();
+      applyVec(e.clientX - cx, e.clientY - cy);
+    };
+    const onWinEnd = (e) => {
+      if (activeId === null || e.pointerId !== activeId) return;
+      release();
+    };
+    const release = () => {
+      if (activeId !== null) {
+        try { if (wrap.hasPointerCapture && wrap.hasPointerCapture(activeId)) wrap.releasePointerCapture(activeId); } catch (_) {}
+      }
+      activeId = null;
+      window.removeEventListener('pointermove', onWinMove, true);
+      window.removeEventListener('pointerup', onWinEnd, true);
+      window.removeEventListener('pointercancel', onWinEnd, true);
+      wrap.classList.remove('active');
+      applyVec(0, 0);
+    };
     const start = (e) => {
       e.preventDefault(); e.stopPropagation(); sfx.unlock(); userInteracted = true;
-      if (activeId !== null) return;
+      if (activeId !== null) {
+        const lostCap = wrap.hasPointerCapture ? !wrap.hasPointerCapture(activeId) : false;
+        if (e.pointerId === activeId || (lostCap && Date.now() - lastEvTs > 350) || Date.now() - lastEvTs > 2500) {
+          release();
+        } else {
+          return;
+        }
+      }
       activeId = e.pointerId;
+      lastEvTs = Date.now();
       const r = wrap.getBoundingClientRect();
       maxR = Math.max(28, (r.width || 118) * 0.32);
       cx = r.left + r.width * 0.5; cy = r.top + r.height * 0.5;
       wrap.classList.add('active');
       try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
+      window.addEventListener('pointermove', onWinMove, true);
+      window.addEventListener('pointerup', onWinEnd, true);
+      window.addEventListener('pointercancel', onWinEnd, true);
       applyVec(e.clientX - cx, e.clientY - cy);
     };
     const move = (e) => {
       if (e.pointerId !== activeId) return;
+      if (e.pointerType === 'mouse' && e.buttons === 0) { release(); return; }
+      lastEvTs = Date.now();
       e.preventDefault(); e.stopPropagation();
       applyVec(e.clientX - cx, e.clientY - cy);
     };
     const end = (e) => {
       if (e.pointerId !== activeId) return;
       e.preventDefault(); e.stopPropagation();
-      activeId = null;
-      wrap.classList.remove('active');
-      applyVec(0, 0);
+      release();
     };
     wrap.addEventListener('pointerdown', start);
     wrap.addEventListener('pointermove', move);
     wrap.addEventListener('pointerup', end);
     wrap.addEventListener('pointercancel', end);
+    wrap.addEventListener('lostpointercapture', end);
+    wrap.addEventListener('contextmenu', e => e.preventDefault());
+    wrap.addEventListener('dragstart', e => e.preventDefault());
+    inputResets.add(release);
     return outer;
   }
   function mkAimCraneBtn() {
@@ -6677,13 +6767,16 @@
     const b = document.createElement('button');
     b.className = 'cbtn smash';
     b.innerHTML = '🔥 FIRE<span>BLAST</span>';
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); userInteracted = true; fireCannonForward(); b.classList.add('held'); });
     const clr = () => b.classList.remove('held');
-    b.addEventListener('pointerup', clr); b.addEventListener('pointercancel', clr); b.addEventListener('pointerleave', clr);
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sfx.unlock(); userInteracted = true; fireCannonForward(); b.classList.add('held'); try { b.setPointerCapture(e.pointerId); } catch (_) {} });
+    b.addEventListener('pointerup', clr); b.addEventListener('pointercancel', clr); b.addEventListener('lostpointercapture', clr); b.addEventListener('pointerleave', clr); b.addEventListener('contextmenu', e => e.preventDefault());
+    inputResets.add(clr);
     return b;
   }
   function buildCabControls(t) {
     const L = document.getElementById('cabLeft'), R = document.getElementById('cabRight');
+    inputResets.forEach(fn => { try { fn(); } catch (_) {} });
+    inputResets.clear();
     L.innerHTML = ''; R.innerHTML = '';
     Object.keys(ctrl).forEach(k => ctrl[k] = 0);
     const addRow = (host, items) => { const row = document.createElement('div'); row.className='cab-row'; items.forEach(x=>row.appendChild(x)); host.appendChild(row); };
