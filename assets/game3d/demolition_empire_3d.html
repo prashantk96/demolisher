@@ -2406,21 +2406,27 @@
     tipPos: [-4, 2.5, 11],
     prevTipPos: [-4, 2.5, 11],
   };
-  function getBreakerPose(jack=0) {
+  function getBreakerPose(chiselSlide=0) {
     const rQ = qYaw(breakerRig.yaw);
     const bAng = breakerRig.boomA;
     const sAng = bAng + breakerRig.stickA;
-    // Head bends cleanly downward from upside when stick pulls back so it hammers flat-lying pillars!
-    const hAng = clamp(sAng - 0.62, -Math.PI * 0.56, -0.18);
-    const shP = xfPt(breakerRig.pos, rQ, [0, 1.35, 0.65]);
-    const elbow = xfPt(shP, rQ, [0, Math.sin(bAng) * 2.55, Math.cos(bAng) * 2.55]);
-    const headP = xfPt(elbow, rQ, [0, Math.sin(sAng) * 2.05, Math.cos(sAng) * 2.05]);
+    // Rigid hammer box hangs/bends cleanly downward from upside like CAT H110 / XCMG XE550DK!
+    const hAng = clamp(sAng - 0.68, -Math.PI * 0.54, -0.22);
+    const hOrigin = xfPt(breakerRig.pos, rQ, [0, 1.48, 0]);
+    const shP = xfPt(hOrigin, rQ, [0.36, 0.30, 1.24]);
+    const bLen = 4.1;
+    const bMid = xfPt(shP, rQ, [0, Math.sin(bAng + 0.16) * bLen * 0.54, Math.cos(bAng + 0.16) * bLen * 0.54]);
+    const elbow = xfPt(shP, rQ, [0, Math.sin(bAng) * bLen, Math.cos(bAng) * bLen]);
+    const sLen = 2.85;
+    const headP = xfPt(elbow, rQ, [0, Math.sin(sAng) * sLen, Math.cos(sAng) * sLen]);
     const hDir = [Math.sin(breakerRig.yaw) * Math.cos(hAng), Math.sin(hAng), Math.cos(breakerRig.yaw) * Math.cos(hAng)];
-    const brkMount = V3.add(headP, V3.scale(hDir, 0.24 + jack * 0.35));
-    const brkBody = V3.add(headP, V3.scale(hDir, 0.88 + jack));
-    const brkSleeve = V3.add(headP, V3.scale(hDir, 1.48 + jack));
-    const chiselTip = V3.add(headP, V3.scale(hDir, 2.26 + jack));
-    return { rQ, bAng, sAng, hAng, shP, elbow, headP, hDir, brkMount, brkBody, brkSleeve, chiselTip };
+    // Rigid bolted steel side-plate housing stays fixed; ONLY hardened moil chisel slides!
+    const brkMount = V3.add(headP, V3.scale(hDir, 0.28));
+    const brkBody = V3.add(headP, V3.scale(hDir, 1.08));
+    const brkSleeve = V3.add(headP, V3.scale(hDir, 1.88));
+    const chiselBase = V3.add(headP, V3.scale(hDir, 1.98));
+    const chiselTip = V3.add(headP, V3.scale(hDir, 2.86 + chiselSlide));
+    return { rQ, hOrigin, bAng, sAng, hAng, shP, bMid, elbow, headP, hDir, brkMount, brkBody, brkSleeve, chiselBase, chiselTip };
   }
   // Dedicated Wheeled Demolition Cannon (AD-LOCKED in Career, parked outside the site!)
   const cannonRig = {
@@ -3166,7 +3172,7 @@
       if (selfId !== 'jcb' && pushCircleOutOBB(pos, r, excavator.pos[0], excavator.pos[2], excavator.bodyYaw, 1.72, 2.22)) {
         blocked = true; if (onHardHit) onHardHit();
       }
-      if (selfId !== 'breaker' && pushCircleOutOBB(pos, r, breakerRig.pos[0], breakerRig.pos[2], breakerRig.yaw, 1.18, 1.48)) {
+      if (selfId !== 'breaker' && pushCircleOutOBB(pos, r, breakerRig.pos[0], breakerRig.pos[2], breakerRig.yaw, 1.48, 2.02)) {
         blocked = true; if (onHardHit) onHardHit();
       }
       if (selfId !== 'cannon' && pushCircleOutOBB(pos, r, cannonRig.pos[0], cannonRig.pos[2], cannonRig.yaw, 1.56, 2.52)) {
@@ -3411,7 +3417,7 @@
           const spd = ctrl.fwd * 7.8 * cfg.speedMult;
           breakerRig.pos[0] += Math.sin(breakerRig.yaw) * spd * dt;
           breakerRig.pos[2] += Math.cos(breakerRig.yaw) * spd * dt;
-          resolveActorCollision(breakerRig.pos, 1.25, 2.5, 'breaker', VEHICLE_BOUNDS);
+          resolveActorCollision(breakerRig.pos, 1.62, 2.85, 'breaker', VEHICLE_BOUNDS);
           const actualMove = Math.hypot(breakerRig.pos[0] - prevX, breakerRig.pos[2] - prevZ);
           breakerRig.trackPhase += (actualMove * Math.sign(ctrl.fwd)) / 0.34;
           const bIdx = Math.floor(breakerRig.trackPhase * 0.8);
@@ -3432,52 +3438,58 @@
         }
       }
       if (breakerRig.strikeT > 0) breakerRig.strikeT = Math.max(0, breakerRig.strikeT - dt * 2.2);
-      const jack = Math.sin(breakerRig.strikeT * 28.0) * Math.min(1, breakerRig.strikeT) * 0.24;
-      let bp = getBreakerPose(jack + (breakerRig.smashing ? 0.18 : 0));
+      const chiselSlide = Math.sin(breakerRig.strikeT * 30.0) * Math.min(1, breakerRig.strikeT) * 0.20 + (breakerRig.smashing ? 0.14 : 0);
+      let bp = getBreakerPose(chiselSlide);
       breakerRig.prevTipPos = breakerRig.tipPos.slice();
       breakerRig.tipPos = bp.chiselTip.slice();
-      if (breakerRig.tipPos[1] < 0.16) {
-        const lift = clamp((0.16 - breakerRig.tipPos[1]) * 0.28, 0.015, 0.16);
+      // Prevent rigid hammer box OR chisel tip from sinking into ground!
+      const minBrkY = Math.min(bp.chiselTip[1], bp.brkSleeve[1] - 0.18);
+      if (minBrkY < 0.14) {
+        const lift = clamp((0.14 - minBrkY) * 0.26, 0.015, 0.16);
         breakerRig.boomA = clamp(breakerRig.boomA + lift, 0.14, 1.34);
-        bp = getBreakerPose(jack + (breakerRig.smashing ? 0.18 : 0));
+        bp = getBreakerPose(chiselSlide);
         breakerRig.tipPos = bp.chiselTip.slice();
-        breakerRig.tipPos[1] = Math.max(0.16, breakerRig.tipPos[1]);
+        breakerRig.tipPos[1] = Math.max(0.14, breakerRig.tipPos[1]);
         if (isBrk && Math.random() < 0.5) spawnParts([breakerRig.tipPos[0], 0.12, breakerRig.tipPos[2]], 'dust', 2, 0.6, [0.56,0.48,0.36]);
       }
       if (isBrk && (fuel > 0 || cfg.isSandbox)) {
-        const chiselMid = bp.brkBody;
+        const stickMid = V3.scale(V3.add(bp.elbow, bp.headP), 0.5);
         let brkBlocked = false;
         for (const b of blocks) {
           if (b.dead) continue;
-          const ct = toolContactOBB(breakerRig.tipPos, 0.62, b) || toolContactOBB(chiselMid, 0.46, b);
+          // Full rigid-body contact checks: chisel tip, rigid collar, heavy side-plate box, & stick!
+          const ct = toolContactOBB(breakerRig.tipPos, 0.48, b)
+                  || toolContactOBB(bp.brkSleeve, 0.56, b)
+                  || toolContactOBB(bp.brkBody, 0.66, b)
+                  || toolContactOBB(stickMid, 0.42, b);
           if (ct) {
             brkBlocked = true;
-            breakerRig.tipPos = V3.add(breakerRig.tipPos, V3.scale(ct.normal, Math.min(0.4, ct.pen)));
-            if (ct.pen > 0.04) {
-              breakerRig.pos[0] += ct.normal[0] * Math.min(0.12, ct.pen * 0.25);
-              breakerRig.pos[2] += ct.normal[2] * Math.min(0.12, ct.pen * 0.25);
-              resolveActorCollision(breakerRig.pos, 1.25, 2.5, 'breaker', VEHICLE_BOUNDS);
+            breakerRig.tipPos = V3.add(breakerRig.tipPos, V3.scale(ct.normal, Math.min(0.42, ct.pen)));
+            if (ct.pen > 0.03) {
+              breakerRig.pos[0] += ct.normal[0] * Math.min(0.14, ct.pen * 0.3);
+              breakerRig.pos[2] += ct.normal[2] * Math.min(0.14, ct.pen * 0.3);
+              resolveActorCollision(breakerRig.pos, 1.62, 2.85, 'breaker', VEHICLE_BOUNDS);
             }
             if (Math.random() < 0.45) {
               spawnParts([breakerRig.pos[0], 0.15, breakerRig.pos[2]], 'dust', 1, 0.48, [0.58,0.52,0.42]);
-              spawnParts(breakerRig.tipPos, 'spark', 2, 0.7);
+              spawnParts(breakerRig.tipPos, 'spark', 2, 0.72);
             }
             if (breakerRig.smashing) {
               const dVec = V3.sub(b.pos, breakerRig.tipPos);
               const dist = V3.len(dVec);
               b.sleeping = false; b.sleepT = 0; wakeAbove(b.pos, 9);
               const dir = dist > 0.05 ? V3.scale(dVec, 1/dist) : [Math.sin(breakerRig.yaw), -0.35, Math.cos(breakerRig.yaw)];
-              b.vel = V3.add(b.vel, V3.scale(dir, 10.5 * cfg.powerMult * dt * 8));
-              damageBlock(b, 340 * cfg.powerMult * dt);
-              if (Math.random() < 0.45) spawnParts(breakerRig.tipPos, 'dust', 2, 0.65);
-              shake = Math.max(shake, 0.22);
+              b.vel = V3.add(b.vel, V3.scale(dir, 11.2 * cfg.powerMult * dt * 8));
+              damageBlock(b, 380 * cfg.powerMult * dt);
+              if (Math.random() < 0.48) spawnParts(breakerRig.tipPos, 'dust', 2, 0.68);
+              shake = Math.max(shake, 0.24);
               sfx.hammer(); triggerHaptic('medium');
             }
           }
         }
         if (brkBlocked && breakerRig._prevBoomA !== undefined) {
-          breakerRig.boomA = breakerRig.boomA * 0.3 + breakerRig._prevBoomA * 0.7;
-          breakerRig.stickA = breakerRig.stickA * 0.3 + (breakerRig._prevStickA ?? breakerRig.stickA) * 0.7;
+          breakerRig.boomA = breakerRig.boomA * 0.22 + breakerRig._prevBoomA * 0.78;
+          breakerRig.stickA = breakerRig.stickA * 0.22 + (breakerRig._prevStickA ?? breakerRig.stickA) * 0.78;
         }
       }
     }
@@ -4607,7 +4619,7 @@
     }
 
     // =====================================================================
-    // 3B. TRACKED HYDRAULIC BREAKER RIG (Sheet-3: Yellow Crown-Stenciled Breaker!)
+    // 3B. HEAVY EXCAVATOR-MOUNTED RIGID HYDRAULIC BREAKER (XCMG / CAT H110 Style!)
     // =====================================================================
     {
       const rP = breakerRig.pos;
@@ -4615,75 +4627,114 @@
       const tPh = breakerRig.trackPhase || 0;
       const spinQ = Quat.mul(rQ, qRotX(tPh));
       const wheelQ = Quat.mul(spinQ, qRotZ(Math.PI * 0.5));
-      for (const sx of [-0.88, 0.88]) {
-        drawB(xfPt(rP, rQ, [sx, 0.34, 0]), rQ, [0.46, 0.40, 2.5], [0.22,0.24,0.28], 0.54, 0.66, TEX.steel, 1.3);
-        drawB(xfPt(rP, rQ, [sx, 0.045, 0]), rQ, [0.50, 0.09, 2.6], [0.17,0.19,0.22], 0.68, 0.48);
-        drawB(xfPt(rP, rQ, [sx, 0.615, 0]), rQ, [0.50, 0.09, 2.6], [0.20,0.22,0.26], 0.64, 0.54);
-        for (let k=0; k<7; k++) {
-          const tz = (((k * (2.5/7) + tPh * 0.34) % 2.5) + 2.5) % 2.5 - 1.25;
-          drawB(xfPt(rP, rQ, [sx, 0.67, tz]), rQ, [0.52, 0.045, 0.11], [0.36,0.40,0.44], 0.5, 0.7);
+      // Heavy wide crawler undercarriage flush at y = 0.0
+      for (const sx of [-1.14, 1.14]) {
+        drawB(xfPt(rP, rQ, [sx, 0.46, 0]), rQ, [0.68, 0.50, 3.62], [0.24,0.26,0.29], 0.54, 0.68, TEX.steel, 1.3);
+        drawB(xfPt(rP, rQ, [sx, 0.055, 0]), rQ, [0.76, 0.11, 3.74], [0.18,0.20,0.23], 0.70, 0.48, TEX.steel, 1.8);
+        drawB(xfPt(rP, rQ, [sx, 0.885, 0]), rQ, [0.76, 0.11, 3.74], [0.22,0.24,0.27], 0.64, 0.58, TEX.steel, 1.8);
+        for (let k=0; k<9; k++) {
+          const tz = (((k * (3.6/9) + tPh * 0.34) % 3.6) + 3.6) % 3.6 - 1.8;
+          drawB(xfPt(rP, rQ, [sx, 0.955, tz]), rQ, [0.80, 0.05, 0.13], [0.38,0.41,0.46], 0.50, 0.72);
+          const bz = (((k * (3.6/9) - tPh * 0.34) % 3.6) + 3.6) % 3.6 - 1.8;
+          drawB(xfPt(rP, rQ, [sx, 0.025, bz]), rQ, [0.80, 0.05, 0.13], [0.36,0.39,0.44], 0.56, 0.66);
         }
-        for (const sz of [-1.22, 1.22]) {
-          const wc = xfPt(rP, rQ, [sx, 0.34, sz]);
-          drawG(cylGeo, wc, wheelQ, [0.68, 0.52, 0.68], [0.22,0.24,0.28], 0.48, 0.68, null, 1, 0,0,0,1,0,0,1);
-          drawG(cylGeo, wc, wheelQ, [0.32, 0.56, 0.32], [0.96,0.70,0.12], 0.28, 0.45, null, 1, 0,0,0,1,0,0,1);
-          drawB(xfPt(rP, rQ, [sx + (sx<0?-0.28:0.28), 0.34, sz]), spinQ, [0.05, 0.52, 0.08], [0.96,0.70,0.12], 0.3, 0.5);
+        for (const sz of [-1.72, 1.72]) {
+          const wc = xfPt(rP, rQ, [sx, 0.46, sz]);
+          drawG(cylGeo, wc, wheelQ, [0.88, 0.72, 0.88], [0.22,0.24,0.27], 0.50, 0.68, TEX.steel, 1, 0,0,0,1,0,0.9,1);
+          drawG(cylGeo, wc, wheelQ, [0.42, 0.80, 0.42], [0.96,0.70,0.12], 0.28, 0.48, null, 1, 0,0,0,1,0,0,1);
+          drawB(xfPt(rP, rQ, [sx + (sx<0?-0.40:0.40), 0.46, sz]), spinQ, [0.05, 0.66, 0.10], [0.96,0.70,0.12], 0.30, 0.52);
         }
       }
-      // Yellow/charcoal carrier body matching Demolition Empire fleet
-      drawB(xfPt(rP, rQ, [0, 0.84, -0.25]), rQ, [1.48, 0.72, 2.08], machPaint([0.96,0.70,0.12]), 0.28, machMetal(0.42), TEX.paint, 0.9);
-      drawB(xfPt(rP, rQ, [0, 0.88, -1.30]), rQ, [1.24, 0.46, 0.08], [0.15,0.17,0.20], 0.46, 0.78, TEX.container, 1.8);
-      drawB(xfPt(rP, rQ, [0, 1.22, -0.96]), rQ, [1.42, 0.20, 0.22], [0.96,0.70,0.12], 0.32, 0.35, TEX.hazard, 1.2);
-      drawG(cylGeo, xfPt(rP, rQ, [0.58, 1.05, 0.15]), rQ, [0.24, 0.68, 0.24], [0.22,0.24,0.28], 0.32, 0.86, null, 1, 0,0,0,1,0,0,1);
-      for (const lx of [-0.46, 0.46]) {
-        drawB(xfPt(rP, rQ, [lx, 1.12, 0.78]), rQ, [0.20, 0.14, 0.12], [1.0,0.96,0.84], 0.12, 0.2, null, 1, 0, isNight?1.9:0.5);
+      // Undercarriage H-frame & slewing ring bearing
+      drawB(xfPt(rP, rQ, [0, 0.64, 0]), rQ, [1.96, 0.34, 2.20], [0.24,0.26,0.30], 0.46, 0.74, TEX.steel, 0.9);
+      drawG(torusGeo, xfPt(rP, rQ, [0, 0.94, 0]), rQ, [1.75, 0.78, 1.75], [0.34,0.36,0.40], 0.26, 0.90, null, 1, 0,0,0,1,0,0,1);
+
+      // Heavy excavator rotating house (yellow/skin cowls, dark louvers, counterweight & exhaust)
+      const chiselSlide = Math.sin(breakerRig.strikeT * 30.0) * Math.min(1, breakerRig.strikeT) * 0.20 + (breakerRig.smashing ? 0.14 : 0);
+      const bp = getBreakerPose(chiselSlide);
+      const { hOrigin, shP, bMid, elbow, headP, brkMount, brkBody, brkSleeve, chiselBase, chiselTip, bAng, sAng, hAng } = bp;
+      drawB(xfPt(hOrigin, rQ, [0, 0.04, -0.22]), rQ, [2.52, 0.90, 3.55], machPaint([0.96,0.70,0.12]), 0.28, machMetal(0.42), TEX.paint, 0.85);
+      drawB(xfPt(hOrigin, rQ, [0, -0.42, -0.22]), rQ, [2.56, 0.16, 3.58], [0.18,0.20,0.23], 0.50, 0.68, TEX.steel, 1.1);
+      for (const sx of [-1.28, 1.28]) {
+        drawB(xfPt(hOrigin, rQ, [sx, 0.06, -0.96]), rQ, [0.06, 0.56, 1.44], [0.14,0.16,0.19], 0.48, 0.72, TEX.container, 1.8);
       }
-      // Open 4-post charcoal ROPS cage (hidden in Breaker FPV!)
-      if (!(!isSh && fpvMode && mode === 'demo' && tool === 'breaker')) {
-        drawB(xfPt(rP, rQ, [-0.15, 2.04, -0.35]), rQ, [1.08, 0.12, 1.18], [0.22,0.24,0.28], 0.36, 0.68);
-        for (const px of [-0.62, 0.32]) for (const pz of [-0.88, 0.18]) {
-          drawB(xfPt(rP, rQ, [px, 1.56, pz]), rQ, [0.09, 0.92, 0.09], [0.16,0.18,0.22], 0.38, 0.82);
+      drawB(xfPt(hOrigin, rQ, [0, 0.34, -2.00]), rQ, [2.62, 0.60, 1.10], machPaint([0.96,0.70,0.12]), 0.28, machMetal(0.42), TEX.paint, 0.85);
+      drawB(xfPt(hOrigin, rQ, [0, -0.16, -2.00]), rQ, [2.64, 0.68, 1.12], [0.22,0.24,0.27], 0.42, 0.68, TEX.steel, 0.9);
+      drawB(xfPt(hOrigin, rQ, [0.36, 0.64, -0.92]), rQ, [1.46, 0.52, 1.80], [0.22,0.24,0.27], 0.42, 0.68, TEX.container, 1.5);
+      drawG(cylGeo, xfPt(hOrigin, rQ, [0.80, 1.12, -1.26]), rQ, [0.18, 0.84, 0.18], [0.16,0.18,0.21], 0.40, 0.84, null, 1, 0,0,0,1,0,0,1);
+      // Glazed dark-charcoal ROPS cab with front rock-guard steel bars (hidden in Breaker FPV!)
+      const hideBrkCab = !isSh && fpvMode && mode === 'demo' && tool === 'breaker';
+      const bcPos = xfPt(hOrigin, rQ, [-0.68, 0.94, 0.36]);
+      if (!hideBrkCab) {
+        drawB(xfPt(bcPos, rQ, [0, -0.44, 0]), rQ, [1.22, 0.56, 1.88], [0.20,0.22,0.26], 0.42, 0.68, TEX.steel, 0.9);
+        drawB(xfPt(bcPos, rQ, [0,  0.72, 0]), rQ, [1.30, 0.14, 1.94], [0.22,0.24,0.28], 0.40, 0.68, TEX.steel, 0.9);
+        for (const px of [-0.56, 0.56]) for (const pz of [-0.86, 0.86]) {
+          drawB(xfPt(bcPos, rQ, [px, 0.22, pz]), rQ, [0.10, 1.06, 0.10], [0.15,0.17,0.20], 0.38, 0.82);
         }
-        drawB(xfPt(rP, rQ, [-0.15, 1.38, -0.52]), rQ, [0.46, 0.48, 0.36], [0.14,0.16,0.19], 0.72, 0.1);
-        drawG(cylGeo, xfPt(rP, rQ, [-0.15, 2.22, -0.35]), rQ, [0.22, 0.24, 0.22], beaconOn?[1.0,0.62,0.08]:[0.45,0.22,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
+        // Protective steel rock-guard windshield cage bars (XCMG / CAT photo detail!)
+        if (!isLow) {
+          for (const gx of [-0.40, -0.20, 0.0, 0.20, 0.40]) {
+            drawB(xfPt(bcPos, rQ, [gx, 0.22, 0.92]), rQ, [0.024, 0.96, 0.024], [0.18,0.20,0.24], 0.36, 0.86);
+          }
+        }
+        drawB(xfPt(bcPos, rQ, [0, 0.22, 0.04]), rQ, [1.10, 0.92, 1.66], [0.20,0.34,0.46], 0.06, 0.32, null, 1, 0, isNight?0.16:0.05, 0.9, 0.55);
+        drawG(cylGeo, xfPt(bcPos, rQ, [-0.34, 0.92, -0.54]), rQ, [0.22, 0.26, 0.22], beaconOn?[1.0,0.62,0.08]:[0.48,0.26,0.04], 0.2, 0.2, null, 1, 0,beaconOn?1.8:0.2,0,1,0,0,1);
+        for (const lx of [-0.38, 0.38]) {
+          drawB(xfPt(bcPos, rQ, [lx, 0.76, 0.98]), rQ, [0.22, 0.14, 0.12], [1.0,0.96,0.84], 0.12, 0.2, null, 1, 0, isNight?1.9:0.5);
+        }
       }
-      // Articulated 2-joint boom + bending stick + downward-angled DEMOLITION EMPIRE Hydraulic Breaker!
-      const jack = Math.sin(breakerRig.strikeT * 28.0) * Math.min(1, breakerRig.strikeT) * 0.24;
-      const bp = getBreakerPose(jack + (breakerRig.smashing ? 0.18 : 0));
-      const { shP, elbow, headP, brkMount, brkBody, brkSleeve, chiselTip, hAng } = bp;
-      const brkQ = Quat.mul(rQ, qRotX(Math.PI * 0.5 - hAng));
-      const brkMid = V3.scale(V3.add(shP, elbow), 0.5);
-      drawCylLink(shP, elbow, 0.21, machPaint([0.96,0.70,0.12]), 0.28, machMetal(0.48), TEX.paint);
-      drawCylLink(elbow, headP, 0.17, machPaint([0.96,0.70,0.12]), 0.28, machMetal(0.48), TEX.paint);
-      drawHydraulic(xfPt(shP, rQ, [0, 0.42, 0.28]), V3.scale(V3.add(elbow, headP), 0.42), 0.07);
+
+      // Heavy tapered box-section excavator boom -> stick -> hydraulic rams -> RIGID steel hammer box!
+      const bQ1 = Quat.mul(rQ, qRotX(-(bAng + 0.16)));
+      const bQ2 = Quat.mul(rQ, qRotX(-(bAng - 0.14)));
+      const sQ = Quat.mul(rQ, qRotX(-sAng));
+      const boomSeg1 = V3.scale(V3.add(shP, bMid), 0.5);
+      const boomSeg2 = V3.scale(V3.add(bMid, elbow), 0.5);
+      const stickMid = V3.scale(V3.add(elbow, headP), 0.5);
+      drawB(boomSeg1, bQ1, [0.56, 0.62, V3.len(V3.sub(bMid, shP)) + 0.25], machPaint([0.96,0.70,0.12]), 0.30, machMetal(0.46), TEX.paint, 0.9);
+      drawB(boomSeg2, bQ2, [0.48, 0.54, V3.len(V3.sub(elbow, bMid)) + 0.22], machPaint([0.96,0.70,0.12]), 0.30, machMetal(0.46), TEX.paint, 0.9);
+      drawB(stickMid, sQ, [0.38, 0.42, V3.len(V3.sub(headP, elbow)) + 0.18], machPaint([0.96,0.70,0.12]), 0.30, machMetal(0.46), TEX.paint, 0.9);
+      // Boom lift dual cylinders + top stick cylinder + hammer tilt cylinder
       const pinQ2 = Quat.mul(rQ, qRotZ(Math.PI * 0.5));
-      drawPivotPin(shP, pinQ2, 0.16, 0.68);
-      drawPivotPin(elbow, pinQ2, 0.14, 0.58);
-      drawPivotPin(headP, pinQ2, 0.12, 0.52);
-      // Dark-charcoal twin-pin mounting bracket + machined clevis pivot pins
-      drawB(brkMount, brkQ, [0.68, 0.40, 0.64], [0.19,0.21,0.25], 0.42, 0.78, TEX.steel, 0.9);
-      drawPivotPin(xfPt(brkMount, brkQ, [0, 0.14, 0.16]), pinQ2, 0.11, 0.78);
-      drawPivotPin(xfPt(brkMount, brkQ, [0, -0.06, -0.14]), pinQ2, 0.10, 0.76);
-      // 4 heavy helical shock-absorber coil springs bridging mount to hammer body!
-      for (const spx of [-0.26, 0.26]) for (const spz of [-0.22, 0.22]) {
-        drawSpringLink(
-          xfPt(brkMount, brkQ, [spx, -0.16, spz]),
-          xfPt(brkBody,  brkQ, [spx,  0.54, spz]),
-          0.075, [0.32,0.35,0.40]
-        );
+      for (const ox of [-0.42, 0.42]) {
+        drawHydraulic(xfPt(hOrigin, rQ, [0.36 + ox, -0.05, 1.56]), xfPt(bMid, rQ, [ox * 0.8, -0.22, 0.1]), 0.115);
       }
-      // Main yellow crown-stenciled breaker housing (meshUv=1 for crisp TEX.breaker emblem on every face!)
-      drawG(boxGeo, brkBody, brkQ, [0.62, 1.12, 0.56], [1.0,1.0,1.0], 0.30, 0.36, TEX.breaker, 1.0, 0,0,0,1,0,0.8,1);
-      // Lower dark-charcoal guide sleeve + bolted chisel collar + twin curved Bezier hydraulic hoses
-      drawB(brkSleeve, brkQ, [0.44, 0.46, 0.44], [0.18,0.20,0.24], 0.44, 0.80, TEX.steel, 1.0);
-      drawG(cylGeo, xfPt(brkSleeve, brkQ, [0, -0.22, 0]), brkQ, [0.54, 0.14, 0.54], [0.24,0.26,0.30], 0.36, 0.88, null, 1, 0,0,0,1,0,0,1);
-      drawBoltRing(xfPt(brkSleeve, brkQ, [0, -0.30, 0]), Quat.mul(brkQ, qRotX(Math.PI)), 0.20, 6, 0.06, [0.74,0.78,0.82]);
-      drawHoseArc(xfPt(rP, rQ, [-0.32, 1.25, 0.42]), xfPt(brkMid, rQ, [-0.52, 0.45, -0.12]), xfPt(brkBody, brkQ, [-0.36, 0.18, -0.05]), 0.042);
-      drawHoseArc(xfPt(rP, rQ, [ 0.32, 1.25, 0.42]), xfPt(brkMid, rQ, [ 0.52, 0.45, -0.12]), xfPt(brkBody, brkQ, [ 0.36, 0.18, -0.05]), 0.042);
-      // Pointed weathered-steel moil chisel
-      drawCylLink(brkSleeve, chiselTip, 0.11, [0.76,0.78,0.82], 0.24, 0.94, TEX.steel);
-      drawG(coneGeo, chiselTip, Quat.mul(brkQ, qRotX(Math.PI)), [0.22, 0.42, 0.22], [0.78,0.80,0.84], 0.20, 0.96, null, 1, 0,0,0,1,0,0,1);
-      drawHydraulic(xfPt(rP, rQ, [0, 0.95, 0.85]), brkMid, 0.085);
+      drawHydraulic(xfPt(bMid, rQ, [0, 0.40, 0.16]), xfPt(elbow, sQ, [0, 0.46, -0.42]), 0.10);
+      drawHydraulic(xfPt(elbow, sQ, [0, 0.34, 0.38]), xfPt(headP, sQ, [0, 0.42, -0.20]), 0.085);
+      drawPivotPin(shP, pinQ2, 0.20, 0.88);
+      drawPivotPin(elbow, pinQ2, 0.17, 0.72);
+      drawPivotPin(headP, pinQ2, 0.15, 0.62);
+      // Curved flexible rubber hydraulic hoses along boom & stick down to hammer ports
+      drawHoseArc(xfPt(shP, rQ, [-0.34, 0.32, 0.12]), xfPt(bMid, rQ, [-0.40, 0.64, -0.04]), xfPt(elbow, rQ, [-0.32, 0.38, -0.14]), 0.046);
+      const brkQ = Quat.mul(rQ, qRotX(-Math.PI * 0.5 - hAng));
+      drawHoseArc(xfPt(elbow, sQ, [-0.28, 0.24, 0.12]), xfPt(stickMid, sQ, [-0.44, -0.34, 0.0]), xfPt(brkBody, brkQ, [-0.38, 0.22, -0.12]), 0.044);
+      drawHoseArc(xfPt(elbow, sQ, [ 0.28, 0.24, 0.12]), xfPt(stickMid, sQ, [ 0.44, -0.34, 0.0]), xfPt(brkBody, brkQ, [ 0.38, 0.22, -0.12]), 0.044);
+
+      // RIGID BOLTED SIDE-PLATE STEEL HAMMER HOUSING (XCMG / CAT H110 style — NO springs!)
+      // Heavy top twin-pin mounting bracket clevis solidly bolted onto hammer head
+      drawB(brkMount, brkQ, [0.78, 0.56, 0.92], [0.22,0.25,0.29], 0.42, 0.80, TEX.steel, 0.9);
+      drawPivotPin(xfPt(brkMount, brkQ, [0, 0.14, 0.22]), pinQ2, 0.11, 0.90);
+      drawPivotPin(xfPt(brkMount, brkQ, [0, 0.14, -0.22]), pinQ2, 0.11, 0.90);
+      // Inner dark-charcoal piston core + twin massive bolted steel side plates!
+      drawB(brkBody, brkQ, [0.58, 1.56, 0.72], [0.16,0.18,0.21], 0.46, 0.78, TEX.steel, 1.1);
+      for (const sx of [-0.34, 0.34]) {
+        drawB(xfPt(brkBody, brkQ, [sx, 0.0, 0.0]), brkQ, [0.12, 1.68, 0.88], [0.28,0.34,0.38], 0.44, 0.76, TEX.steel, 1.1);
+        // Vertical rows of heavy hex through-bolts down each side plate (XCMG photo detail!)
+        if (!isLow) {
+          const sBoltQ = Quat.mul(brkQ, qRotZ(sx < 0 ? Math.PI * 0.5 : -Math.PI * 0.5));
+          for (const by of [-0.62, -0.34, -0.06, 0.24, 0.56]) {
+            for (const bz of [-0.26, 0.26]) {
+              drawG(hexBoltGeo, xfPt(brkBody, brkQ, [sx + (sx < 0 ? -0.07 : 0.07), by, bz]), sBoltQ, [0.10, 0.08, 0.10], [0.68,0.72,0.76], 0.26, 0.92, null, 1, 0,0,0,1,0,0,1);
+            }
+          }
+        }
+      }
+      // Tapered lower reinforced steel guide block & heavy tool retaining collar
+      drawB(brkSleeve, brkQ, [0.76, 0.34, 0.84], [0.24,0.27,0.30], 0.44, 0.82, TEX.steel, 1.0);
+      drawG(cylGeo, xfPt(brkSleeve, brkQ, [0, -0.18, 0]), brkQ, [0.46, 0.16, 0.46], [0.20,0.22,0.25], 0.36, 0.88, null, 1, 0,0,0,1,0,0,1);
+      // ONLY the hardened steel moil chisel reciprocates inside the rigid housing!
+      drawCylLink(chiselBase, chiselTip, 0.115, [0.74,0.77,0.80], 0.24, 0.94, TEX.steel);
+      drawG(coneGeo, chiselTip, Quat.mul(brkQ, qRotX(Math.PI)), [0.23, 0.42, 0.23], [0.78,0.80,0.84], 0.20, 0.96, null, 1, 0,0,0,1,0,0,1);
     }
 
     // =====================================================================
@@ -5556,10 +5607,13 @@
         fovDeg = fpvVertFov(126, asp);
       } else if (tool === 'breaker') {
         const rQ = qYaw(breakerRig.yaw);
-        const eye = xfPt(breakerRig.pos, rQ, [-0.12, 2.48, -0.22]);
-        const look = xfPt(breakerRig.pos, rQ, [0.0, 1.30 + Math.sin(breakerRig.boomA)*3.0, 12.0]);
-        cam.pos = [eye[0] + sx*0.22, Math.max(1.9, eye[1] + sy*0.22), eye[2]];
-        rawLook = [look[0], Math.max(0.8, look[1]), look[2]];
+        const eye = xfPt(breakerRig.pos, rQ, [-0.52, 3.16, 0.64]);
+        const bpFpv = getBreakerPose(0);
+        const look = [bpFpv.brkBody[0] * 0.45 + xfPt(breakerRig.pos, rQ, [0.15, 2.0, 12.5])[0] * 0.55,
+                      Math.max(0.8, bpFpv.chiselTip[1] * 0.55 + 1.45),
+                      bpFpv.brkBody[2] * 0.45 + xfPt(breakerRig.pos, rQ, [0.15, 2.0, 12.5])[2] * 0.55];
+        cam.pos = [eye[0] + sx*0.22, Math.max(2.1, eye[1] + sy*0.22), eye[2]];
+        rawLook = look;
         fovDeg = fpvVertFov(126, asp);
       } else if (tool === 'dozer') {
         const dq = qYaw(-dozer.yaw);
